@@ -269,6 +269,47 @@ pub fn thing(room: &'static Room, thing: &'static Thing, ctx: &Ctx) -> String {
     o
 }
 
+/// The 2001 edition: the same page in green phosphor, as interfaces briefly looked around the
+/// turn of the century. It is a class on `<html>` and nothing else, so it costs no script and
+/// stores nothing. To carry the choice from page to page, every link that stays inside the
+/// building is given the same `?theme=2001`.
+pub fn year_2001(page: &str) -> String {
+    const OPEN: &str = "<html lang=\"en\">";
+    let Some(at) = page.find(OPEN) else { return page.to_string() };
+    let mut out = String::with_capacity(page.len() + 2048);
+    out.push_str(&page[..at]);
+    out.push_str("<html lang=\"en\" class=\"y2k\">");
+    let mut rest = &page[at + OPEN.len()..];
+    while let Some(i) = rest.find("href=\"/") {
+        let start = i + 6;
+        out.push_str(&rest[..start]);
+        let end = rest[start..].find('"').map(|e| start + e).unwrap_or(rest.len());
+        let target = &rest[start..end];
+        let (path, fragment) = target.split_once('#').map(|(p, f)| (p, Some(f))).unwrap_or((target, None));
+        let leaves = ["/static/", "/favicon.svg", "/theo.sqlite", "/robots.txt", "/llms.txt", "/sitemap.xml", "/teapot"]
+            .iter()
+            .any(|p| path.starts_with(p))
+            || [".md", ".txt", ".json"].iter().any(|s| path.split('?').next().unwrap_or("").ends_with(s))
+            || path.contains("theme=");
+        out.push_str(path);
+        if !leaves {
+            out.push_str(if path.contains('?') { "&amp;theme=2001" } else { "?theme=2001" });
+        }
+        if let Some(f) = fragment {
+            out.push('#');
+            out.push_str(f);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    // One way back to the present, at the top of the page.
+    out.replacen(
+        "<div class=\"building\">\n",
+        "<p class=\"modem\">THE 2001 EDITION &middot; <a href=\"/wire\">Return to the present</a></p>\n<div class=\"building\">\n",
+        1,
+    )
+}
+
 /// A page that is not a room: the directory, the colophon, a not-found notice.
 pub fn plain_page(title: &str, description: &str, path: &str, body_html: &str, ctx: &Ctx) -> String {
     let mut o = open(&format!("{title} · {}", SITE.name), description, path, "", ctx);
@@ -293,6 +334,21 @@ mod tests {
             assert!(h.contains("rel=\"alternate\" type=\"text/markdown\""));
             assert!(!h.contains("<script"), "pages must work without scripts");
         }
+    }
+
+    #[test]
+    fn the_2001_edition_follows_you_from_room_to_room_and_lets_you_leave() {
+        let ctx = Ctx { origin: "https://example.test".into(), visits: Some(3), from_floor: None };
+        let page = year_2001(&room(world::entrance(), &ctx));
+        assert!(page.contains("<html lang=\"en\" class=\"y2k\">"));
+        assert!(page.contains("href=\"/work?theme=2001\"") && page.contains("href=\"/desk?theme=2001\""));
+        assert!(page.contains("href=\"/static/badges/") || !page.contains("/static/badges/x"), "files are left alone");
+        assert!(!page.contains("theo.sqlite?theme"), "a download is not a page");
+        assert!(!page.contains("robots.txt?theme") && !page.contains(".md?theme"));
+        assert!(page.contains("href=\"/wire\">Return to the present"), "the way out carries no theme");
+        assert!(!page.contains("<script"));
+        // Links that already carry the theme are not given it twice.
+        assert!(!year_2001(&page).contains("theme=2001&amp;theme=2001") && !year_2001(&page).contains("theme=2001?theme"));
     }
 
     #[test]

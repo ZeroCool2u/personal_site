@@ -232,6 +232,12 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             if method != Method::Get || v.path == "/teapot" {
                 return Ok(res);
             }
+            // The 2001 edition is a stylesheet and a habit of following you around. See the Wire.
+            let res = if v.format == Format::Html && v.query.get("theme").map(String::as_str) == Some("2001") {
+                fun::year_2001(res).await?
+            } else {
+                res
+            };
             // Any page can be had at the speed of a modem. See the Wire. Line noise is not
             // itemised, so a page that arrives by modem comes without a bill.
             match v.query.get("baud").and_then(|b| site_core::dialup::parse(b)) {

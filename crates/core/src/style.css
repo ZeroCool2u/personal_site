@@ -74,7 +74,7 @@ blockquote{margin:1.5rem 0;padding-left:1.25rem;border-left:3px solid var(--bord
 .notice strong{font-family:var(--sans);font-size:.7rem;letter-spacing:.09em;text-transform:uppercase}
 .notice .quote{margin:.2rem 0 .9rem;background:var(--bg)}
 .docket{background:var(--bg);border:1px dashed var(--muted);border-radius:0;box-shadow:3px 3px 0 var(--border);padding:1rem 1.2rem}
-.modem{grid-column:1/-1;margin:0 0 1.5rem;padding:.5rem .8rem;border:1px solid var(--cockpit);color:var(--cockpit);font-family:var(--mono);font-size:.72rem}
+.modem{max-width:63rem;margin:1rem auto 0;padding:.5rem .8rem;border:1px solid var(--cockpit);color:var(--cockpit);font-family:var(--mono);font-size:.72rem}
 .things,.doors,.sources{margin-top:2.4rem}
 .things h2,.doors h2,.sources h2{margin:0 0 .55rem;font-family:var(--mono);font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:400}
 .things ul,.doors ul,.sources ul,.links{list-style:none;margin:0;padding:0}
@@ -135,6 +135,22 @@ button:hover{background:var(--link);border-color:var(--link)}
 .badges a:hover img{filter:brightness(1.12)}
 .sign{float:right;width:4.6rem;margin:.2rem 0 1rem 1.6rem;clear:right}
 .sign svg{display:block;width:100%;height:auto;overflow:visible}
+.y2k{--bg:#010a03;--surface:#04180a;--border:#0c5c2c;--ink:#b6ffc0;--muted:#55c777;--link:#6dff9a;--accent:#e6ff4a;--amber:#39ff14;--cockpit:#8dffbf;color-scheme:dark}
+.y2k body{font-family:var(--mono);font-size:.86rem;background:radial-gradient(ellipse at 50% 0,#06300f 0,#010a03 60%) fixed var(--bg)}
+.y2k body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+.y2k h1,.y2k h2,.y2k .name{font-family:var(--mono);text-shadow:0 0 .6rem rgba(57,255,20,.75);letter-spacing:.02em}
+.y2k h1{font-size:1.9rem;text-transform:uppercase}
+.y2k .quote,.y2k .notice,.y2k form,.y2k pre,.y2k .colophon,.y2k .ring,.y2k .hanger{background:linear-gradient(160deg,rgba(57,255,20,.13),rgba(57,255,20,.03));border:2px outset #1fa84a;border-radius:14px;box-shadow:0 0 1.1rem rgba(57,255,20,.18),inset 0 0 1.4rem rgba(57,255,20,.08)}
+.y2k .quote{border-left:3px solid var(--amber)}
+.y2k .board li a[aria-current]{background:radial-gradient(circle at 12% 50%,rgba(57,255,20,.45),transparent 70%);border-left-color:var(--amber);border-radius:99px}
+.y2k .board ul{border-left:1px dotted var(--border)}
+.y2k .plate{background:radial-gradient(circle at 35% 30%,#caffd2,#39ff14 55%,#0a6a22);color:#012806;border-radius:99px}
+.y2k .notice::before{background:radial-gradient(circle at 35% 30%,#eaffea,#39ff14 55%,#064d18);box-shadow:0 0 .6rem #39ff14}
+.y2k .odo b{color:#39ff14;background:#021205;text-shadow:0 0 .4rem #39ff14}
+.y2k .odo b:last-child{color:#021205;background:#39ff14}
+.y2k button{color:#012806;background:linear-gradient(#aaffb5,#39ff14);border:2px outset #9dffab;border-radius:99px}
+.y2k a{text-shadow:0 0 .35rem rgba(109,255,154,.45)}
+.y2k .modem{border-radius:99px;text-align:center}
 @media (max-width:52rem){
 html{font-size:103%}
 .building{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "room" "board" "foot";padding:1.1rem 1.1rem 3rem;gap:0}

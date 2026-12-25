@@ -163,6 +163,14 @@ pub fn teapot() -> Result<Response> {
     Ok(res)
 }
 
+/// Serve a page in its 2001 edition. See `site_core::html::year_2001`.
+pub async fn year_2001(mut res: Response) -> Result<Response> {
+    let status = res.status_code();
+    let headers = res.headers().clone();
+    let body = res.text().await?;
+    Ok(Response::ok(site_core::html::year_2001(&body))?.with_headers(headers).with_status(status))
+}
+
 /// Present the bill. Only for pages that were simply fetched, and never for JSON.
 pub async fn night_audit(mut res: Response, format: Format) -> Result<Response> {
     if res.status_code() != 200 || format == Format::Json {
@@ -193,8 +201,13 @@ pub async fn at_modem_speed(mut res: Response, baud: u32, format: Format, path: 
             close.trim_end_matches('\n').to_string() + "\n"
         );
     }
-    let seconds = dialup::seconds(body.len(), baud);
-    // In a browser the head, the way out and the directory arrive at once. Only the room is slow.
+    // In a browser the head, the way out and the directory arrive at once. Only the room is slow,
+    // so only the room counts towards the estimate.
+    let paced = match (format, body.find("<main")) {
+        (Format::Html, Some(at)) => body.len() - at,
+        _ => body.len(),
+    };
+    let seconds = dialup::seconds(paced, baud);
     let mut opening = String::new();
     if format == Format::Html {
         if let Some(at) = body.find("<body>\n") {

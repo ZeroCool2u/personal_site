@@ -103,6 +103,10 @@ This page can be served at the speed he grew up on. Add `?baud=56k` to any addre
 - [This page at 14.4k](/wire?baud=14.4k)
 - [The lobby at 2400 baud](/?baud=2400)
 
+## The 2001 edition
+
+For a short while around the turn of the century, everyday interfaces looked like the controls of an alien submarine. This building can be read that way: [switch to the 2001 edition](/wire?theme=2001). It follows a visitor from room to room until they ask to come back, it needs no script, and it remembers nothing.
+
 ## Colophon
 
 {{live:colophon}}
