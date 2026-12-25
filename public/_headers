@@ -1,0 +1,10 @@
+# Headers for the files served straight from storage. Pages are rendered by the Worker,
+# which sets its own.
+
+# The Relay's files: the weights are plain bytes, and none of this belongs in a search index.
+/llm/*
+  X-Robots-Tag: noindex
+  X-Content-Type-Options: nosniff
+
+/llm/receiver/*.tlm2
+  Content-Type: application/octet-stream
