@@ -12,40 +12,103 @@ use site_core::doc::{Doc, Link};
 use site_core::negotiate::Format;
 use site_core::presence::{self, Plane, Said};
 use site_core::world::SITE;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::time::Duration;
 use worker::*;
 
-/// What is remembered about one open window: its page, how far down it, and when it last threw.
+/// What is remembered about one open window: its page, how far down it, when it last
+/// threw, and how much it has said lately.
 #[derive(Serialize, Deserialize, Clone, Default)]
 struct Seat {
     p: String,
     y: f32,
     #[serde(default)]
     threw: f64,
+    #[serde(default)]
+    since: f64,
+    #[serde(default)]
+    said: u32,
+}
+
+/// Windows are told what changed at most once in this long, per page, in milliseconds.
+const PACE_MS: f64 = 1000.0;
+/// One window may say this many things in `BUDGET_MS`. A browser says far fewer.
+const BUDGET: u32 = 12;
+const BUDGET_MS: f64 = 5000.0;
+/// The key for "tell everybody", beside the pages' own.
+const EVERYBODY: &str = "*";
+
+/// When each page's windows were last told, and which are owed a telling. This is only
+/// in memory: if the room sleeps and forgets it, the next change is told at once.
+#[derive(Default)]
+struct Pace {
+    told: HashMap<String, f64>,
+    owed: BTreeSet<String>,
+    due: bool,
 }
 
 #[durable_object]
 pub struct Room {
     state: State,
+    pace: RefCell<Pace>,
 }
 
 impl Room {
     fn seats(&self) -> Vec<(WebSocket, Seat)> {
+        let open = |ws: &WebSocket| AsRef::<web_sys::WebSocket>::as_ref(ws).ready_state() == web_sys::WebSocket::OPEN;
         let seated = |ws: WebSocket| {
             let seat = ws.deserialize_attachment::<Seat>().ok().flatten().unwrap_or_default();
             (ws, seat)
         };
-        self.state.get_websockets().into_iter().map(seated).collect()
+        self.state.get_websockets().into_iter().filter(open).map(seated).collect()
     }
 
-    /// Tell windows what they can see: where the others on their page are, and how many
-    /// other windows have the site open. With a page, only that page's windows are told.
+    /// What one window can see: where the others on its page are, and how many other
+    /// windows have the site open.
+    fn view(seats: &[(WebSocket, Seat)], i: usize) -> String {
+        let page = &seats[i].1.p;
+        let ys: Vec<f32> = seats.iter().enumerate().filter(|(j, (_, s))| *j != i && s.p == *page).map(|(_, (_, s))| s.y).collect();
+        presence::here(&ys, seats.len() - 1)
+    }
+
+    /// Tell windows what they can see. With a page, only that page's windows are told.
     fn tell(&self, seats: &[(WebSocket, Seat)], page: Option<&str>) {
         for (i, (ws, seat)) in seats.iter().enumerate() {
-            if page.is_some_and(|p| p != seat.p) {
-                continue;
+            if page.is_none_or(|p| p == seat.p) {
+                let _ = ws.send_with_str(Self::view(seats, i));
             }
-            let ys: Vec<f32> = seats.iter().enumerate().filter(|(j, (_, s))| *j != i && s.p == seat.p).map(|(_, (_, s))| s.y).collect();
-            let _ = ws.send_with_str(presence::here(&ys, seats.len() - 1));
+        }
+    }
+
+    /// Something changed, on one page or for everybody. Those windows are told at once if
+    /// they have not been told lately, and otherwise a moment later, all in one go. A busy
+    /// page is told once a second however much happens on it.
+    async fn changed(&self, page: Option<&str>, gone: Option<&WebSocket>) {
+        let now = Date::now().as_millis() as f64;
+        let key = page.unwrap_or(EVERYBODY);
+        let wait = {
+            let mut pace = self.pace.borrow_mut();
+            let last = pace.told.get(key).copied().unwrap_or(0.0);
+            if now - last >= PACE_MS {
+                pace.told.insert(key.to_string(), now);
+                None
+            } else {
+                pace.owed.insert(key.to_string());
+                let first = !pace.due;
+                pace.due = true;
+                Some((first, last + PACE_MS - now))
+            }
+        };
+        match wait {
+            None => {
+                let seats: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(ws, _)| gone != Some(ws)).collect();
+                self.tell(&seats, page);
+            }
+            Some((true, ms)) => {
+                let _ = self.state.storage().set_alarm(Duration::from_millis(ms.max(1.0) as u64)).await;
+            }
+            Some((false, _)) => {}
         }
     }
 
@@ -87,7 +150,12 @@ impl Room {
 
 impl DurableObject for Room {
     fn new(state: State, _env: Env) -> Self {
-        Room { state }
+        // A browser says "ping" now and then so that the line is not dropped for being
+        // quiet. The answer is given without waking the room.
+        if let Ok(pair) = WebSocketRequestResponsePair::new("ping", "pong") {
+            state.set_websocket_auto_response(&pair);
+        }
+        Room { state, pace: RefCell::new(Pace::default()) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -108,12 +176,17 @@ impl DurableObject for Room {
                 }
                 let pair = WebSocketPair::new()?;
                 self.state.accept_web_socket(&pair.server);
-                pair.server.serialize_attachment(Seat { p: page, y: 0.0, threw: 0.0 })?;
+                pair.server.serialize_attachment(Seat { p: page, ..Seat::default() })?;
+                // The newcomer is told what it can see straight away; the others in their turn.
+                let seats = self.seats();
+                if let Some(i) = seats.iter().position(|(ws, _)| *ws == pair.server) {
+                    let _ = pair.server.send_with_str(Self::view(&seats, i));
+                }
                 // A plane thrown at an empty site has been waiting for somebody. This is somebody.
                 if let Some(plane) = self.land(now).await {
                     let _ = pair.server.send_with_str(presence::plane(&plane, now));
                 }
-                self.tell(&self.seats(), None);
+                self.changed(None, None).await;
                 Response::from_websocket(pair.client)
             }
             // The rest is asked by the Worker, on behalf of something without a window.
@@ -138,39 +211,71 @@ impl DurableObject for Room {
         }
     }
 
+    /// The telling that was put off a moment ago.
+    async fn alarm(&self) -> Result<Response> {
+        let owed = {
+            let mut pace = self.pace.borrow_mut();
+            pace.due = false;
+            std::mem::take(&mut pace.owed)
+        };
+        let now = Date::now().as_millis() as f64;
+        let seats = self.seats();
+        // If the note of who is owed was lost to sleep, everybody is told.
+        let everybody = owed.is_empty() || owed.contains(EVERYBODY);
+        if everybody {
+            self.tell(&seats, None);
+        } else {
+            for page in &owed {
+                self.tell(&seats, Some(page));
+            }
+        }
+        let mut pace = self.pace.borrow_mut();
+        for key in owed.iter().map(String::as_str).chain(everybody.then_some(EVERYBODY)) {
+            pace.told.insert(key.to_string(), now);
+        }
+        Response::ok("")
+    }
+
     async fn websocket_message(&self, ws: WebSocket, message: WebSocketIncomingMessage) -> Result<()> {
-        let WebSocketIncomingMessage::String(text) = message else { return Ok(()) };
-        let Some(said) = presence::hear(&text) else { return Ok(()) };
+        let now = Date::now().as_millis();
         let mut seat = ws.deserialize_attachment::<Seat>().ok().flatten().unwrap_or_default();
+        // A browser says little. Something that says a great deal is shown out.
+        if now as f64 - seat.since > BUDGET_MS {
+            seat.since = now as f64;
+            seat.said = 0;
+        }
+        seat.said += 1;
+        if seat.said > BUDGET {
+            return ws.close(Some(1008), Some("too much, too fast"));
+        }
+        let said = match message {
+            WebSocketIncomingMessage::String(text) => presence::hear(&text),
+            WebSocketIncomingMessage::Binary(_) => None,
+        };
         match said {
-            Said::At(y) => {
+            Some(Said::At(y)) => {
                 seat.y = y;
                 ws.serialize_attachment(&seat)?;
-                self.tell(&self.seats(), Some(&seat.p));
+                self.changed(Some(&seat.p), None).await;
             }
-            Said::Plane { y, v } => {
-                let now = Date::now().as_millis();
-                if (now as f64) - seat.threw < presence::BETWEEN_THROWS_MS as f64 {
-                    return Ok(());
-                }
+            Some(Said::Plane { y, v }) if now as f64 - seat.threw >= presence::BETWEEN_THROWS_MS as f64 => {
                 seat.threw = now as f64;
                 ws.serialize_attachment(&seat)?;
                 let others: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(other, _)| *other != ws).collect();
                 self.throw(Plane { y, v, at: now, from: seat.p.clone() }, &others).await;
             }
+            _ => ws.serialize_attachment(&seat)?,
         }
         Ok(())
     }
 
     async fn websocket_close(&self, ws: WebSocket, _code: usize, _reason: String, _was_clean: bool) -> Result<()> {
-        let left: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(other, _)| *other != ws).collect();
-        self.tell(&left, None);
+        self.changed(None, Some(&ws)).await;
         Ok(())
     }
 
     async fn websocket_error(&self, ws: WebSocket, _error: Error) -> Result<()> {
-        let left: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(other, _)| *other != ws).collect();
-        self.tell(&left, None);
+        self.changed(None, Some(&ws)).await;
         Ok(())
     }
 }

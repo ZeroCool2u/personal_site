@@ -14,29 +14,47 @@ const where = () => {
   const room = document.documentElement.scrollHeight - innerHeight;
   return room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0;
 };
-let socket, said = -1, soon, again;
+let socket, said = -1, saidAt = 0, soon, again, beat, wait = 5000;
 const open = () => socket && socket.readyState === 1;
-const tell = () => {
+// Say how far down the page this window is: when it changes, and at most every two seconds.
+function tell() {
+  clearTimeout(soon);
+  if (!open()) return;
   const y = Math.round(where() * 1000) / 1000;
-  if (open() && y !== said) { said = y; socket.send(JSON.stringify({ t: "at", y })); }
-};
+  if (y === said) return;
+  const early = saidAt + 2000 - Date.now();
+  if (early > 0) { soon = setTimeout(tell, early); return; }
+  said = y; saidAt = Date.now();
+  socket.send(JSON.stringify({ t: "at", y }));
+}
 function connect() {
   clearTimeout(again);
   if (socket && socket.readyState < 2) return;
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   socket = new WebSocket(`${scheme}//${location.host}/live?p=${encodeURIComponent(location.pathname)}`);
-  socket.onopen = () => { said = -1; tell(); };
+  socket.onopen = () => {
+    wait = 5000; said = -1; saidAt = 0; tell();
+    // A quiet line is dropped after a while, so say something small now and then.
+    clearInterval(beat);
+    beat = setInterval(() => { if (open()) socket.send("ping"); }, 30000);
+  };
   socket.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m && (m.t === "here" || m.t === "plane")) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
   };
-  // If the line drops, try again after a while: not at once, and not everybody together.
-  socket.onclose = () => { again = setTimeout(connect, 5000 + Math.random() * 10000); };
+  // If the line drops, try again after a while: not at once, not everybody together, and
+  // less and less often if it keeps dropping. A window nobody is looking at does not try.
+  socket.onclose = () => {
+    clearInterval(beat);
+    if (document.visibilityState === "visible") again = setTimeout(connect, wait * (0.75 + Math.random() / 2));
+    wait = Math.min(wait * 2, 300000);
+  };
 }
-addEventListener("scroll", () => { clearTimeout(soon); soon = setTimeout(tell, 400); }, { passive: true });
+addEventListener("scroll", () => { clearTimeout(soon); soon = setTimeout(tell, 300); }, { passive: true });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") connect(); });
 // A page brought back from the browser's back-forward cache has lost its line.
 addEventListener("pageshow", (e) => { if (e.persisted) connect(); });
-addEventListener("pagehide", () => { clearTimeout(again); if (socket) { socket.onclose = null; socket.close(); } });
+addEventListener("pagehide", () => { clearTimeout(again); clearInterval(beat); if (socket) { socket.onclose = null; socket.close(); } });
 document.addEventListener("live:throw", (e) => {
   const { y = 0.5, v = 1 } = e.detail || {};
   if (open()) socket.send(JSON.stringify({ t: "plane", y, v }));
