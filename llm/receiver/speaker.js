@@ -59,7 +59,7 @@ export class Speaker {
           finally{clearTimeout(timer)}
         }
         if(run!==this.run) return;
-        audio={...this.bank.compose(item.ids,item.line?.register),kind:item.line?'Synth fallback':this.bank.kit?'Synth':'Oscillator'};
+        audio={...this.bank.compose(item.ids),kind:item.line?'Synth fallback':this.bank.kit?'Synth':'Oscillator'};
       }
       if(document.hidden || ctx.state!=='running') throw Error('Paused');
       // A transient failure should retry the real instrument on the next play.
