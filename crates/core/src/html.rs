@@ -81,7 +81,7 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     }
     _ = writeln!(o, "<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{}\" href=\"/feed.xml\">", escape(SITE.name));
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
-    let clock = if ctx.clock > 0.0 { ctx.clock } else { 1.0 };
+    let clock = crate::clock::read(ctx.clock, ctx.fog.grams());
     _ = writeln!(o, "<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body{}>", style_path(), crate::clock::body_attrs(clock));
     // For readers that parse markup rather than render it. An invitation, not an instruction.
     _ = writeln!(
@@ -96,8 +96,8 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     o.push_str(&crate::fog::layer(&ctx.fog));
     o.push_str("<div class=\"wrap\">\n");
     let here = ctx.here(path, Format::Html).replacen(&ctx.origin, "", 1);
-    let instrument = crate::clock::control(clock, &here);
-    let stock = crate::clock::stock(clock);
+    let instrument = crate::clock::control(clock, &ctx.fog, &here);
+    let stock = clock.stock();
     _ = write!(
         o,
         "<header class=\"bench\">\n<span class=\"bench-brand\"><span><a href=\"/\">{}</a><span class=\"compiler\"> &middot; rust {}</span></span>{}</span>\n<span>",

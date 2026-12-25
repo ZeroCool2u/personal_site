@@ -14,7 +14,7 @@ const tr = (el, x,y, extra="") =>
   el.setAttribute("transform",`translate(${round(x)} ${round(y)}) ${extra}`);
 const path = (el,d) => el.setAttribute("d",d);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-const speed = () => clamp(parseFloat(getComputedStyle(document.body).getPropertyValue("--clock"))||1,.5,3);
+const speed = () => clamp(parseFloat(getComputedStyle(document.body).getPropertyValue("--clock"))||1,.5,4.5);
 const icon = `<svg aria-hidden="true" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.3"><path d="M1 9 23 1 15 19 9 12Z M9 12 23 1 7 10" /><path fill="currentColor" d="M9 12 8 17 12 15Z"/></svg>`;
 const strip=document.createElement("section");
 strip.className="flyway";

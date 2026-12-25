@@ -17,6 +17,7 @@ pub mod mcp;
 pub mod negotiate;
 pub mod page;
 pub mod presence;
+pub mod processor;
 pub mod range;
 pub mod relay;
 pub mod search;

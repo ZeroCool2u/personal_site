@@ -344,15 +344,16 @@ pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
     if path.contains("..") || path.contains(char::is_whitespace) {
         return None;
     }
-    // A visitor holding the duck's ticket may show it, and the bit's history is the bit,
-    // on its own page and on any page that carries its lamp. Nothing else rides along.
+    // A visitor holding the duck's ticket may show it, the bit's history is the bit, on its
+    // own page and on any page that carries its lamp, and any page may be asked for at a
+    // clock. Nothing else rides along.
     let remembers = |path: &str| {
         crate::world::resolve(path).is_some_and(|p| p.id == crate::latch::PAGE || p.markdown.contains(crate::latch::LAMP_MARKER))
     };
     let fields = query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
-        .filter(|(k, _)| *k == "ticket" || (*k == "h" && remembers(&path)))
+        .filter(|(k, _)| *k == "ticket" || (*k == "h" && remembers(&path)) || (*k == "clock" && crate::world::resolve(&path).is_some()))
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
     Some(Op { post: false, path, fields })

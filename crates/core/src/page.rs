@@ -201,6 +201,9 @@ pub fn text(page: &'static Page, ctx: &Ctx) -> String {
 pub fn json(page: &'static Page, ctx: &Ctx) -> Value {
     let f = Format::Json;
     let path = page.path();
+    // The processor, when there is anything to say about it: the reading the instrument draws.
+    let cpu = crate::clock::read(ctx.clock, ctx.fog.grams());
+    let processor = (!crate::processor::quiet(cpu)).then(|| crate::processor::json(cpu));
     json!({
         "kind": "page",
         "id": page.id,
@@ -222,6 +225,7 @@ pub fn json(page: &'static Page, ctx: &Ctx) -> Value {
             "id": to.id, "title": to.title, "summary": to.summary, "url": ctx.url(&to.path(), f),
         })).collect::<Vec<_>>(),
         "requests": ctx.visits,
+        "processor": processor,
         "site": { "name": SITE.name, "every_page": ctx.url("/all", f), "whole_site_as_one_file": format!("{}/theo.sqlite", ctx.origin) },
     })
 }

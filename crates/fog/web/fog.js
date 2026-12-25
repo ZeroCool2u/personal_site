@@ -53,6 +53,65 @@ async function engine() {
   };
 }
 
+// The Worker chose each safe step and its deadline from these same ages.
+// Advance the visible page and its existing clock links, never the address.
+function cooler() {
+  const node=document.querySelector(".bench [data-pot]");
+  if(!node)return null;
+  const pot=JSON.parse(node.dataset.pot),idle=node.matches(".cpu-idle");
+  const find=selector=>node.querySelector(selector);
+  const text=(selector,value)=>{
+    const el=find(selector);
+    if(el.textContent!==value)el.textContent=value;
+  };
+  const percent=(name,x)=>node.style.setProperty(name,(100*clamp(x)).toFixed(3)+"%");
+  function retune(el,attr,c) {
+    const url=new URL(el.getAttribute(attr),location.href);
+    if(url.origin!==location.origin||!url.searchParams.has("clock"))return;
+    url.searchParams.set("clock",c);
+    el.setAttribute(attr,url.pathname+url.search+url.hash);
+  }
+  let last=pot.steps[0];
+  return function(now,mass,count) {
+    const s=pot.steps.find(row=>!row.until||now<row.until);
+    const metal=pot.ice+(pot.air-pot.ice)/(1+mass/pot.half);
+    const die=Math.min(pot.limit-.1,Math.round((metal+s.rise)*10)/10);
+    const band=die<0?"cold":die>=80?"hot":die>=60?"warm":"normal";
+    if(node.dataset.band!==band)node.dataset.band=band;
+    text(idle?"span":".cpu-temp b",die.toFixed(1)+" °C");
+    percent("--fill",mass/(mass+pot.half));
+    if(idle)return s;
+    if(last!==s) {
+      last=s;
+      node.dataset.mode="step-down";
+      document.body.style.setProperty("--clock",s.c.toFixed(2));
+      text(".cpu-rate b",s.speed);
+      text(".cpu-rate span",s.ratio);
+      text(".cpu-hint",s.hint);
+      percent("--mark",s.need/(s.need+pot.half));
+      find(".cpu-sight em").hidden=!s.need;
+      retune(find(".cpu-up"),"href",parseFloat(s.next));
+      for(const link of document.querySelectorAll('main a.move[href*="clock="]'))retune(link,"href",s.c);
+      for(const back of document.querySelectorAll('.cpu-feed input[name=back],.fog-line input[name=back]'))retune(back,"value",s.c);
+    }
+    node.style.setProperty("--frost",clamp(-metal/45).toFixed(3));
+    percent("--heat",die<0?die/pot.ice:die/pot.limit);
+    text(".cpu-ice b",(mass>0&&mass<.05?"<0.1":mass.toFixed(1))+" g");
+    const sec=Math.ceil((s.until-now)/1000);
+    text(".cpu-hold",s.until?Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")+" to "+s.down:
+      (s.c<2.5?"Pot at "+(Math.round(metal*10)/10).toFixed(1)+" °C":pot.limit+" °C trip limit"));
+    const full=count>=pot.full,button=find(".cpu-feed button");
+    if(button.disabled!==full)button.disabled=full;
+    text(".cpu-feed button",full?"Pot full":"Add 10 g");
+    const key=find(".cpu-up");
+    const warn=(!count&&s.dryTrip)||s.alwaysTrip?"Thermal trip. ":"";
+    const hint="Overclock + to "+s.next+". "+warn+s.hint+".";
+    if(key.title!==hint){key.title=hint;key.setAttribute("aria-label",hint);}
+    return s;
+  };
+}
+
+
 function start(host) {
   const ages = host.dataset.ages.split(",").filter(Boolean).map(Number).filter(a => a>=0 && a<life);
   if (!ages.length) { host.remove(); return; }
@@ -60,7 +119,7 @@ function start(host) {
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const green = document.documentElement.classList.contains("y2k");
-  const speed = clamp(parseFloat(getComputedStyle(document.body).getPropertyValue("--clock")) || 1,3);
+  let speed = clamp(parseFloat(getComputedStyle(document.body).getPropertyValue("--clock")) || 1,4.5);
   const source = document.querySelector(".fog-line");
   const lamp = document.querySelector(".lamp-line .lamp, .latch .lamp");
   const lit = lamp && lamp.classList.contains("on");
@@ -70,18 +129,28 @@ function start(host) {
   const mark = document.createElement("canvas"), pen = mark.getContext("2d");
   const words=source && source.querySelector("span");
   // Advance only the pellet ages in this response. No polling or visitor tracking.
+  const cool=cooler();
+  let timer;
   function report() {
+    clearTimeout(timer);
     const now=Math.max(0,Date.now()-began), active=ages.filter(a=>now+a<life);
     const mass=active.reduce((m,a)=>m+10*Math.pow(1-(now+a)/life,3),0);
     const grams=mass<.05?"less than 0.1":mass.toFixed(mass<10?1:0);
     const n=active.length, mins=Math.ceil((until-now)/60000);
-    if(words) words.textContent=n ? "There "+(grams==="1.0"||mass<.05?"is ":"are ")+grams+" g of dry ice in this site, in "+n+" pellet"+(n===1?"":"s")+". The fog will be gone in about "+(mins===1?"a minute":mins+" minutes")+"." : "There is no dry ice in this site right now.";
+    const description=n ? "There "+(grams==="1.0"||mass<.05?"is ":"are ")+grams+" g of dry ice in this site, in "+n+" pellet"+(n===1?"":"s")+". The fog will be gone in about "+(mins===1?"a minute":mins+" minutes")+"." : "There is no dry ice in this site right now.";
+    if(words&&words.textContent!==description)words.textContent=description;
+    const step=cool&&cool(now,mass,n);
+    if(step)speed=step.c;
     if (source && n<64 && !source.querySelector('[type="submit"]')) {
       const add=document.createElement("button");
       add.type="submit";add.textContent="Drop a pellet in";source.insertBefore(add,words.nextSibling);
     }
-    if(n && source) setTimeout(report,Math.max(1,Math.min(15000,until-now)));
+    if(n&&(source||cool)){
+      const wait=step?Math.min(1000,step.until?step.until-now:1000):15000;
+      timer=setTimeout(report,Math.max(1,Math.min(wait,until-now)));
+    }else document.removeEventListener("visibilitychange",report);
   }
+  if(cool)document.addEventListener("visibilitychange",report);
   report();
   if (!paint || !pen) { setTimeout(()=>host.remove(),until);return; }
   const noise = weather();

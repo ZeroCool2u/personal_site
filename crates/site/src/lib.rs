@@ -4,7 +4,7 @@
 use site_core::doc::{Doc, Link};
 use site_core::negotiate::{self, Format};
 use site_core::page::{self, Ctx};
-use site_core::{audit, clock, fog, html, latch, live, mcp, search, world};
+use site_core::{audit, clock, fog, html, latch, live, mcp, processor, search, world};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use worker::{Context, Env, Method, Request, Response, Result, Url, console_error, event};
@@ -505,24 +505,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
     };
 
     match method {
-        // A page pushed past its limit shuts down to cool, whatever page it is.
-        Method::Get | Method::Head if clock::throttled(v.ctx.clock) => {
-            let pushed = v.ctx.clock;
-            let [what, then] = clock::shutdown(pushed);
-            let doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then).links(vec![Link::new(
-                "Cool it down",
-                v.path.clone(),
-                "back to stock speed",
-            )]);
-            let mut res = respond_doc(&doc, 503, &v)?;
-            res.headers_mut().set("retry-after", &clock::COOL_S.to_string())?;
-            res.headers_mut().set("x-clock", &format!("{pushed:.1}x, {} C, shut down", clock::celsius(pushed)))?;
-            Ok(res)
-        }
-        Method::Get | Method::Head => {
-            let res = dispatch(&mut v, None, &env, &ctx).await?;
-            if method == Method::Get { finish(res, &v).await } else { Ok(res) }
-        }
+        Method::Get | Method::Head => read(&mut v, &env, &ctx, method == Method::Get).await,
         Method::Post => {
             let fields = guestbook::read_fields(&mut req).await;
             if v.path == "/guestbook/remove" {
@@ -550,6 +533,37 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             Ok(res)
         }
     }
+}
+
+/// A page being read, by a browser, by curl or through MCP. The processor is read first:
+/// what was asked for, and what the dry ice in the site lets it run at. A page pushed past
+/// what it can hold shuts down to cool, whatever page it is; one that has had to step down
+/// writes the speed it is running at into its own links, so that reading on never trips it.
+/// `whole` is false for a HEAD, which is owed the headers and nothing more.
+async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Response> {
+    let cpu = clock::read(v.ctx.clock, v.ctx.fog.grams());
+    if cpu.state == "step-down" {
+        v.query.insert("clock".into(), cpu.effective.to_string());
+    }
+    if cpu.tripped() {
+        let [what, then] = clock::shutdown(cpu);
+        let doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then).links(vec![Link::new(
+            "Cool it down",
+            v.path.clone(),
+            "back to stock speed",
+        )]);
+        let mut res = respond_doc(&doc, 503, v)?;
+        res.headers_mut().set("retry-after", &clock::COOL_S.to_string())?;
+        for (name, value) in processor::headers(cpu) {
+            res.headers_mut().set(name, &value)?;
+        }
+        return Ok(res);
+    }
+    let mut res = dispatch(v, None, env, ctx).await?;
+    for (name, value) in processor::headers(cpu) {
+        res.headers_mut().set(name, &value)?;
+    }
+    if whole { finish(res, v).await } else { Ok(res) }
 }
 
 /// Every page and the one action. A browser, curl and an MCP client all end up here.
@@ -635,7 +649,13 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 format: Format::Markdown,
                 reason: "asked for through MCP",
                 path: op.path.clone(),
-                ctx: Ctx { origin: origin.to_string(), visits: None, clock: 1.0, fog: state::fog(env, true).await, query: kept(&query) },
+                ctx: Ctx {
+                    origin: origin.to_string(),
+                    visits: None,
+                    clock: clock::parse(query.get("clock").map(String::as_str)),
+                    fog: state::fog(env, true).await,
+                    query: kept(&query),
+                },
                 query,
                 method: if op.post { Method::Post } else { Method::Get },
                 sent_from: None,
@@ -647,9 +667,10 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 extras::teapot()?
             } else if let Some(file) = files::serve(&op.path, &v.ctx.origin)? {
                 file
+            } else if op.post {
+                dispatch(&mut v, fields, env, ctx).await?
             } else {
-                let res = dispatch(&mut v, fields, env, ctx).await?;
-                if op.post { res } else { finish(res, &v).await? }
+                read(&mut v, env, ctx, true).await?
             };
             let mut res = res;
             let status = res.status_code();
@@ -662,6 +683,11 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 res.headers().get("link")?.and_then(|l| l.split(", ").find(|p| p.contains("rel=\"related\"")).map(str::to_string))
             {
                 notes.push(format!("link: {related}"));
+            }
+            for name in ["x-clock-requested", "x-clock-effective", "x-cpu-temp-c", "x-ice-grams", "x-ice-needed-g", "x-clock-state"] {
+                if let Some(value) = res.headers().get(name)? {
+                    notes.push(format!("{name}: {value}"));
+                }
             }
             let mut text = res.text().await.unwrap_or_default();
             if !notes.is_empty() {

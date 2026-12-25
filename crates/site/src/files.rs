@@ -164,6 +164,11 @@ fn llms(origin: &str) -> String {
         o,
         "- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included.\n\n"
     );
+    o.push_str("## The processor\n\n");
+    _ = write!(
+        o,
+        "- Any page can be run faster than it was built to: add `?clock=1.5`, up to `?clock=4.5`. The page has a simulated processor that cuts out at 90 degrees. In dry air that is at `?clock=3`, which answers `503` with a `Retry-After`. Dry ice in the site cools it: two fresh pellets hold `?clock=3`, six hold `?clock=3.5`, and only a full pot holds `?clock=4`, for about three minutes. As the ice goes the page steps down instead of tripping.\n- A program can watch that on any response, including a `HEAD`: `X-Clock-Requested`, `X-Clock-Effective` (0 when it has tripped), `X-Cpu-Temp-C`, `X-Ice-Grams`, `X-Ice-Needed-G` (left out where no amount is enough) and `X-Clock-State` (`nominal`, `frosted`, `overclocked`, `step-down`, `tripped`). A page at stock speed with no ice in the site sends none of them. The JSON rendering carries the same reading as `processor`, and the MCP `read` tool reads the headers out.\n\n"
+    );
     o.push_str("## Smaller things\n\n");
     _ = writeln!(o, "- [site.nfo]({origin}/site.nfo): a release card.");
     o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");

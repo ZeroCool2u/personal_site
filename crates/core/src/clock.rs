@@ -1,77 +1,239 @@
-//! Overclocking the page.
-//!
-//! Any page can be run faster than it was built to run: add `?clock=1.5` to its address.
-//! Everything on the page that moves, moves that much faster. Push it and it runs hot and
-//! spins up the little fan. Push it past its limit and it shuts down to cool, which on the web is
-//! spelled `503 Service Unavailable` with a `Retry-After`.
+//! The page processor. These are readings of a simulation on one request.
+//! Its only inputs are the page multiplier and the site's shared dry ice.
 
 #![warn(clippy::pedantic)]
 
+use crate::fog::{self, Pool};
 use crate::html::escape;
+use serde_json::json;
+use std::fmt::Write as _;
 
-/// The speeds on offer, in the order the control steps through them.
-pub const STEPS: [f32; 5] = [1.0, 1.5, 2.0, 2.5, 3.0];
-/// At and above this the page shuts down.
-pub const LIMIT: f32 = 3.0;
-/// How long a page that has shut down asks to be left alone, in seconds.
+pub const STEPS: [f32; 8] = [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5];
 pub const COOL_S: u32 = 20;
+pub const TRIP_C: f64 = 90.0;
+const AIR_C: f64 = 26.0;
+const ICE_C: f64 = -78.5;
+const HALF_G: f64 = 35.0;
+const RISE_C: f64 = 10.0;
+const STOCK_GHZ: f64 = 3.6;
+const STEP_GHZ: f64 = 0.7;
+const KEY_LIMIT: f32 = 4.5;
 
-/// Read a speed off a query. Anything unreadable is stock speed.
 #[must_use]
 pub fn parse(raw: Option<&str>) -> f32 {
-    raw.and_then(|r| r.trim().trim_end_matches(['x', '×']).parse::<f32>().ok()).filter(|c| c.is_finite()).map_or(1.0, |c| c.clamp(0.5, 9.0))
+    let c = raw.and_then(|s| s.trim().trim_end_matches(['x', '×']).parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(1.0);
+    // The page's CSS clock has two decimal places. Decide on the same number.
+    (c.clamp(0.5, KEY_LIMIT) * 100.0).round() / 100.0
 }
 
-/// A fictional CPU temperature curve for the page. Never reads device sensors.
-#[must_use]
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "rounded simulated temperatures for the supported clock range are 37 to 925 degrees"
-)]
-pub fn celsius(clock: f32) -> u32 {
-    (34.0 + 11.0 * clock * clock).round() as u32
-}
-
-#[must_use]
-pub fn throttled(clock: f32) -> bool {
-    clock >= LIMIT
-}
-
-/// "1.5×"
 #[must_use]
 pub fn label(clock: f32) -> String {
-    format!("{clock:.1}×")
+    let s = format!("{clock:.2}");
+    format!("{}×", s.strip_suffix('0').unwrap_or(&s))
 }
 
-/// The next speed up from this one.
 #[must_use]
 pub fn next(clock: f32) -> f32 {
-    STEPS.iter().copied().find(|s| *s > clock + 0.01).unwrap_or(LIMIT)
+    STEPS.into_iter().find(|&v| v > clock).unwrap_or(KEY_LIMIT)
 }
 
-pub(crate) fn stock(clock: f32) -> bool {
-    (clock - 1.0).abs() < 0.01
-}
-
-/// The class and the speed the page's body carries, or nothing at stock speed.
+/// The URL sets the page's animation speed. Each half step adds seven
+/// to the simulated 100 MHz bus ratio, starting at 36 at stock.
 #[must_use]
-pub fn body_attrs(clock: f32) -> String {
-    if throttled(clock) {
-        // The dial remembers the trip. Nothing runs at that speed.
+pub fn ghz(clock: f32) -> f64 {
+    STOCK_GHZ + (f64::from(clock) - 1.0) * 2.0 * STEP_GHZ
+}
+
+fn rise(clock: f32) -> f64 {
+    RISE_C * f64::from(clock).powi(2)
+}
+
+fn pot(g: f64) -> f64 {
+    ICE_C + (AIR_C - ICE_C) / (1.0 + g / HALF_G)
+}
+
+/// Invert the cooling curve. The die must stay strictly below the cutoff.
+/// None means that even 64 fresh pellets cannot sustain this request.
+#[must_use]
+pub fn needed_g(clock: f32) -> Option<f64> {
+    let room = TRIP_C - ICE_C - rise(clock);
+    if room <= 0.0 {
+        return None;
+    }
+    let mass = (HALF_G * ((AIR_C - ICE_C) / room - 1.0)).max(0.0);
+    (mass < capacity()).then_some(mass)
+}
+
+#[expect(clippy::cast_precision_loss, reason = "the pool holds at most 64 pellets")]
+fn capacity() -> f64 {
+    fog::FULL as f64 * fog::PELLET_G
+}
+
+/// Use this same reading for status, headers, links and rendering.
+/// The requested multiplier stays in the page context, including on a trip.
+#[derive(Clone, Copy, Debug)]
+pub struct Reading {
+    pub requested: f32,
+    /// Zero on a trip. A stopped chip has no effective clock.
+    pub effective: f32,
+    pub grams: f64,
+    /// Boundary for the original request. Compare before rounding.
+    pub needed_g: Option<f64>,
+    /// Temperature at the effective speed or the exact cutoff on a trip.
+    pub temp_c: f64,
+    pub state: &'static str,
+}
+
+impl Reading {
+    #[must_use]
+    pub fn tripped(self) -> bool {
+        self.effective == 0.0
+    }
+
+    #[must_use]
+    pub fn stock(self) -> bool {
+        (self.effective - 1.0).abs() < f32::EPSILON
+    }
+
+    /// Display a sufficient tenth of a gram, never rounding below the line.
+    #[must_use]
+    pub fn minimum_g(self) -> Option<f64> {
+        self.needed_g.map(sufficient)
+    }
+}
+
+fn sufficient(g: f64) -> f64 {
+    if g > 0.0 { ((g * 10.0).floor() + 1.0) / 10.0 } else { 0.0 }
+}
+
+/// Allow a requested fine adjustment if safe, otherwise find the highest
+/// safe key. An empty pot or an impossible request trips instead.
+#[must_use]
+pub fn read(clock: f32, grams: f64) -> Reading {
+    let requested = if clock.is_finite() && clock > 0.0 { clock.clamp(0.5, KEY_LIMIT) } else { 1.0 };
+    let grams = if grams.is_finite() && grams > 0.0 { grams.min(capacity()) } else { 0.0 };
+    let needed_g = needed_g(requested);
+    let safe = |g: f64| g == 0.0 || grams > g;
+    let effective = if needed_g.is_some_and(safe) {
+        requested
+    } else if grams == 0.0 || needed_g.is_none() {
+        0.0
+    } else {
+        STEPS.into_iter().rev().find(|&c| c < requested && self::needed_g(c).is_some_and(safe)).unwrap_or(1.0)
+    };
+    let temp = pot(grams) + rise(effective);
+    // Reserve the literal 90.0 reading for the cutout. Never display -0.0.
+    let temp_c = if effective == 0.0 {
+        TRIP_C
+    } else if temp.abs() < 0.05 {
+        0.0
+    } else {
+        ((temp * 10.0).round() / 10.0).min(TRIP_C - 0.1)
+    };
+    let state = if effective == 0.0 {
+        "tripped"
+    } else if effective < requested {
+        "step-down"
+    } else if temp < 0.0 {
+        "frosted"
+    } else if effective >= 3.0 {
+        "overclocked"
+    } else {
+        "nominal"
+    };
+    Reading { requested, effective, grams, needed_g, temp_c, state }
+}
+
+#[must_use]
+pub fn body_attrs(r: Reading) -> String {
+    if r.tripped() {
         return r#" class="oc-trip""#.into();
     }
-    if stock(clock) {
+    if r.stock() {
         return String::new();
     }
-    let heat = if clock >= 2.5 {
+    let heat = if r.effective >= 2.5 {
         " oc-hot"
-    } else if clock >= 2.0 {
+    } else if r.effective >= 2.0 {
         " oc-warm"
     } else {
         ""
     };
-    format!(" class=\"oc{heat}\" style=\"--clock:{clock:.2}\"")
+    format!(" class=\"oc{heat}\" style=\"--clock:{:.2}\"", r.effective)
+}
+
+// The curve of a mixed-age pot is monotone, but not a single pellet's
+// lifetime scaled by its total weight. Find the first unsafe millisecond.
+fn hold_ms(pool: &Pool, need: f64) -> u64 {
+    if need <= 0.0 {
+        return 0;
+    }
+    let (mut lo, mut hi) = (0, pool.gone_in_ms());
+    while lo < hi {
+        let mid = lo.midpoint(hi);
+        let g = pool.ages_ms.iter().map(|age| fog::pellet_g(age.saturating_add(mid))).sum::<f64>();
+        if g > need { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+fn hint(c: f32) -> String {
+    let up = next(c);
+    let speed = ghz(up);
+    match needed_g(up) {
+        None => format!("{speed:.2} GHz always trips"),
+        Some(g) if g > 0.0 => format!("{speed:.2} GHz needs {:.1} g", sufficient(g)),
+        _ => format!("{speed:.2} GHz runs dry"),
+    }
+}
+
+fn hold_text(c: f32, ms: u64) -> String {
+    let sec = ms.div_ceil(1000);
+    format!("{}:{:02} to {:.2} GHz", sec / 60, sec % 60, ghz(lower(c)))
+}
+
+fn lower(c: f32) -> f32 {
+    STEPS.into_iter().rev().find(|&v| v < c).unwrap_or(1.0)
+}
+
+fn speed_label(c: f32) -> String {
+    format!("{:.2} GHz", ghz(c))
+}
+
+fn href(here: &str, c: f32) -> String {
+    let join = if here.contains('?') { '&' } else { '?' };
+    let key = label(c);
+    escape(&format!("{here}{join}clock={}", key.trim_end_matches('×')))
+}
+
+fn ratio(r: Reading, c: f32) -> String {
+    if c < r.requested { format!("{} → {}", label(r.requested), label(c)) } else { format!("{} page", label(c)) }
+}
+
+// The browser advances this finite list using actual elapsed time. The
+// physics, copy and thresholds stay here. Only an icy page pays for it.
+fn plan(r: Reading, pool: &Pool) -> String {
+    if r.grams <= 0.0 {
+        return String::new();
+    }
+    let mut c = r.effective;
+    let mut rows = Vec::new();
+    loop {
+        let need = needed_g(c).unwrap_or_default();
+        rows.push(json!({
+            "c": c, "rise": rise(c), "until": hold_ms(pool,need), "ratio": ratio(r,c),
+            "speed": speed_label(c), "need": need, "next": label(next(c)),
+            "hint": hint(c), "down": speed_label(lower(c)),
+            "dryTrip": read(next(c), 0.0).tripped(), "alwaysTrip": needed_g(next(c)).is_none()
+        }));
+        if need <= 0.0 {
+            break;
+        }
+        c = lower(c);
+    }
+    let config = json!({"steps":rows,"air":AIR_C,"ice":ICE_C,"half":HALF_G,"limit":TRIP_C,"full":fog::FULL});
+    // Only numeric constants and labels above, no caller-provided text or paths.
+    format!(" data-pot='{config}'")
 }
 
 /// Small brass hub, six swept blades and the four mounting screws of a CPU fan.
@@ -89,122 +251,281 @@ const FAN: &str = r##"<svg class="cpu-fan" aria-hidden="true" focusable="false" 
 <circle cx="20" cy="20" r="5" fill="#cb853e" stroke="#132420"/><path d="M18 20h4" stroke="#492a14" stroke-width="1.5"/>
 </g></svg>"##;
 
-/// The simulated processor has a 100 MHz bus and a stock ratio of 20.
-#[must_use]
-pub fn control(clock: f32, here: &str) -> String {
-    let temp = celsius(clock);
-    if throttled(clock) {
-        return format!(
-            r#"<div class="cpu cpu-trip" role="group" aria-label="Simulated page processor at shutdown">
-{FAN}<span class="cpu-spec"><b>CPU OFF</b><span>Thermal trip</span></span>
-<span class="cpu-rate"><b>{} · {temp}&nbsp;&deg;C</b><span>At shutdown</span></span>
-<a class="cpu-reset" href="{}" rel="nofollow">Restart at stock</a>
-</div>"#,
-            label(clock),
-            escape(here)
-        );
-    }
-    let join = if here.contains('?') { '&' } else { '?' };
-    let up = escape(&format!("{here}{join}clock={:.1}", next(clock)));
-    if stock(clock) {
-        return format!(
-            r#"<a class="cpu-up cpu-idle" href="{up}" rel="nofollow" title="Overclock the simulated CPU from 1.0× to {}">{FAN}<b>CPU</b> 2.00 GHz <span>{temp} °C</span><strong>Overclock +</strong></a>"#,
-            label(next(clock))
-        );
-    }
-    let back = format!(r#" <a class="cpu-reset" href="{}" rel="nofollow" title="Restore stock CPU clock">stock</a>"#, escape(here));
-    let level = (temp.saturating_sub(20).saturating_mul(10) / 83).clamp(1, 10);
-    let leds = (0..10).map(|n| if n < level { "<i class=on></i>" } else { "<i></i>" }).collect::<String>();
-    let hint = if next(clock) >= LIMIT { "Thermal trip at 3.0×" } else { "Overclock the simulated CPU" };
+// A deposit starts on the rim of the cold pot. The branches stay clear
+// of the numerals and recede as the metal warms.
+const RIME: &str = r##"<svg class="cpu-rime" viewBox="0 0 102 82" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-linecap="round">
+<defs><g id="fin" stroke-width=".78"><path d="M0 0L29-16M4-2l3-8m-1 7l7-1m-4-1l4-9m-2 8l11-1m-8-1l4-10m-1 9l8-.5m-4-2l2-6m0 4h5M4-7l-1-3m8 1v-4m-1 8l4 2m4-7l3-4m-5 7l4 2"/>
+<path stroke-width=".4" d="M2-2l2-9m3 7l5-9m-2 7l4-2m2-5l1-5m1 6l2-4m-2 8l9-2m-6-1l7-2"/></g>
+<g id="rim"><use href="#fin" transform="rotate(90)"/><use href="#fin" transform="rotate(47) scale(.8)"/><use href="#fin" transform="rotate(114) scale(.5)"/><use href="#fin" transform="rotate(65) scale(.45)"/></g></defs>
+<use href="#rim" x="1" y="1"/><use href="#rim" transform="translate(17 0) scale(.63)"/><use href="#rim" transform="translate(32 0) scale(.4)"/>
+<use href="#rim" transform="translate(1 31) scale(.46)"/><use href="#rim" transform="translate(0 57) rotate(-16) scale(.74)"/>
+<use href="#rim" transform="translate(0 81) rotate(-87) scale(1.3)"/><use href="#rim" transform="translate(21 82) scale(.7 -.7)"/>
+<use href="#rim" transform="translate(48 82) scale(.46 -.46)"/><use href="#rim" transform="translate(67 82) scale(.32 -.32)"/></svg>"##;
+
+fn skin(r: Reading) -> String {
+    let frost = (-pot(r.grams) / 45.0).clamp(0.0, 1.0);
+    let fill = r.grams / (r.grams + HALF_G);
+    let need = needed_g(r.effective).unwrap_or(0.0);
+    let mark = need / (need + HALF_G);
+    let heat = if r.temp_c < 0.0 { r.temp_c / ICE_C } else { r.temp_c / TRIP_C };
+    let band = if r.temp_c < 0.0 {
+        "cold"
+    } else if r.temp_c >= 80.0 {
+        "hot"
+    } else if r.temp_c >= 60.0 {
+        "warm"
+    } else {
+        "normal"
+    };
     format!(
-        r#"<div class="cpu" role="group" aria-label="Simulated page processor">
-{FAN}<span class="cpu-spec"><b>PAGE CPU</b><span>100 MHz × {}</span></span>
-<span class="cpu-rate"><b>{:.2} GHz</b><span>{} nominal</span></span>
-<span class="cpu-temp"><b>{temp}&nbsp;&deg;C</b><span aria-hidden="true">{leds}</span></span>
-<span class="cpu-actions"><a class="cpu-up" href="{up}" rel="nofollow" title="{hint}" aria-label="Overclock + to {}. {hint}.">Overclock +</a>{back}</span>
-</div>"#,
-        format!("{:.2}", clock * 20.0).trim_end_matches('0').trim_end_matches('.'),
-        clock * 2.0,
-        label(clock),
-        label(next(clock))
+        r#"data-band="{band}" style="--frost:{frost:.3};--fill:{:.3}%;--mark:{:.3}%;--heat:{:.3}%""#,
+        fill * 100.0,
+        mark * 100.0,
+        heat * 100.0
     )
 }
 
-/// What a page says when it has been pushed too far.
+fn key_title(r: Reading) -> String {
+    let up = next(r.effective);
+    let warning = if read(up, r.grams).tripped() { "Thermal trip. " } else { "" };
+    format!("Overclock + to {}. {warning}{}.", label(up), hint(r.effective))
+}
+
+fn dry_hint(c: f32, grams: f64) -> String {
+    if c < 2.5 {
+        let metal = pot(grams);
+        let metal = if metal.abs() < 0.05 { 0.0 } else { metal };
+        format!("Pot at {metal:.1} °C")
+    } else {
+        format!("{TRIP_C:.0} °C trip limit")
+    }
+}
+
+fn charge(r: Reading, pool: &Pool, here: &str) -> String {
+    let c = r.effective;
+    let (lock, button) = if pool.is_full() { (" disabled", "Pot full") } else { ("", "Add 10 g") };
+    let time = hold_ms(pool, needed_g(c).unwrap_or_default());
+    let hold = if time > 0 { hold_text(c, time) } else { dry_hint(c, r.grams) };
+    let grams = if r.grams > 0.0 && r.grams < 0.05 { "&lt;0.1".into() } else { format!("{:.1}", r.grams) };
+    let mark = if time == 0 { " hidden" } else { "" };
+    let back = href(here, c);
+    let hint = hint(c);
+    format!(
+        r#"<div class="cpu-pot">
+<div class="cpu-ice"><div>Dry ice <b>{grams} g</b></div>
+<div class="cpu-sight" aria-hidden="true"><i></i><em{mark}></em></div></div>
+<div class="cpu-notes"><b class="cpu-hold">{hold}</b><span class="cpu-hint">{hint}</span></div>
+<form class="cpu-feed" method="post" action="/fog"><input type="hidden" name="back" value="{back}"><button type="submit"{lock} title="Drop one dry ice pellet into the shared pot">{button}</button></form>
+</div>"#
+    )
+}
+
+fn trip_panel(r: Reading, here: &str) -> String {
+    let target = label(r.requested);
+    let back = escape(here);
+    format!(
+        r#"<div class="cpu cpu-trip" role="group" aria-label="Simulated page processor at shutdown">
+{FAN}<span class="cpu-spec"><b>CPU OFF</b><span>Thermal trip</span></span>
+<span class="cpu-rate"><b>{target} · {TRIP_C:.0} °C</b><span>At shutdown</span></span>
+<a class="cpu-reset" href="{back}" rel="nofollow">Restart at stock</a>
+</div>"#
+    )
+}
+
+/// Render with the same pool that supplied the reading. The clock-free
+/// relative address keeps the latch history and edition on every key.
 #[must_use]
-pub fn shutdown(clock: f32) -> [String; 2] {
-    [
-        format!(
-            "Thermal trip. The simulated page CPU reached {} and {} °C. Its fan has requested a transfer.",
-            label(clock),
-            celsius(clock)
-        ),
-        format!("The page is cooling for {COOL_S} seconds. Returning to the factory clock also works."),
-    ]
+pub fn control(r: Reading, pool: &Pool, here: &str) -> String {
+    if r.tripped() {
+        return trip_panel(r, here);
+    }
+    let c = r.effective;
+    let back = escape(here);
+    let up = href(here, next(c));
+    let hint = key_title(r);
+    let speed = speed_label(c);
+    let temp = r.temp_c;
+    let skin = skin(r);
+    let data = plan(r, pool);
+    if r.stock() {
+        return format!(
+            r#"<a class="cpu-up cpu-idle" {skin}{data} href="{up}" rel="nofollow" title="Simulated CPU. {hint}">{FAN}<b>CPU</b> {speed} <span>{temp:.1} °C</span><strong>Overclock +</strong></a>"#
+        );
+    }
+    let ratio = ratio(r, c);
+    let frost = if pot(r.grams) < 0.0 { RIME } else { "" };
+    let charge = charge(r, pool, here);
+    let state = r.state;
+    format!(
+        r#"<div class="cpu cpu-live" data-mode="{state}" {skin}{data} role="group" aria-label="Simulated page processor">
+<div class="cpu-top">
+<div class="cpu-hub">{FAN}{frost}</div>
+<span class="cpu-rate"><b>{speed}</b><span>{ratio}</span></span>
+<span class="cpu-temp"><b>{temp:.1} °C</b><span aria-hidden="true"><i></i></span></span>
+<span class="cpu-actions"><a class="cpu-reset" href="{back}" rel="nofollow" title="Restore stock clock">stock</a><a class="cpu-up" href="{up}" rel="nofollow" title="{hint}" aria-label="{hint}">Overclock +</a></span>
+</div>{charge}
+</div>"#
+    )
+}
+
+/// The chip trips at the limit, before it reaches the hypothetical equilibrium.
+#[must_use]
+pub fn shutdown(r: Reading) -> [String; 2] {
+    let mut what = format!("Thermal trip. The simulated page CPU cut out at {TRIP_C:.0} °C. Its fan has requested a transfer.");
+    let target = speed_label(r.requested);
+    match r.minimum_g() {
+        Some(g) => {
+            let _ = write!(what, " {target} needs {g:.1} g of dry ice.");
+        }
+        None => {
+            let _ = write!(what, " Even a full pot of dry ice cannot hold {target}.");
+        }
+    }
+    [what, format!("The page asks for {COOL_S} seconds to cool. Restart at stock to run it again.")]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_chip_is_a_simulation_and_warns_before_it_trips() {
-        let c = control(2.5, "/?h=Ss&mode=wet");
-        assert!(c.contains("5.00 GHz") && c.contains("100 MHz × 50"));
-        assert!(c.contains("Thermal trip") && c.contains("Simulated page processor"));
-        assert_eq!(c.matches("<i class=on>").count(), 10);
+    fn fresh(n: usize) -> Pool {
+        Pool { ages_ms: vec![0; n] }
     }
 
     #[test]
-    fn the_trip_latches_the_last_reading_and_only_offers_a_restart() {
-        for clock in [LIMIT, 4.5, 9.0] {
-            let c = control(clock, "/?h=Ss&theme=2001");
-            assert!(c.contains("CPU OFF") && c.contains(&label(clock)));
-            assert!(c.contains(&format!("{}&nbsp;&deg;C", celsius(clock))));
-            assert!(c.contains("href=\"/?h=Ss&amp;theme=2001\""));
-            assert!(!c.contains("cpu-up") && !c.contains("GHz"));
-            assert_eq!(body_attrs(clock), " class=\"oc-trip\"");
+    fn the_dial_and_custom_urls() {
+        for value in [None, Some("fast"), Some("NaN"), Some("-inf"), Some("inf")] {
+            assert_eq!(parse(value), 1.0);
+        }
+        assert_eq!(parse(Some("1.5×")), 1.5);
+        assert_eq!(parse(Some(" 2x ")), 2.0);
+        assert_eq!(parse(Some("0")), 0.5);
+        assert_eq!(parse(Some("9")), 4.5);
+        assert_eq!(label(parse(Some("2.252"))), "2.25×");
+        assert_eq!(next(2.25), 2.5);
+        for pair in STEPS.windows(2) {
+            assert_eq!(next(pair[0]), pair[1]);
+        }
+        assert_eq!(next(4.5), 4.5);
+        assert!(read(0.0, 0.0).stock());
+    }
+
+    #[test]
+    fn the_thermal_fuse_opens_at_ninety() {
+        let temps = STEPS.map(|c| read(c, 0.0).temp_c);
+        assert_eq!(temps, [36.0, 48.5, 66.0, 88.5, 90.0, 90.0, 90.0, 90.0]);
+        assert_eq!(
+            STEPS.map(speed_label),
+            ["3.60 GHz", "4.30 GHz", "5.00 GHz", "5.70 GHz", "6.40 GHz", "7.10 GHz", "7.80 GHz", "8.50 GHz"]
+        );
+        assert_eq!(read(3.0, 0.0).state, "tripped");
+        assert_eq!(read(4.0, 640.0).state, "overclocked");
+        assert_eq!(read(4.5, 640.0).state, "tripped");
+        assert_eq!(read(4.5, 640.0).needed_g, None);
+        assert_eq!(read(3.0, 10.0).state, "step-down");
+        assert_eq!(read(1.0, 20.0).state, "frosted");
+        assert_eq!(read(1.0, 10.0).state, "nominal");
+        assert_eq!(read(1.5, 640.0).temp_c, -50.6);
+    }
+
+    #[test]
+    fn the_inverse_curve_agrees_on_both_sides_of_every_cut() {
+        for (c, display) in [(3.0, 11.6), (3.5, 44.6), (4.0, 395.3)] {
+            let g = needed_g(c).unwrap();
+            assert!((pot(g) + rise(c) - TRIP_C).abs() < 1e-10);
+            assert_eq!(read(c, g).effective, c - 0.5);
+            assert_eq!(read(c, g - 1e-7).effective, c - 0.5);
+            assert_eq!(read(c, g + 1e-7).effective, c);
+            assert_eq!(read(c, g).minimum_g(), Some(display));
+            assert_eq!(read(c, display).effective, c);
+            assert!(read(c, g + 1e-7).temp_c < TRIP_C);
         }
     }
 
     #[test]
-    fn stock_is_one_step_and_underclock_keeps_its_reset() {
-        let idle = control(1.0, "/?h=Ss&theme=2001");
-        assert!(idle.contains("cpu-idle") && idle.contains("45 °C") && idle.contains("theme=2001&amp;clock=1.5"));
-        assert!(!idle.contains("cpu-spec") && !idle.contains("cpu-reset"));
-        let slow = control(0.5, "/");
-        assert!(slow.contains("1.00 GHz") && slow.contains("cpu-reset") && !slow.contains("cpu-idle"));
+    fn a_burst_and_the_first_two_steps() {
+        assert_eq!(read(3.0, 10.0).effective, 2.5);
+        assert_eq!(read(3.0, 20.0).effective, 3.0);
+        assert_eq!(read(3.5, 50.0).effective, 3.5);
+        assert_eq!(read(4.0, 160.0).effective, 3.5);
+        assert_eq!(read(4.0, 390.0).effective, 3.5);
+        assert_eq!(read(4.0, 400.0).effective, 4.0);
+        assert!((175_000..181_000).contains(&hold_ms(&fresh(64), needed_g(4.0).unwrap())));
+        for (mass, c) in [(640.0, 4.0), (90.0, 3.5), (15.0, 3.0), (0.000_001, 2.5), (0.0, 0.0)] {
+            assert_eq!(read(4.0, mass).effective, c);
+        }
     }
 
     #[test]
-    fn speeds_are_read_and_bounded() {
-        assert_eq!(parse(None), 1.0);
-        assert_eq!(parse(Some("1.5")), 1.5);
-        assert_eq!(parse(Some("2x")), 2.0);
-        assert_eq!(parse(Some("fast")), 1.0);
-        assert_eq!(parse(Some("NaN")), 1.0);
-        assert_eq!(parse(Some("inf")), 1.0);
-        assert_eq!(parse(Some(" 1.5× ")), 1.5);
-        assert_eq!(parse(Some("99")), 9.0);
-        assert_eq!(parse(Some("0")), 0.5);
+    fn mixed_age_timer_is_first_unsafe_millisecond() {
+        let pool = Pool { ages_ms: vec![0, 54_000, 120_000, 345_000, 800_000, 1_199_999] };
+        let grams = |t| pool.ages_ms.iter().map(|&a| fog::pellet_g(a + t)).sum();
+        let end = hold_ms(&pool, needed_g(3.0).unwrap());
+        assert_eq!(read(3.0, grams(end - 1)).effective, 3.0);
+        assert_eq!(read(3.0, grams(end)).effective, 2.5);
+        assert_eq!(hold_ms(&pool, 0.0), 0);
+        let p = plan(read(4.0, pool.grams()), &pool);
+        assert!(p.contains(&format!(r#""until":{end}"#)));
     }
 
     #[test]
-    fn it_runs_hotter_with_the_square_of_the_clock_and_then_shuts_down() {
-        assert_eq!((celsius(1.0), celsius(1.5), celsius(2.0), celsius(2.5), celsius(3.0)), (45, 59, 78, 103, 133));
-        assert!(!throttled(2.5) && throttled(3.0) && throttled(9.0));
-        assert_eq!((next(1.0), next(1.5), next(2.5), next(3.0)), (1.5, 2.0, 3.0, 3.0));
-        assert!(shutdown(3.0)[0].contains("3.0×") && shutdown(3.0)[0].contains("133 °C"));
+    fn only_safe_clocks_run_and_more_ice_never_slows_a_live_clock() {
+        for i in 5_u16..=45 {
+            let c = f32::from(i) / 10.0;
+            let mut last = 0.0;
+            for grams in 0..=640 {
+                let r = read(c, f64::from(grams));
+                assert!(r.effective <= c && r.effective >= last);
+                assert!(r.temp_c >= ICE_C && r.temp_c <= TRIP_C);
+                if !r.tripped() {
+                    assert!(pot(r.grams) + rise(r.effective) < TRIP_C);
+                }
+                last = r.effective;
+            }
+        }
     }
 
     #[test]
-    fn the_page_carries_its_speed_only_when_it_is_not_stock() {
-        assert_eq!(body_attrs(1.0), "");
-        assert_eq!(body_attrs(1.5), " class=\"oc\" style=\"--clock:1.50\"");
-        assert!(body_attrs(2.0).contains("oc-warm") && body_attrs(2.5).contains("oc-hot"));
-        let c = control(1.0, "/");
-        assert!(c.contains("href=\"/?clock=1.5\"") && c.contains("1.0×") && !c.contains("stock"));
-        let c = control(2.0, "/bit?h=Ss");
-        assert!(c.contains("href=\"/bit?h=Ss&amp;clock=2.5\"") && c.contains("78&nbsp;&deg;C") && c.contains("href=\"/bit?h=Ss\""));
+    fn returned_links_and_speed_follow_the_actual_step() {
+        let pool = fresh(6);
+        let r = read(4.0, pool.grams());
+        assert_eq!(body_attrs(r), r#" class="oc oc-hot" style="--clock:3.50""#);
+        let s = control(r, &pool, "/bit?h=Ss&theme=2001");
+        assert!(s.contains("4.0× → 3.5×") && s.contains("7.10 GHz"));
+        assert!(s.contains("href=\"/bit?h=Ss&amp;theme=2001&amp;clock=4.0\""));
+        assert!(s.contains("value=\"/bit?h=Ss&amp;theme=2001&amp;clock=3.5\""));
+        assert!(s.contains("href=\"/bit?h=Ss&amp;theme=2001\""));
+        assert!(s.contains("data-pot=") && s.contains("395.3 g"));
+        assert!(!control(r, &pool, "/x?foo=<i>").contains("foo=<i>"));
+        assert!(control(read(4.0, 640.0), &fresh(64), "/").contains("Pot full"));
+    }
+
+    #[test]
+    fn a_trip_stops_the_fan_and_offers_only_restart() {
+        for r in [read(3.0, 0.0), read(4.5, 640.0)] {
+            let s = control(r, &fresh(64), "/?h=Ss&theme=2001");
+            assert!(s.contains("CPU OFF") && s.contains("90 °C"));
+            assert!(s.contains("href=\"/?h=Ss&amp;theme=2001\""));
+            assert!(!s.contains("cpu-up") && !s.contains("<form") && !s.contains("data-pot"));
+            assert!(shutdown(r)[0].contains("90 °C"));
+            assert_eq!(body_attrs(r), r#" class="oc-trip""#);
+        }
+        assert!(shutdown(read(4.5, 640.0))[0].contains("cannot hold"));
+        assert!(shutdown(read(3.0, 0.0))[0].contains("11.6 g"));
+    }
+
+    #[test]
+    fn stock_stays_small_even_when_frozen() {
+        let r = read(1.0, 0.0);
+        assert_eq!(body_attrs(r), "");
+        let idle = control(r, &fresh(0), "/");
+        assert!(idle.contains("cpu-idle") && idle.contains("36.0 °C") && idle.contains("/?clock=1.5"));
+        assert!(!idle.contains("cpu-feed") && !idle.contains("data-pot"));
+        let cold = control(read(1.0, 30.0), &fresh(3), "/");
+        assert!(cold.contains("cpu-idle") && cold.contains("data-pot") && cold.contains("-12.2 °C"));
+        let dry = control(read(2.5, fresh(0).grams()), &fresh(0), "/");
+        assert!(!dry.contains("-0.0 g"));
+        assert!(dry.contains("Thermal trip") && dry.contains("6.40 GHz needs 11.6 g"));
+        assert!(control(read(0.5, 0.0), &fresh(0), "/").contains("cpu-reset"));
     }
 }

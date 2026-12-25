@@ -127,62 +127,136 @@ button.mist-hold{font:inherit;line-height:1.2;padding:.35rem .45rem;background:t
 button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .lamp-line{margin:0 0 .5rem}
 
-/* A page processor. The copper pads on the board and the fan are the only moving hardware. */
-.cpu{--signal:#a5ebc9;--copper:#e4b682;flex:1 0 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem clamp(.5rem,2vw,1.1rem);
- padding:.55rem .7rem;background:linear-gradient(106deg,#193831,#162625 72%);border-radius:.32rem;box-shadow:inset 0 0 0 1px #101d1e,inset 0 0 0 3px #334744;color:#d5e7df;font:.75rem/1.4 var(--mono);font-variant-numeric:tabular-nums}
-.cpu-fan{width:2.6rem;height:2.6rem;flex:none}
-.cpu-fan .rotor{transform-origin:20px 20px}
-.cpu-spec,.cpu-rate,.cpu-temp{display:grid;gap:.12rem}
-.cpu-spec b{letter-spacing:.075em;color:var(--copper)}
-.cpu b{font-weight:600}
-.cpu-rate b,.cpu-temp b{color:var(--signal)}
-.cpu-rate b{font-size:.875rem;line-height:1.2}
-.cpu-temp span{display:flex;gap:2px;padding:.23rem 0}
-.cpu-temp i{display:inline-block;height:.48rem;width:.28rem;background:#40504b;transform:skewX(-9deg)}
-.cpu-temp .on{background:var(--signal);box-shadow:0 0 4px #99febe38}
-.cpu-actions{margin-left:auto;display:flex;gap:.6rem;align-items:center}
-.bench .cpu-up,.bench .cpu-reset{padding:.46rem .58rem;line-height:1.35;font-weight:600}
-.bench .cpu-up{color:#132221;background:var(--signal);border-radius:.2rem;box-shadow:0 2px 0 #648679}
-.bench .cpu-reset{color:#f9edcd;text-decoration:underline;padding-inline:.1rem}
-.bench .cpu a:focus-visible{outline-color:white}
-.bench .cpu-up:hover{background:white;color:#132221}
-.bench .cpu-reset:hover{color:white}
-/* At stock the only instrument is the step-up key beside the domain. */
+/* One key at stock. Above it, the processor and its shared cold pot. */
 .bench-brand{display:flex;align-items:center;flex:1 0 100%;flex-wrap:wrap;gap:.25rem;justify-content:space-between}
+.cpu-fan{width:2.65rem;height:2.65rem;flex:none}
+.cpu-fan .rotor{transform-origin:20px 20px}
 .bench .cpu-idle{display:inline-flex;align-items:center;gap:.42em;padding:.18rem .42rem .18rem .22rem;
- flex:none;white-space:nowrap;background:#1d2c2b;color:#abebca;font-weight:500;box-shadow:0 1px 0 #64746d}
+ flex:none;white-space:nowrap;background:#1d2c2b;color:#abebca;font-weight:500;border-radius:.2rem;
+ box-shadow:inset 0 -2px 0 #65706c,0 1px 0 #182421}
 .cpu-idle .cpu-fan{width:1.35rem;height:1.35rem}
+.cpu-idle span{min-width:8ch;text-align:center}
 .cpu-idle span,.cpu-idle b{color:#edc18e}
 .cpu-idle strong{color:#e4fff1;border-left:1px solid #708780;padding-left:.5em}
-.bench .cpu-idle:hover{background:#334c45;color:white;text-decoration:none}
+.cpu-idle[data-pot]{background:linear-gradient(90deg,#a1e9ff var(--fill),transparent 0) bottom left/100% 2px no-repeat,
+ linear-gradient(105deg,#29516a,#162826 72%)}
+.cpu-idle[data-band=cold]{box-shadow:inset 0 1px 4px #b4f3ffb3,0 1px #284c57}
+.cpu-idle[data-band=cold] :is(span,b){color:#bef7ff}
+.cpu-idle[data-band=cold] .cpu-fan{filter:drop-shadow(0 0 2px #c7f7ff)}
 .bench .cpu-idle:is(:hover,:focus-visible) strong{text-decoration:underline}
-@media(prefers-reduced-motion:no-preference){
- .cpu-idle:is(:hover,:focus-visible) .rotor{animation:cooler 1.1s linear infinite}
+@media(max-width:39rem){.bench-brand:has(.cpu-idle) .compiler{display:none}}
+@media(max-width:30rem){
+ .bench .cpu-idle{font-size:.7rem;gap:.28em}
+ .cpu-idle b{display:none}
 }
-@media(max-width:36rem){.bench-brand:has(.cpu-idle) .compiler{display:none}}
-@media(max-width:28rem){.cpu-idle span{display:none}}
+@media(max-width:26rem){.cpu-idle .cpu-fan{display:none}}
+@media(max-width:22rem){.cpu-idle span{display:none}}
 @media(max-width:23rem){.cpu-idle b{display:none}.bench .cpu-idle{font-size:.67rem;gap:.25em}}
 @media(max-width:21rem){.bench .cpu-idle{padding-inline:.18rem}.cpu-idle .cpu-fan{width:1rem;height:1rem}.bench-brand a:first-child{padding-inline:0}}
-.cpu-trip{--signal:#ffbd91;background:linear-gradient(105deg,#50261d,#261e1b);border-left:4px solid #d65028}
+
+.cpu{--signal:#b7ffcf;--edge:#41625c;--ice:#a5ebff;
+ flex:1 0 100%;min-width:0;box-sizing:border-box;
+ background:linear-gradient(108deg,#29443f,#172925 69%);color:#e1f1e9;
+ border:1px solid #121e21;border-radius:.62rem;
+ box-shadow:inset 0 1px 0 #8eaba488,inset 0 -2px 0 #101b1b,0 2px 3px #16242525;
+ font: .75rem/1.35 var(--mono);font-variant-numeric:tabular-nums}
+.cpu-live{container:cpu / inline-size;
+ background:radial-gradient(ellipse 44% 125% at 0 34%,rgb(121 203 245 / calc(var(--frost)*.58)),transparent),
+ linear-gradient(115deg,#294340,#1d3333 40%,#172824 85%)}
+.cpu[data-band=warm]{--signal:#ffda7b}
+.cpu[data-band=hot]{--signal:#ffac78}
+.cpu[data-band=cold]{--signal:#b4f4ff}
+.cpu-top,.cpu-trip{display:flex;align-items:center;column-gap:1rem;padding:.58rem .78rem}
+.cpu-top{position:relative}
+.cpu-hub{display:flex;flex:none;padding:.15rem;border-radius:.35rem;
+ background:linear-gradient(140deg,#a9c1b5,#486158 16%,#131e1f 75%,#89998b);
+ box-shadow:0 1px 3px #0a1b20,inset 0 0 8px rgb(190 244 255 / var(--frost))}
+.cpu-rime{position:absolute;pointer-events:none;inset:-1px auto auto -1px;
+ width:5.4rem;height:4.15rem;color:#e5fcff;
+ opacity:var(--frost);filter:drop-shadow(0 0 1.2px #c0efff)}
+.cpu-spec,.cpu-rate,.cpu-temp{display:grid;gap:.2rem;white-space:nowrap;min-width:0}
+.cpu-live .cpu-rate{min-width:11ch}
+.cpu-rate span,.cpu-spec span{color:#c0d6cf}
+.cpu-rate b,.cpu-temp b{font-size:1.12rem;line-height:1.25;letter-spacing:-.04em;color:#f3fff6}
+.cpu-temp{padding-left:1rem;border-left:1px solid #ffffff29;gap:.4rem}
+.cpu-temp b{color:var(--signal);min-width:7ch}
+.cpu-temp span{display:block;height:.55rem;background:#0d1a1a;border-radius:1px;overflow:hidden;
+ box-shadow:0 1px #ffffff29,inset 0 1px 1px #0005}
+.cpu-temp i{display:block;height:100%;background:linear-gradient(90deg,var(--signal) var(--heat),transparent 0);
+ mask-image:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%)}
+.cpu-live[data-band=cold] .cpu-temp i{transform:scaleX(-1)}
+.cpu-live[data-mode=step-down] .cpu-rate span{color:#ffcd86}
+.cpu-actions{margin-left:auto;display:flex;gap:.8rem;align-items:center}
+.bench .cpu-up:not(.cpu-idle),.bench .cpu-reset,.cpu-feed button{padding:.58rem .75rem;line-height:1.35;font-weight:650;white-space:nowrap}
+.cpu-feed button,.bench .cpu-up:not(.cpu-idle){border-radius:.32rem;
+ background:linear-gradient(#ffbe85,#ff914b);color:#241b10;
+ box-shadow:inset 0 1px #ffedd3,0 2px #964422,0 3px 5px #0a1212aa}
+.cpu-feed button{background:linear-gradient(#c9f7ff,#89ccea);color:#0d2a31;box-shadow:inset 0 1px white,0 2px #3d849a,0 3px 5px #03090b80}
+.cpu-feed button:disabled{background:#41575a;color:#d7e9ec;box-shadow:inset 0 2px 3px #14272a;cursor:default}
+.bench .cpu-reset{color:#f9edcd;text-decoration:underline;text-underline-offset:.18em;padding-inline:.15rem}
+.bench .cpu :focus-visible{outline-color:#fff}
+.bench .cpu-up:hover,.cpu-feed button:enabled:hover{filter:brightness(1.12)}
+.bench .cpu-reset:hover{color:#fff}
+.cpu-pot{display:grid;grid-template-columns:minmax(0,1fr) 24ch auto;align-items:center;gap:1.15rem;
+ padding:.56rem .78rem .7rem;background:linear-gradient(100deg,#102324aa,#06121677);
+ border-top:1px solid #0d171a;box-shadow:inset 0 1px #d4ffff26;border-radius:0 0 .5rem .5rem}
+.cpu-ice{display:grid;gap:.4rem}
+.cpu-ice div:first-child{display:flex;align-items:center;justify-content:space-between;color:#cce4e5}
+.cpu-ice b{font-size:.88rem;color:var(--ice);white-space:nowrap}
+.cpu-sight{position:relative;height:.65rem;border-radius:3px;
+ background:#0b171a;box-shadow:inset 0 1px 4px #010b10,0 1px #537071}
+.cpu-sight i{display:block;height:100%;border-radius:2px;width:var(--fill);
+ background:linear-gradient(180deg,#c9fbff,#52aac6 36%,#2884a3 63%,#70cce1);box-shadow:0 0 6px #79ebff42}
+.cpu-sight::before{content:"";position:absolute;inset:0;
+ background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),#091e25aa calc(5% - 1px) 5%)}
+.cpu-sight em{position:absolute;inset:-.2rem 0;
+ background:linear-gradient(to right,transparent calc(var(--mark) - 2px),#50351e calc(var(--mark) - 2px) calc(var(--mark) - 1px),
+ #ffda99 calc(var(--mark) - 1px) calc(var(--mark) + 1px),#50351e calc(var(--mark) + 1px) calc(var(--mark) + 2px),transparent calc(var(--mark) + 2px))}
+.cpu-notes{display:grid;gap:.16rem;line-height:1.4}
+.cpu-hold{color:#fff5d9}
+.cpu-hint{color:#b6cecb;font-size:.7rem}
+.cpu-feed{background:none;border:0;padding:0;margin:0}
+.cpu-feed button{font:600 .75rem/1.35 var(--mono);min-width:11ch}
+.cpu-trip{--signal:#ffbd91;background:linear-gradient(105deg,#50261d,#261e1b);border-left:4px solid #d65028;flex-wrap:wrap;row-gap:.35rem}
 .cpu-trip .cpu-fan{opacity:.6}
+.cpu-trip .cpu-spec b,.cpu-trip .cpu-rate b{color:var(--signal)}
+.cpu-trip .cpu-rate b{font-size:1rem}
 .cpu-trip .cpu-reset{margin-left:auto}
-.oc-warm .cpu{--signal:#ffcf73}
-.oc-hot .cpu{--signal:#ff9f73;background:linear-gradient(110deg,#512718,#202526 75%)}
 @keyframes cooler{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:no-preference){
- .cpu:not(.cpu-trip) .rotor{animation:cooler calc(1.1s / var(--clock,1)) linear 2}
- .cpu:hover .rotor,.cpu:focus-within .rotor{animation-iteration-count:infinite}
+ .cpu-live .rotor{animation:cooler calc(1.1s / var(--clock,1)) linear 2}
+ .cpu-live:is(:hover,:focus-within) .rotor{animation-iteration-count:infinite}
+ .cpu-idle:is(:hover,:focus-visible) .rotor{animation:cooler 1.1s linear infinite}
+ .cpu-sight i{transition:width .8s linear}
 }
-@media(max-width:34rem){
- .cpu{column-gap:.62rem;row-gap:.45rem}
- .cpu-fan{width:2.15rem;height:2.15rem}
- .cpu-actions{flex-basis:100%;margin:0;gap:1rem}
+@container cpu (max-width:500px){
+ .cpu-rime{height:3.65rem;width:4.6rem}
+ .cpu-top{gap:.6rem;padding:.55rem .68rem;flex-wrap:wrap}
+ .cpu-fan{width:2.25rem;height:2.25rem}
+ .cpu-rate b,.cpu-temp b{font-size:1rem}
+ .cpu-temp{margin-left:auto;padding-left:.65rem}
+ .cpu-actions{gap:.5rem}
+ .cpu-pot{grid-template-columns:1fr auto;gap:.65rem .5rem;padding:.5rem .68rem .7rem}
+ .cpu-feed{grid-column:2;grid-row:1}
+ .cpu-hint{min-width:22ch}
+ .cpu-hold{min-width:16ch}
+ .cpu-notes{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.15rem .4rem}
+}
+@container cpu (max-width:420px){
+ .cpu-rime{height:3.5rem;width:4.3rem}
+ .cpu-actions{flex-basis:100%;margin:0;justify-content:space-between;flex-direction:row-reverse}
  .bench .cpu .cpu-up{flex:auto;text-align:center}
- .cpu-temp{margin-left:auto}
- .cpu-spec span,.cpu-rate span{font-size:.69rem}
- .cpu-temp i{width:.21rem}
+ .bench .cpu .cpu-reset{padding-inline:.75rem}
+ .cpu-notes{font-size:.69rem}
+ .cpu-hint{font-size:.67rem}
 }
-@media(max-width:22rem){.cpu{column-gap:.4rem}.cpu-fan{width:1.8rem;height:1.8rem}.cpu-spec span{letter-spacing:-.06em}}
+@container cpu (max-width:332px){
+ .cpu-notes{display:grid;gap:.14rem}
+ .cpu-rate span{font-size:.7rem}
+ .cpu-top{column-gap:.46rem}
+ .cpu-hub .cpu-fan{width:1.95rem;height:1.95rem}
+}
+@media(max-width:30rem){.cpu-trip{column-gap:.58rem;padding-inline:.6rem}.cpu-trip .cpu-fan{width:2rem;height:2rem}}
 
 /* The wire, page top to page end. Scoped so it can follow the shared stylesheet. */
 .flyway {
