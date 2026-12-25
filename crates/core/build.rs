@@ -35,6 +35,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SNAPSHOT_DATE");
     println!("cargo:rustc-env=SITE_BUILT={}", std::env::var("SNAPSHOT_DATE").unwrap_or_else(|_| "an unrecorded day".into()));
     // The fog's script and module are fetched at an address that carries their checksum.
+    println!("cargo:rerun-if-env-changed=SITE_JS_BYTES");
+    println!("cargo:rustc-env=SITE_JS_BYTES={}", std::env::var("SITE_JS_BYTES").unwrap_or_else(|_| "0".into()));
     println!("cargo:rerun-if-env-changed=SITE_SOUND_V");
     println!("cargo:rustc-env=SITE_SOUND_V={}", std::env::var("SITE_SOUND_V").unwrap_or_else(|_| "dev".into()));
     println!("cargo:rerun-if-env-changed=SITE_LIVE_V");

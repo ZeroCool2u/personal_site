@@ -45,6 +45,8 @@ fi
 mkdir -p "$root/public/static/sound"
 cp "$root/crates/site/web/sound.js" "$root/public/static/sound/sound.js"
 export SITE_SOUND_V="$(cksum < "$root/public/static/sound/sound.js" | cut -d' ' -f1)"
+# What the release card says every page carries in scripts.
+export SITE_JS_BYTES="$(cat "$root/public/static/live/live.js" "$root/public/static/live/look.js" "$root/public/static/sound/sound.js" | wc -c | tr -d ' ')"
 # Its address changes whenever it does, so it can be cached for good.
 export SITE_FOG_V="$(cat "$root/public/static/fog/fog.wasm" "$root/public/static/fog/fog.js" "$root/public/static/fog/soap.js" | cksum | cut -d' ' -f1)"
 
