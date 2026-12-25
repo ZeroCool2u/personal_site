@@ -134,7 +134,7 @@ pub fn read(clock: f32, grams: f64) -> Reading {
         "tripped"
     } else if effective < requested {
         "step-down"
-    } else if temp < 0.0 {
+    } else if temp_c < 0.0 {
         "frosted"
     } else if effective >= 3.0 {
         "overclocked"
@@ -308,7 +308,8 @@ fn charge(r: Reading, pool: &Pool, here: &str) -> String {
     let hold = if time > 0 { hold_text(c, time) } else { dry_hint(c, r.grams) };
     let grams = if r.grams > 0.0 && r.grams < 0.05 { "&lt;0.1".into() } else { format!("{:.1}", r.grams) };
     let mark = if time == 0 { " hidden" } else { "" };
-    let back = href(here, c);
+    // A fresh pellet can restore the requested speed.
+    let back = href(here, r.requested);
     let hint = hint(c);
     format!(
         r#"<div class="cpu-pot">
@@ -486,14 +487,26 @@ mod tests {
     }
 
     #[test]
-    fn returned_links_and_speed_follow_the_actual_step() {
+    fn frost_follows_the_displayed_temperature() {
+        for (clock, grams) in [(1.0, 18.41), (1.5, 30.34)] {
+            let r = read(clock, grams);
+            assert!(pot(grams) + rise(clock) < 0.0);
+            assert_eq!(r.temp_c, 0.0);
+            assert_eq!(r.state, "nominal");
+            assert!(skin(r).contains(r#"data-band="normal""#));
+            assert_eq!(read(clock, grams + 0.1).state, "frosted");
+        }
+    }
+
+    #[test]
+    fn the_feed_retries_the_request_while_the_page_runs_at_the_safe_step() {
         let pool = fresh(6);
         let r = read(4.0, pool.grams());
         assert_eq!(body_attrs(r), r#" class="oc oc-hot" style="--clock:3.50""#);
         let s = control(r, &pool, "/bit?h=Ss&theme=2001");
         assert!(s.contains("4.0× → 3.5×") && s.contains("7.10 GHz"));
         assert!(s.contains("href=\"/bit?h=Ss&amp;theme=2001&amp;clock=4.0\""));
-        assert!(s.contains("value=\"/bit?h=Ss&amp;theme=2001&amp;clock=3.5\""));
+        assert!(s.contains("value=\"/bit?h=Ss&amp;theme=2001&amp;clock=4.0\""));
         assert!(s.contains("href=\"/bit?h=Ss&amp;theme=2001\""));
         assert!(s.contains("data-pot=") && s.contains("395.3 g"));
         assert!(!control(r, &pool, "/x?foo=<i>").contains("foo=<i>"));

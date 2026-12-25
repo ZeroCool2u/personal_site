@@ -65,22 +65,26 @@ function cooler() {
     if(el.textContent!==value)el.textContent=value;
   };
   const percent=(name,x)=>node.style.setProperty(name,(100*clamp(x)).toFixed(3)+"%");
-  function retune(el,attr,c) {
-    const url=new URL(el.getAttribute(attr),location.href);
+  function retune(link,c) {
+    const url=new URL(link.href);
     if(url.origin!==location.origin||!url.searchParams.has("clock"))return;
     url.searchParams.set("clock",c);
-    el.setAttribute(attr,url.pathname+url.search+url.hash);
+    link.setAttribute("href",url.pathname+url.search+url.hash);
   }
   let last=pot.steps[0];
   return function(now,mass,count) {
     const s=pot.steps.find(row=>!row.until||now<row.until);
     const metal=pot.ice+(pot.air-pot.ice)/(1+mass/pot.half);
-    const die=Math.min(pot.limit-.1,Math.round((metal+s.rise)*10)/10);
+    const raw=metal+s.rise;
+    const die=Math.min(pot.limit-.1,Math.sign(raw)*Math.round(Math.abs(raw)*10)/10);
     const band=die<0?"cold":die>=80?"hot":die>=60?"warm":"normal";
     if(node.dataset.band!==band)node.dataset.band=band;
     text(idle?"span":".cpu-temp b",die.toFixed(1)+" °C");
     percent("--fill",mass/(mass+pot.half));
-    if(idle)return s;
+    if(idle){
+      if(!count)node.removeAttribute("data-pot");
+      return s;
+    }
     if(last!==s) {
       last=s;
       node.dataset.mode="step-down";
@@ -90,9 +94,12 @@ function cooler() {
       text(".cpu-hint",s.hint);
       percent("--mark",s.need/(s.need+pot.half));
       find(".cpu-sight em").hidden=!s.need;
-      retune(find(".cpu-up"),"href",parseFloat(s.next));
-      for(const link of document.querySelectorAll('main a.move[href*="clock="]'))retune(link,"href",s.c);
-      for(const back of document.querySelectorAll('.cpu-feed input[name=back],.fog-line input[name=back]'))retune(back,"value",s.c);
+      retune(find(".cpu-up"),parseFloat(s.next));
+      // Lamp moves follow the running clock. Both pellet forms retry the original request.
+      for(const link of document.querySelectorAll('main a.move[href*="clock="]'))retune(link,s.c);
+    }else if(node.dataset.mode!=="step-down"){
+      const mode=die<0?"frosted":s.c>=3?"overclocked":"nominal";
+      if(node.dataset.mode!==mode)node.dataset.mode=mode;
     }
     node.style.setProperty("--frost",clamp(-metal/45).toFixed(3));
     percent("--heat",die<0?die/pot.ice:die/pot.limit);
