@@ -1,6 +1,6 @@
 id = "shelf"
 title = "The shelf"
-blurb = "Twelve of the stories he has publicly marked as favourites on Hacker News, the ones about computers."
+blurb = "Twelve of the stories he has publicly marked as favourites on Hacker News, chosen from the ones about computers."
 
 [[items]]
 name = "Fast Software, the Best Software"

@@ -222,10 +222,7 @@ pub fn colophon() -> Vec<(String, String)> {
         ("Sources cited".into(), sources.to_string()),
         ("Language".into(), format!("Rust, {}, compiled to WebAssembly", env!("SITE_RUSTC"))),
         ("Served by".into(), "one Cloudflare Worker, with a small D1 database for the flight log and the wall".into()),
-        (
-            "In your browser".into(),
-            "one HTML document with its stylesheet inline. No scripts, no web fonts, no cookies, no analytics".into(),
-        ),
+        ("In your browser".into(), "one HTML document and one stylesheet. No scripts, no web fonts, no cookies, no analytics".into()),
         ("Type".into(), "Iowan Old Style where the reader has it, because he went to school in Iowa. Otherwise Charter or Georgia".into()),
         ("Formats".into(), "every page as HTML, Markdown, plain text and JSON, from one source file".into()),
         ("To keep".into(), "theo.sqlite, the whole building as one file".into()),
@@ -240,6 +237,58 @@ fn fence(text: &str) -> String {
     format!("```text\n{}\n```", text.trim_end())
 }
 
+/// A small number as a word, the way the building says numbers.
+pub fn number_word(n: usize) -> String {
+    const WORDS: [&str; 31] = [
+        "no",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+        "twenty",
+        "twenty-one",
+        "twenty-two",
+        "twenty-three",
+        "twenty-four",
+        "twenty-five",
+        "twenty-six",
+        "twenty-seven",
+        "twenty-eight",
+        "twenty-nine",
+        "thirty",
+    ];
+    WORDS.get(n).map(|w| w.to_string()).unwrap_or_else(|| n.to_string())
+}
+
+/// The sentence under the map. Both numbers are counted from the building itself: the rooms
+/// in the directory, and the rooms in the file a visitor can download. They differ by the
+/// room with no door, and the building says so and leaves it there.
+pub fn discrepancy(html: bool) -> String {
+    let listed = number_word(world::listed().count());
+    let on_disk = number_word(world::ROOMS.len());
+    let file = if html {
+        "<a href=\"/theo.sqlite\">The building on disk</a>".to_string()
+    } else {
+        "The building on disk, /theo.sqlite,".to_string()
+    };
+    format!("The directory lists {listed} rooms. {file} contains {on_disk}. Management has been informed.")
+}
+
 /// The value of a fixture marker in one format: whether it stands as a block, and its text.
 pub fn value(name: &str, format: Format) -> Option<(bool, String)> {
     let html = format == Format::Html;
@@ -247,14 +296,15 @@ pub fn value(name: &str, format: Format) -> Option<(bool, String)> {
         ("map", Format::Html) => (
             true,
             format!(
-                "<figure class=\"map\">\n{MAP_SVG}\n<figcaption>The building in cross-section. Every room is a link. <label class=\"pause\"><input type=\"checkbox\" class=\"still\"> Pause the building</label></figcaption>\n</figure>"
+                "<figure class=\"map\">\n{MAP_SVG}\n<figcaption>{} <label class=\"pause\"><input type=\"checkbox\" class=\"still\"> Pause the building</label></figcaption>\n</figure>",
+                discrepancy(true)
             ),
         ),
+        ("map", Format::Text) => (true, format!("{}\n\n{}", MAP_TEXT.trim_end(), discrepancy(false))),
+        ("map", _) => (true, format!("{}\n\n{}", fence(MAP_TEXT), discrepancy(false))),
         ("sign", Format::Html) => (true, format!("<figure class=\"sign\">\n{SIGN_SVG}\n</figure>")),
         ("sign", Format::Text) => (true, SIGN_TEXT.to_string()),
         ("sign", _) => (true, fence(SIGN_TEXT)),
-        ("map", Format::Text) => (true, MAP_TEXT.trim_end().to_string()),
-        ("map", _) => (true, fence(MAP_TEXT)),
         ("lift", Format::Html) => (
             true,
             format!(
@@ -315,6 +365,7 @@ mod tests {
         // Anything that moves for more than five seconds needs a way to stop it (WCAG 2.2.2).
         let (_, figure) = value("map", Format::Html).unwrap();
         assert!(figure.contains("class=\"still\"") && figure.contains("Pause the building"));
+        assert!(figure.contains("Management has been informed."));
         assert!(crate::html::STYLE.contains(".map:has(.still:checked) .bmap *{animation-play-state:paused!important}"));
         assert!(
             MAP_SVG.starts_with("<svg") && MAP_SVG[..MAP_SVG.find('>').unwrap()].contains("role=\"group\""),
@@ -354,6 +405,25 @@ mod tests {
         // The building counts. It does not draw the conclusion.
         assert!(lift_text().contains("Buttons (out): 4\nOrigins (in):  5"));
         assert!(!lift_text().to_lowercase().contains("asymmetric") && !svg.to_lowercase().contains("asymmetric"));
+    }
+
+    #[test]
+    fn the_caption_under_the_map_counts_both_ways() {
+        let d = discrepancy(false);
+        assert_eq!(
+            d,
+            format!(
+                "The directory lists {} rooms. The building on disk, /theo.sqlite, contains {}. Management has been informed.",
+                number_word(world::listed().count()),
+                number_word(world::ROOMS.len())
+            )
+        );
+        assert_eq!(world::ROOMS.len(), world::listed().count() + 1, "the two counts differ by exactly the room with no door");
+        assert!(discrepancy(true).contains("href=\"/theo.sqlite\"") && !discrepancy(true).contains("/roof"));
+        assert_eq!((number_word(17), number_word(18), number_word(99)), ("seventeen".into(), "eighteen".into(), "99".into()));
+        for format in [Format::Html, Format::Markdown, Format::Text] {
+            assert!(value("map", format).unwrap().1.contains("Management has been informed."));
+        }
     }
 
     #[test]

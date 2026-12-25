@@ -26,6 +26,10 @@ to = "hangar"
 label = "The hangar, home of a drone and a flight log"
 
 [[doors]]
+to = "balcony"
+label = "The balcony, where he watches Bluesky and says nothing"
+
+[[doors]]
 to = "lift"
 label = "Inspect the lift"
 
@@ -36,6 +40,16 @@ label = "Front desk, directory and downloads"
 [[doors]]
 to = "study-hall"
 label = "Study Hall, for help"
+
+[[corrections]]
+date = "2026-12-25"
+was = "The first edition of this building was a well typeset manual with a lift in it."
+now = "The owner inspected it and found it short on whimsy. The dial, the bell, the notice board, the duck and the balcony were added the same day."
+
+[[sources]]
+label = "Bluesky, his public profile and like records, counted 24 December 2026"
+url = "https://bsky.app/profile/theolinnemann.com"
+date = "2026-12-24"
 
 [[sources]]
 label = "The 2019 edition of this site"
@@ -86,6 +100,8 @@ date = "2017-07-22"
 Theo Linnemann is a Senior Product Manager at Domino Data Lab.
 
 In 2025 he was a customer [showing another reader exactly where to look in the manual](https://news.ycombinator.com/item?id=44683222). In 2026 he led the overhaul of [the manual](https://docs.domino.ai).
+
+On Bluesky he has pressed like 5,854 times and never said a word. [The balcony](/balcony) keeps count.
 
 [His work](/work) · [Email Theo](mailto:theo@theolinnemann.com) · [GitHub](https://github.com/ZeroCool2u) · [LinkedIn](https://www.linkedin.com/in/theolinnemann/)
 

@@ -108,7 +108,7 @@ against each other until they fit.
 
 ## The shelf
 
-He keeps a [public list of favourites](https://news.ycombinator.com/favorites?id=ZeroCool2u) on Hacker News. These twelve are the ones about computers. None of them are his and all of them are worth the walk.
+He keeps a [public list of favourites](https://news.ycombinator.com/favorites?id=ZeroCool2u) on Hacker News. Here are twelve of the ones about computers. None of them are his and all of them are worth the walk.
 
 {{list:shelf}}
 

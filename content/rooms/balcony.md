@@ -27,8 +27,10 @@ name = "how this was counted"
 text = """
 Every like on Bluesky is a public record in the account's own repository. On the evening of
 24 December 2026, New York time, all 5,854 of his were read, and the 5,639 posts that still
-existed were read with them. The numbers in this room are counts over those records. No post
-is quoted and no account is named, because the posts belong to the people who wrote them.
+existed were read with them. The numbers in this room are counts over those records. A post counts
+as having a picture if an image is attached to it, and as describing one if any attached image
+carries alternative text. A like is a like and is not read here as agreement. No post is
+quoted and no account is named, because the posts belong to the people who wrote them.
 """
 
 [[sources]]
@@ -61,10 +63,10 @@ most of it is strangers.
 By a rough count of words, about one liked post in eight is about language models. The web
 itself comes second and Rust third. Dogs lead cats, 31 to 24.
 
-2,089 of the liked posts carry a picture. 668 of those say what the picture shows.
+1,725 of the liked posts have a picture attached. 788 of those say what the picture shows.
 
-He likes jokes in which a software agent is asked how the project is going and reports
-something appalling. Four of the things that built this balcony are the kind of thing those
+Among the posts he has liked are jokes in which a software agent is asked how the project is
+going and reports something appalling. Four of the things that built this balcony are the kind of thing those
 jokes are about. None of them took it personally.
 
 ## The only button
