@@ -7,12 +7,33 @@
 //! sideways and down, otherwise it levels with its neighbours; and a little of it warms up
 //! and is gone.
 //!
-//! The same code runs under `cargo test` and, compiled to WebAssembly, in the browser. It
+//! The same code runs under `cargo nextest run` and, compiled to WebAssembly, in the browser. It
 //! allocates nothing and has no dependencies.
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
-pub const W: usize = 144;
-pub const H: usize = 90;
+const WIDTH: u16 = 144;
+const HEIGHT: u16 = 90;
+pub const W: usize = WIDTH as usize;
+pub const H: usize = HEIGHT as usize;
+
+// Clamp in integer space before indexing, even for a negative JS coordinate.
+fn edge(value: i32, limit: usize) -> usize {
+    usize::try_from(value).unwrap_or(0).min(limit)
+}
+
+#[expect(clippy::cast_precision_loss, reason = "a cell or cell count is at most 144 × 90")]
+fn cells(n: usize) -> f32 {
+    debug_assert!(n <= N);
+    n as f32
+}
+
+// Deliberately use the containing cell, including the cell at the far edge.
+#[expect(clippy::cast_sign_loss, clippy::cast_possible_truncation, reason = "floor after clamping to a nonnegative grid edge")]
+fn bounds(center: f32, radius: f32, limit: usize) -> (usize, usize) {
+    let bound = |v: f32| v.clamp(0.0, cells(limit)) as usize;
+    (bound(center - radius), (bound(center + radius) + 1).min(limit))
+}
+
 const N: usize = W * H;
 /// What one cell holds when it is full.
 const FULL: f32 = 1.0;
@@ -24,13 +45,15 @@ pub struct Sim {
     pub solid: [u8; N],
     pub rgba: [u8; N * 4],
     seed: u32,
-    clock: u32,
+    clock: u16,
     tint: [u8; 3],
     /// The most opaque the fog may be drawn, so that words over it stay readable.
     ceiling: f32,
 }
 
 impl Sim {
+    #[must_use]
+    #[expect(clippy::large_stack_arrays, reason = "the no_std Wasm module keeps one fixed grid in static storage and has no allocator")]
     pub const fn new() -> Sim {
         // All zeros, so that the compiled module does not carry a hundred kilobytes of
         // empty grid around with it. The seed and the ceiling are set on first use.
@@ -60,8 +83,8 @@ impl Sim {
     /// Make a rectangle of cells solid. Fog that was inside it is pushed out of existence,
     /// which is what a wall does to fog that it lands on.
     pub fn block(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        let (x0, x1) = (x0.clamp(0, W as i32) as usize, x1.clamp(0, W as i32) as usize);
-        let (y0, y1) = (y0.clamp(0, H as i32) as usize, y1.clamp(0, H as i32) as usize);
+        let (x0, x1) = (edge(x0, W), edge(x1, W));
+        let (y0, y1) = (edge(y0, H), edge(y1, H));
         for y in y0..y1 {
             for x in x0..x1 {
                 self.solid[y * W + x] = 1;
@@ -72,16 +95,16 @@ impl Sim {
 
     /// Let `amount` of fog out along a row, from `x0` up to `x1`.
     pub fn emit(&mut self, amount: f32, x0: i32, x1: i32, y: i32) {
-        let y = y.clamp(0, H as i32 - 1) as usize;
-        let (x0, x1) = (x0.clamp(0, W as i32 - 1) as usize, x1.clamp(1, W as i32) as usize);
-        if x1 <= x0 || amount <= 0.0 {
+        let y = edge(y, H - 1);
+        let (x0, x1) = (edge(x0, W), edge(x1, W));
+        if x1 <= x0 || !amount.is_finite() || amount <= 0.0 {
             return;
         }
         let open = (x0..x1).filter(|x| self.solid[y * W + x] == 0).count();
         if open == 0 {
             return;
         }
-        let each = amount / open as f32;
+        let each = amount / cells(open);
         for x in x0..x1 {
             if self.solid[y * W + x] == 0 {
                 self.fog[y * W + x] += each;
@@ -107,7 +130,7 @@ impl Sim {
     /// thirty steps a second is the unhurried way cold gas comes down.
     pub fn step(&mut self) {
         self.flow();
-        for cell in self.fog.iter_mut() {
+        for cell in &mut self.fog {
             *cell *= KEEP;
             if *cell < 0.0005 {
                 *cell = 0.0;
@@ -186,11 +209,14 @@ impl Sim {
 
     /// Push fog away from a point, as a hand or a pointer moving through it would.
     pub fn part(&mut self, px: f32, py: f32, radius: f32) {
-        let (x0, x1) = ((px - radius).max(0.0) as usize, ((px + radius) as usize + 1).min(W));
-        let (y0, y1) = ((py - radius).max(0.0) as usize, ((py + radius) as usize + 1).min(H));
+        if !px.is_finite() || !py.is_finite() || !radius.is_finite() || radius <= 0.0 {
+            return;
+        }
+        let (x0, x1) = bounds(px, radius, W);
+        let (y0, y1) = bounds(py, radius, H);
         for y in y0..y1 {
             for x in x0..x1 {
-                let (dx, dy) = (x as f32 + 0.5 - px, y as f32 + 0.5 - py);
+                let (dx, dy) = (cells(x) + 0.5 - px, cells(y) + 0.5 - py);
                 if dx * dx + dy * dy > radius * radius {
                     continue;
                 }
@@ -219,9 +245,12 @@ impl Sim {
     /// Initialise an already cold floor without replaying up to 1,800 frames in
     /// the browser. Walls are still dry and a new pellet still has to fall.
     pub fn prime(&mut self, depth: f32) {
-        let d = depth.clamp(0., H as f32);
+        if !depth.is_finite() {
+            return;
+        }
+        let d = depth.clamp(0., cells(H));
         for y in (0..H).rev() {
-            let fill = (d - (H - 1 - y) as f32).clamp(0., 1.);
+            let fill = (d - cells(H - 1 - y)).clamp(0., 1.);
             if fill == 0. {
                 break;
             }
@@ -235,6 +264,7 @@ impl Sim {
     }
 
     /// How much fog there is in all.
+    #[must_use]
     pub fn total(&self) -> f32 {
         self.fog.iter().sum()
     }
@@ -254,18 +284,24 @@ impl Sim {
     /// Draw the fog into `rgba`: one colour, more opaque where there is more of it, and
     /// billowing, because fog is never the same thickness twice. The top of a pool rolls.
     pub fn draw(&mut self) {
-        self.clock = self.clock.wrapping_add(1);
-        let t = self.clock as f32 * 0.012;
+        // 2,500 frames advance the four wave phases by 30, 12, 48 and 15 whole cycles.
+        self.clock = (self.clock + 1) % 2500;
+        let t = f32::from(self.clock) * 0.012;
         let ceiling = if self.ceiling == 0.0 { 0.8 } else { self.ceiling };
         for y in 0..H {
             for x in 0..W {
                 let i = y * W + x;
                 let a = self.around(x, y);
-                let (fx, fy) = (x as f32, y as f32);
+                let (fx, fy) = (cells(x), cells(y));
                 // Slow swells of two sizes drifting opposite ways.
                 let billow =
                     0.55 + 0.30 * wave(fx * 0.045 + t, fy * 0.09 - t * 0.4) + 0.15 * wave(fx * 0.13 - t * 1.6, fy * 0.21 + t * 0.5);
                 // A little fog should already be visible, so the curve is lifted at the bottom.
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "truncate opacity in 0..=1 to an unsigned pixel channel"
+                )]
                 let alpha = (a * (2.0 - a) * billow * ceiling * 255.0) as u8;
                 self.rgba[i * 4] = self.tint[0];
                 self.rgba[i * 4 + 1] = self.tint[1];
@@ -280,7 +316,7 @@ impl Sim {
 /// direction is a triangle wave rounded off, and the two are multiplied.
 fn wave(u: f32, v: f32) -> f32 {
     fn hump(p: f32) -> f32 {
-        let f = p - (p as i32) as f32;
+        let f = p % 1.0;
         let f = if f < 0.0 { f + 1.0 } else { f };
         let tri = if f < 0.5 { f * 2.0 } else { 2.0 - f * 2.0 };
         tri * tri * (3.0 - 2.0 * tri)
@@ -309,11 +345,11 @@ mod browser {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn fog_width() -> u32 {
-        super::W as u32
+        u32::from(super::WIDTH)
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn fog_height() -> u32 {
-        super::H as u32
+        u32::from(super::HEIGHT)
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn fog_pixels() -> *const u8 {
@@ -321,7 +357,8 @@ mod browser {
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn fog_tint(r: u32, g: u32, b: u32, ceiling: f32) {
-        sim().tint(r as u8, g as u8, b as u8, ceiling);
+        let channel = |value| u8::try_from(value).unwrap_or(u8::MAX);
+        sim().tint(channel(r), channel(g), channel(b), ceiling);
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn fog_clear_solids() {
@@ -381,11 +418,36 @@ mod tests {
     #[test]
     fn seeding_is_bounded_fractional_and_respects_walls() {
         let mut s = sim();
-        s.block(1, 0, 2, H as i32);
+        s.block(1, 0, 2, i32::from(HEIGHT));
         s.prime(3.25);
-        assert_eq!(s.total(), (W - 1) as f32 * 3.25);
+        assert_eq!(s.total(), cells(W - 1) * 3.25);
         s.prime(1_000.);
-        assert_eq!(s.total(), ((W - 1) * H) as f32);
+        assert_eq!(s.total(), cells((W - 1) * H));
+    }
+
+    #[test]
+    fn a_clipped_emitter_never_invents_an_edge_source() {
+        let mut s = sim();
+        s.emit(1., -20, 0, 0);
+        s.emit(1., i32::from(WIDTH), i32::MAX, 0);
+        s.emit(1., -1, -1, 0);
+        s.emit(f32::INFINITY, 0, 2, 0);
+        assert_eq!(s.total(), 0.);
+        s.emit(2., -1, 2, 0);
+        assert_eq!(s.fog[..2], [1., 1.]);
+    }
+
+    #[test]
+    fn an_invalid_pointer_or_seed_cannot_poison_the_grid() {
+        let mut s = sim();
+        s.emit(1., 0, 1, 0);
+        for bad in [f32::MIN, f32::MAX, f32::NAN, f32::INFINITY] {
+            s.part(bad, bad, 4.);
+        }
+        s.part(0., 0., f32::NAN);
+        s.prime(f32::NAN);
+        assert_eq!(s.total(), 1.);
+        assert_eq!(s.fog[0], 1.);
     }
 
     fn row_total(s: &Sim, y: usize) -> f32 {
@@ -421,9 +483,9 @@ mod tests {
     fn a_pool_gets_deeper_not_denser() {
         let mut s = sim();
         // A narrow well, four cells wide, with thirty cells' worth of fog let into it.
-        s.block(60, 40, 70, H as i32);
-        s.block(74, 40, 84, H as i32);
-        s.emit(30.0, 70, 74, H as i32 - 1);
+        s.block(60, 40, 70, i32::from(HEIGHT));
+        s.block(74, 40, 84, i32::from(HEIGHT));
+        s.emit(30.0, 70, 74, i32::from(HEIGHT) - 1);
         for _ in 0..40 {
             s.step();
         }
@@ -466,13 +528,13 @@ mod tests {
     #[test]
     fn a_pointer_parts_it() {
         let mut s = sim();
-        s.emit(140.0, 0, W as i32, H as i32 - 1);
+        s.emit(140.0, 0, i32::from(WIDTH), i32::from(HEIGHT) - 1);
         for _ in 0..50 {
             s.step();
         }
         let at = |s: &Sim| s.fog[(H - 1) * W + 72];
         let before = at(&s);
-        s.part(72.5, H as f32 - 0.5, 4.0);
+        s.part(72.5, cells(H) - 0.5, 4.0);
         assert!(at(&s) < before * 0.6, "{before} -> {}", at(&s));
     }
 
@@ -480,12 +542,12 @@ mod tests {
     fn it_is_drawn_in_one_colour_and_never_past_its_ceiling() {
         let mut s = sim();
         s.tint(10, 20, 30, 0.5);
-        s.emit(500.0, 0, W as i32, H as i32 - 1);
+        s.emit(500.0, 0, i32::from(WIDTH), i32::from(HEIGHT) - 1);
         s.draw();
         let i = ((H - 1) * W + 3) * 4;
         assert_eq!(&s.rgba[i..i + 3], &[10, 20, 30]);
         assert!(s.rgba[i + 3] <= 128 && s.rgba[i + 3] > 60, "{}", s.rgba[i + 3]);
-        assert!((0..40).all(|k| (0.0..=1.0).contains(&wave(k as f32 * 0.37 - 5.0, k as f32 * 0.11))));
+        assert!((0..40).all(|k| (0.0..=1.0).contains(&wave(cells(k) * 0.37 - 5.0, cells(k) * 0.11))));
         assert_eq!(s.rgba[3], 0, "clear air is clear");
     }
 }

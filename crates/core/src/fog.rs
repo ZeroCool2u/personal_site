@@ -8,6 +8,8 @@
 //! its radius shrinks at a steady rate and its mass falls with the cube of what is left.
 //! That gives a pellet a finite life, most of its fog early, and a long thin tail.
 
+#![warn(clippy::pedantic)]
+
 use crate::html::escape;
 use serde_json::{Value, json};
 
@@ -25,6 +27,8 @@ pub struct Pool {
 }
 
 /// What is left of one pellet of a given age, in grams.
+#[must_use]
+#[expect(clippy::cast_precision_loss, reason = "both values are at most 1,200,000 milliseconds, exactly representable in f64")]
 pub fn pellet_g(age_ms: u64) -> f64 {
     if age_ms >= LIFETIME_MS {
         return 0.0;
@@ -35,33 +39,41 @@ pub fn pellet_g(age_ms: u64) -> f64 {
 
 impl Pool {
     /// Pellets that have gone in, from when each went in. Ones that are gone are dropped.
+    #[must_use]
     pub fn at(now_ms: u64, dropped_at_ms: &[u64]) -> Pool {
         Pool { ages_ms: dropped_at_ms.iter().map(|at| now_ms.saturating_sub(*at)).filter(|age| *age < LIFETIME_MS).collect() }
     }
 
+    #[must_use]
     pub fn pellets(&self) -> usize {
         self.ages_ms.len()
     }
 
+    #[must_use]
     pub fn grams(&self) -> f64 {
         self.ages_ms.iter().map(|age| pellet_g(*age)).sum()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.ages_ms.is_empty()
     }
 
+    #[must_use]
     pub fn is_full(&self) -> bool {
         self.ages_ms.len() >= FULL
     }
 
     /// How long until the last of it is gone.
+    #[must_use]
     pub fn gone_in_ms(&self) -> u64 {
-        self.ages_ms.iter().map(|age| LIFETIME_MS - age).max().unwrap_or(0)
+        self.ages_ms.iter().map(|age| LIFETIME_MS.saturating_sub(*age)).max().unwrap_or(0)
     }
 
     /// How thick the fog is, from 0 (none) to 1 (the page is full). One pellet is a wisp
     /// and it takes a great many to fill the place, so this rises quickly and then slowly.
+    #[must_use]
+    #[expect(clippy::cast_precision_loss, reason = "the maximum pellet count is exactly 64")]
     pub fn thickness(&self) -> f64 {
         let full = FULL as f64 * PELLET_G;
         (self.grams() / full).clamp(0.0, 1.0).powf(0.45)
@@ -78,6 +90,7 @@ fn span(ms: u64) -> String {
 }
 
 /// One sentence on how much there is and how long it will last.
+#[must_use]
 pub fn says(pool: &Pool) -> String {
     if pool.is_empty() {
         return "There is no dry ice in this site right now.".to_string();
@@ -103,6 +116,7 @@ pub fn says(pool: &Pool) -> String {
 /// hidden from screen readers. Without scripts it is a still haze along the bottom of the
 /// window. With them it is a small simulation of a heavy gas (see the `fog` crate): it pours
 /// off the line that says how much there is, lands on whatever is below, and pools.
+#[must_use]
 pub fn layer(pool: &Pool) -> String {
     if pool.is_empty() {
         return String::new();
@@ -118,6 +132,7 @@ pub fn layer(pool: &Pool) -> String {
 
 /// The line a page carries: how much there is, and the button that adds to it. `back` is
 /// the page the visitor is sent to afterwards, to stand in what they have done.
+#[must_use]
 pub fn control_html(pool: &Pool, back: &str) -> String {
     let button = if pool.is_full() { String::new() } else { "<button type=\"submit\">Drop a pellet in</button> ".to_string() };
     format!(
@@ -128,6 +143,7 @@ pub fn control_html(pool: &Pool, back: &str) -> String {
 }
 
 /// Where a visitor may be sent back to: a page on this site and nowhere else.
+#[must_use]
 pub fn way_back(asked: Option<&str>) -> &str {
     match asked {
         Some(path) if path.starts_with('/') && !path.starts_with("//") && !path.contains(['\\', '\n', '\r']) => path,
@@ -136,6 +152,7 @@ pub fn way_back(asked: Option<&str>) -> &str {
 }
 
 /// The same line for readers of text. `origin` is the address the visitor used.
+#[must_use]
 pub fn control_text(pool: &Pool, origin: &str, how: &str, markdown: bool) -> String {
     let drop = if pool.is_full() {
         "It is full.".to_string()
@@ -149,6 +166,7 @@ pub fn control_text(pool: &Pool, origin: &str, how: &str, markdown: bool) -> Str
 }
 
 /// The numbers, for programs.
+#[must_use]
 pub fn json(pool: &Pool, origin: &str) -> Value {
     json!({
         "grams": (pool.grams() * 10.0).round() / 10.0,
@@ -188,6 +206,7 @@ mod tests {
         let now = 100 * MIN;
         let pool = Pool::at(now, &[now, now - 10 * MIN, now - 20 * MIN, now - 45 * MIN]);
         assert_eq!(pool.pellets(), 2);
+        assert_eq!(Pool { ages_ms: vec![u64::MAX] }.gone_in_ms(), 0);
         assert!((pool.grams() - 11.25).abs() < 1e-9);
         assert_eq!(pool.gone_in_ms(), 20 * MIN, "the youngest pellet decides when the fog ends");
         assert!(Pool::at(now, &[]).is_empty() && Pool::at(now, &[now - 20 * MIN]).is_empty());

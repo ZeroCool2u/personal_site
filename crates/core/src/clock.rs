@@ -5,6 +5,8 @@
 //! spins up the little fan. Push it past its limit and it shuts down to cool, which on the web is
 //! spelled `503 Service Unavailable` with a `Retry-After`.
 
+#![warn(clippy::pedantic)]
+
 use crate::html::escape;
 
 /// The speeds on offer, in the order the control steps through them.
@@ -15,33 +17,41 @@ pub const LIMIT: f32 = 3.0;
 pub const COOL_S: u32 = 20;
 
 /// Read a speed off a query. Anything unreadable is stock speed.
+#[must_use]
 pub fn parse(raw: Option<&str>) -> f32 {
-    raw.and_then(|r| r.trim().trim_end_matches(['x', '×']).parse::<f32>().ok())
-        .filter(|c| c.is_finite())
-        .map(|c| c.clamp(0.5, 9.0))
-        .unwrap_or(1.0)
+    raw.and_then(|r| r.trim().trim_end_matches(['x', '×']).parse::<f32>().ok()).filter(|c| c.is_finite()).map_or(1.0, |c| c.clamp(0.5, 9.0))
 }
 
 /// A fictional CPU temperature curve for the page. Never reads device sensors.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "rounded simulated temperatures for the supported clock range are 37 to 925 degrees"
+)]
 pub fn celsius(clock: f32) -> u32 {
     (34.0 + 11.0 * clock * clock).round() as u32
 }
 
+#[must_use]
 pub fn throttled(clock: f32) -> bool {
     clock >= LIMIT
 }
 
 /// "1.5×"
+#[must_use]
 pub fn label(clock: f32) -> String {
     format!("{clock:.1}×")
 }
 
 /// The next speed up from this one.
+#[must_use]
 pub fn next(clock: f32) -> f32 {
     STEPS.iter().copied().find(|s| *s > clock + 0.01).unwrap_or(LIMIT)
 }
 
 /// The class and the speed the page's body carries, or nothing at stock speed.
+#[must_use]
 pub fn body_attrs(clock: f32) -> String {
     if (clock - 1.0).abs() < 0.01 {
         return String::new();
@@ -72,6 +82,7 @@ const FAN: &str = r##"<svg class="cpu-fan" aria-hidden="true" focusable="false" 
 </g></svg>"##;
 
 /// The simulated processor has a 100 MHz bus and a stock ratio of 20.
+#[must_use]
 pub fn control(clock: f32, here: &str) -> String {
     let join = if here.contains('?') { '&' } else { '?' };
     let up = escape(&format!("{here}{join}clock={:.1}", next(clock)));
@@ -81,7 +92,7 @@ pub fn control(clock: f32, here: &str) -> String {
         String::new()
     };
     let temp = celsius(clock);
-    let level = ((temp.saturating_sub(20) * 10 / 83).clamp(1, 10)) as usize;
+    let level = (temp.saturating_sub(20).saturating_mul(10) / 83).clamp(1, 10);
     let leds = (0..10).map(|n| if n < level { "<i class=on></i>" } else { "<i></i>" }).collect::<String>();
     let hint = if next(clock) >= LIMIT { "Thermal trip at 3.0×" } else { "Overclock the simulated CPU" };
     format!(
@@ -99,6 +110,7 @@ pub fn control(clock: f32, here: &str) -> String {
 }
 
 /// What a page says when it has been pushed too far.
+#[must_use]
 pub fn shutdown(clock: f32) -> [String; 2] {
     [
         format!(
@@ -129,6 +141,8 @@ mod tests {
         assert_eq!(parse(Some("2x")), 2.0);
         assert_eq!(parse(Some("fast")), 1.0);
         assert_eq!(parse(Some("NaN")), 1.0);
+        assert_eq!(parse(Some("inf")), 1.0);
+        assert_eq!(parse(Some(" 1.5× ")), 1.5);
         assert_eq!(parse(Some("99")), 9.0);
         assert_eq!(parse(Some("0")), 0.5);
     }
