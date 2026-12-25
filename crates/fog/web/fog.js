@@ -85,7 +85,8 @@ function start(host) {
   report();
   if (!paint || !pen) { setTimeout(()=>host.remove(),until);return; }
   const noise = weather();
-  let w,h,cw,ch,picture,dew,sim,origin,buoyX,margin,small;
+  let w,h,cw,ch,picture,dew,front,beam,fill,veil,surf,sim,origin,buoyX,margin,small;
+  let tray=0, budget=430080, slow=0, allocated=0;
   let elapsed=0, seaAge=oldest/1000, t=0, prev=0, debt=0;
   let px=-1000,py=-1000,wake=0,gust=0,down=false,paused=false,dirty=true;
   let anchor=0,raf=0,alarm=0,closed=false,ready=false;
@@ -94,6 +95,28 @@ function start(host) {
   hold.type="button"; hold.className="mist-hold"; hold.textContent="Pause fog";
   const soapBtn = document.createElement("button");
   soapBtn.type="button"; soapBtn.className="mist-hold"; soapBtn.textContent="Add soap";
+  // Ship the small-screen rules with the effect. A clear page loads neither.
+  const windowStyle=document.createElement("style");
+  windowStyle.textContent=`/* A clear patch over the left side of the bank. The form remains clickable. */
+@media (min-width:315px) and (max-width:840px) {
+  .fog.live ~ .wrap .fog-line{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) max-content max-content;
+    background:linear-gradient(var(--surface),transparent);
+    background:linear-gradient(to right,transparent,color-mix(in srgb,var(--surface) 64%,transparent) 50%),
+               linear-gradient(var(--surface),transparent 78%);
+  }
+  .fog.live ~ .wrap .fog-line span{grid-column:1/-1;text-shadow:0 1px 2px var(--bg),0 0 4px var(--bg)}
+  .fog.live ~ .wrap .fog-line button[type=submit],
+  .fog.live ~ .wrap .fog-line .move + .mist-hold{grid-column:2}
+  .fog.live ~ .wrap .fog-line a{grid-column:3}
+  .fog.live ~ .wrap .fog-line a,
+  .fog.live ~ .wrap .fog-line .mist-hold{
+    text-align:center;color:var(--ink);background:var(--surface);
+    background:color-mix(in srgb,var(--surface) 56%,transparent)
+  }
+}
+`;
   const cleanups=[];
   function listen(o,name,f) {
     if (!o) return;
@@ -110,28 +133,20 @@ function start(host) {
     clearTimeout(alarm); cancelAnimationFrame(raf);
     for (const unsub of cleanups) unsub();
     if (soap) { soap.destroy(); soap=null; }
-    soapBtn.remove(); hold.remove(); sea.remove(); mark.remove(); host.classList.remove("live");
+    soapBtn.remove(); hold.remove(); windowStyle.remove(); sea.remove(); mark.remove(); host.classList.remove("live");
     if (remove) host.remove();
   }
   function surfaceY(xPx) {
-    if (!dew || !cw || !ch) return null;
-    const c0 = Math.max(0, Math.min(cw - 1, Math.floor(xPx / w * cw)));
-    let sum = 0, hits = 0;
-    for (let dc = -1; dc <= 1; dc++) {
-      const col = Math.max(0, Math.min(cw - 1, c0 + dc));
-      if (dew[(ch - 1) * cw + col] < 0.22) continue;
-      let top = ch - 1, skips = 0;
-      for (let j = ch - 2; j >= 0; j--) {
-        if (dew[j * cw + col] >= 0.24) { top = j; skips = 0; }
-        else if (++skips > 1) break;
-      }
-      const dTop = dew[top * cw + col];
-      const dAbove = top > 0 ? dew[(top - 1) * cw + col] : 0;
-      const frac = dTop > dAbove ? clamp((dTop - 0.24) / (dTop - dAbove)) : 0;
-      sum += ((top - frac + 0.5) / ch) * h;
-      hits++;
+    if(!surf||!cw)return null;
+    const center=Math.round(xPx*cw/w-.5), radius=Math.max(2,Math.round(15*cw/w));
+    let y=0, weight=0;
+    for(let i=-radius;i<=radius;i++) {
+      const j=center+i;
+      if(j<0||j>=cw)continue;
+      const a=radius+1-Math.abs(i);
+      y+=surf[j]*a;weight+=a;
     }
-    return hits ? sum / hits : null;
+    return y>weight*1.5 ? h-y/weight*(small ? .41 : .72) : null;
   }
   function addSoap() {
     if (closed) return;
@@ -154,19 +169,26 @@ function start(host) {
       });
       soap.addDrop();
       request();
-    }).catch(() => { soapLoading = false; });
+    }).catch(() => {
+      soapLoading=false;
+      if (soap) { soap.destroy(); soap=null; }
+      soapBtn.textContent="Retry soap";
+    });
   }
   function fit() {
     // The fixed host, not screen.height, tracks Safari's collapsible toolbars.
     const r=host.getBoundingClientRect();
     const x=Math.max(1,Math.round(r.width)),y=Math.max(1,Math.round(r.height));
-    if (w===x && h===y) return;
+    if (w===x && h===y && budget===allocated) return;
+    allocated=budget;
     w=x; h=y;
-    const k=Math.min(.56,Math.sqrt(131072/(w*h)),1024/Math.max(w,h));
+    const k=Math.min(1,Math.sqrt(budget/(w*h)),1280/Math.max(w,h));
     cw=sea.width=Math.max(1,Math.round(w*k));
     ch=sea.height=Math.max(1,Math.round(h*k));
     picture=paint.createImageData(cw,ch);
-    dew=new Float32Array(cw*ch);
+    dew=new Float32Array(cw*ch);front=new Float32Array(cw*ch);
+    beam=new Float32Array(cw);fill=new Float32Array(cw);
+    surf=new Float32Array(cw);veil=new Float32Array(cw);
     // Just a small transparent patch for the beacon, never a retina-sized viewport.
     mark.width=384; mark.height=264;
     mark.style.width="192px";mark.style.height="132px";
@@ -180,8 +202,9 @@ function start(host) {
     const wrap=(document.querySelector(".wrap")||document.body).getBoundingClientRect();
     margin=Math.max(0,w-wrap.right);
     small=margin<60;
-    buoyX=w-(small?9:Math.min(margin*.52,Math.max(68,w*.125)));
+    buoyX=w-(small?12:Math.min(margin*.52,Math.max(68,w*.125)));
     const r=source && source.getBoundingClientRect();
+    tray=r ? r.bottom : 0;
     origin=r && r.bottom<h-4 ? [r.left/w,r.right/w,clamp(r.bottom/h)] : null;
     if (sim) {
       const {g,w:n,h:m}=sim;
@@ -211,122 +234,192 @@ function start(host) {
     g.fog_advance();
   }
 
-  // An enamel channel marker, painted between falling wisps and the foreground.
+  // Rolled enamel, glass and thin stays. The same angle and light position
+  // go to the reflections on the soap film.
   function beacon(height,rock,alpha) {
-    const size=small ? .48 : 1;
-    pen.clearRect(0,0,192,132);
-    const dx=w-buoyX;
-    mark.style.right=(dx-96)+"px";
+    const size=small ? .62 : 1, p=pen;
+    p.clearRect(0,0,192,132);
+    mark.style.right=(w-buoyX-96)+"px";
     mark.style.bottom=(height-28)+"px";
-    pen.save(); pen.translate(96,104);pen.scale(size,size);
-    pen.globalAlpha=alpha;
-    const ink=green?"#8cf3a0":dark.matches?"#d0e8df":"#315053";
-    const red=green?"#beff41":dark.matches?"#ff915e":"#c44319";
-    pen.strokeStyle=ink;pen.lineWidth=1.2;
-    for(let i=0;i<3;i++){
-      pen.globalAlpha=alpha*(.52-.13*i);
-      pen.beginPath();pen.ellipse(0,2+i*3,15+i*7+2*rock,1.4+i*.42,0,0,2*Math.PI);pen.stroke();
+    p.save();p.translate(96,104);p.scale(size,size);
+    p.globalAlpha=alpha;
+    function oval(x,y,rx,ry,colour) {
+      p.fillStyle=colour;p.beginPath();p.ellipse(x,y,rx,ry,0,0,Math.PI*2);p.fill();
     }
-    pen.globalAlpha=alpha;
-    pen.rotate(rock*.105);
-    const path=(d,fill)=>{ const p=new Path2D(d); if(fill){pen.fillStyle=fill;pen.fill(p);} pen.stroke(p); };
-    path("M-7 -12 L-3 -37 H3 L7 -12 M-6 -16 L4 -27 H-4 L6 -16 M-6 -33 H6 M-7 -12 H7");
-    path("M-15 -9 L-9 -13 H9 L15 -9 L10 0 H-10Z",red);
-    pen.fillStyle="#fff6d8";pen.fillRect(-12,-7,24,2.4);
-    path("M-4 -37 V-42 Q0 -47 4 -42 V-37Z",lit?"#ffe998":red);
-    if (lit) {
-      const halo=pen.createRadialGradient(0,-41,1,0,-41,32);
-      halo.addColorStop(0,"rgba(255,235,147,1)");halo.addColorStop(.24,"rgba(255,166,58,.62)");halo.addColorStop(1,"rgba(255,156,68,0)");
-      pen.fillStyle=halo;pen.fillRect(-34,-75,68,68);
+    function enamel(width,colors) {
+      const grad=p.createLinearGradient(-width,0,width,0);
+      colors.forEach((c,i)=>grad.addColorStop(i/(colors.length-1),c));
+      return grad;
     }
-    pen.restore();
+    function haze(x,y,rx,ry,colour) {
+      p.save();p.translate(x,y);p.scale(rx,ry);
+      const grad=p.createRadialGradient(0,0,0,0,0,1);
+      grad.addColorStop(0,colour);grad.addColorStop(1,"rgba(107,139,147,0)");
+      oval(0,0,1,1,grad);p.restore();
+    }
+    haze(1,-1,38,9,"rgba(7,20,31,.62)");
+    p.rotate(.105*rock);
+    const red=green?["#285530","#eaffbd","#5fdb7a","#0d452e","#40b49e"]:
+      ["#973514","#ffb273","#f5622f","#cc3516","#882111","#481613","#762f27"];
+    const steel=["#536167","#f1faff","#738187","#16232a","#394850"];
+    const bands=enamel(14,red);
+    p.fillStyle=bands;
+    p.beginPath();p.moveTo(-15,-10);p.lineTo(-12,0);p.quadraticCurveTo(0,3,12,0);
+    p.lineTo(15,-10);p.closePath();p.fill();
+    oval(0,-10,15,3.7,enamel(15,steel));
+    oval(0,-10,14.6,2.9,bands);
+    p.lineWidth=2.1;p.strokeStyle=enamel(13,steel);
+    p.beginPath();p.moveTo(-14,-7);p.quadraticCurveTo(0,-3.5,14,-7);p.stroke();
+    for(const side of [-1,1]){
+      p.lineWidth=.7;p.strokeStyle="#39494b";
+      p.beginPath();p.moveTo(side*6,-12);p.lineTo(-side*4,-31);p.stroke();
+      p.save();p.translate(3.4*side,-33);p.rotate(-.145*side);
+      p.fillStyle=enamel(1.35,steel);p.fillRect(-1.3,0,2.6,23);p.restore();
+    }
+    for(const y of [-32,-35,-45]){
+      p.fillStyle=enamel(5,steel);p.fillRect(-5,y,10,1.6);
+    }
+    oval(0,-45,4.8,1.8,enamel(5,red));
+    p.fillStyle=enamel(4,lit?["#ff792c","#ffde77","#fff","#ffc342","#c33215"]:steel);
+    p.fillRect(-3.7,-44,7.4,8.5);
+    p.fillStyle="#ffffffab";
+    for(let i=0;i<4;i++)p.fillRect(-3.7,-43+2*i,6.5,.55);
+    if(lit){
+      const halo=p.createRadialGradient(0,-41,1,0,-41,34);
+      halo.addColorStop(0,"#fff9d7");halo.addColorStop(.13,"#ffd056df");
+      halo.addColorStop(.35,"#ff8b2568");halo.addColorStop(1,"#ed700500");
+      p.fillStyle=halo;p.fillRect(-34,-75,68,68);
+      oval(0,-41,37,.6,"#ffe7aa52");
+    }
+    haze(0,1,28,6,green?"#448461ba":"#bdcfdbdd");
+    p.restore();
   }
 
+  // Four rolling scales of noise bend two sheets of vapour in opposite
+  // directions. Optical depth is independent of the page's colour scheme.
   function draw(amount,depth,fade) {
     const rgba=picture.data,night=dark.matches||green;
-    const unit=Math.min(1.25,Math.max(.55,Math.min(w,h)/700));
+    const unit=Math.min(1.25,Math.max(.57,Math.min(w,h)/700));
     const xstep=w/cw/unit,ystep=h/ch/unit;
     const top=origin?origin[2]:1;
-    const tilt=t*9;
-    const base=depth/h;
-    let first=Math.floor(ch*Math.min(top,Math.max(0,1-base*2.55)));
-    if(first>0) { dew.fill(0,0,first*cw); rgba.fill(0,0,first*cw*4); }
-    // Warp the altitude as well as the density. Two wind directions and three
-    // different scales give a cut bank, rolling hollows and fine, torn edges.
+    const left=origin?origin[0]*w/unit:0,right=origin?origin[1]*w/unit:0;
+    const tilt=t*6.5, base=depth/h;
+    const first=Math.max(0,Math.floor(ch*Math.min(top,1-base*2.65)));
+    dew.fill(0,0,first*cw); surf.fill(0); rgba.fill(0,0,first*cw*4);
+    const dh=h/ch;
     for(let j=first;j<ch;j++){
-      const v=j/ch,alt=(1-v)*h/depth;
+      const v=(j+.5)/ch,alt=(1-v)/base;
       const y=j*ystep, reach=(v-top)*h/unit;
       const falling=origin && reach>=0;
-      const left=falling?origin[0]*w/unit:0,right=falling?origin[1]*w/unit:0;
-      const radius=10+Math.min(66,Math.max(0,reach)*.18);
+      const radius=11+Math.min(67,Math.max(0,reach)*.17);
+      const aboveBank=alt>2.65;
+      const wind=t*6-y*.105;
       for(let i=0;i<cw;i++){
-        const id=j*cw+i,x=i*xstep,u=i/cw;
-        if(alt>2.55 && (!falling || Math.min(Math.abs(x-left),Math.abs(x-right))>radius*2.7) && !sim){
-          dew[id]=0;continue;
+        const id=j*cw+i,x=i*xstep,u=(i+.5)/cw;
+        const near=falling && Math.min(Math.abs(x-left),Math.abs(x-right))<radius*2.2;
+        if(aboveBank && !near && (!sim||sim.at(u,v)<.001)) {
+          dew[id]=front[id]=0;
+          continue;
         }
-        const bank=noise(x*.24-tilt,y*.55+t*2);
-        const eddy=noise(x*.51+bank*23+t*6,y*.78-t*3);
-        const silk=noise(x*1.21+eddy*24-tilt,y*1.64+bank*33+t*4);
-        const lift=bank*.65+eddy*.35+silk*.16;
-        let f=ease((1.32-alt+lift*1.48)*1.05)*(.78+eddy*.3+silk*.27);
-        if (falling) {
-          const track=noise(x*.62+bank*16,y*.66-t*20);
-          const xw=x+radius*(track*.56+eddy*.6);
+
+        // Rotated, advected curls. The second octave twists back across
+        // the first to expose small hooks on the evaporating cloud edge.
+        const a=noise(x*.205-tilt,y*.38+wind*.48);
+        const b=noise(50-y*.53+a*20,x*.34+t*3);
+        const c=noise(x*.54+b*33-tilt,y*.72-a*37+t*4);
+        const roll=noise(y*1.01-c*33-t*4,x*.92+a*37+b*16+t*6);
+        const fibre=noise(x*1.49+b*65+roll*23-tilt,y*2.3-c*46+a*18+wind);
+        const fold=a*.70+b*.39+c*.24+roll*.14+fibre*.07;
+        const edge=1.12-alt+fold*1.49;
+        const lace=.57*c+.43*roll+.36*fibre;
+        let cloud=(ease(.55+edge*1.23)*(.97+.73*lace)+.35*ease(.39+edge*.81+lace));
+        const breaker=noise(x*.32+wind+b*24,y*.71+t*6+c*24);
+        const curl=noise(x*.82+wind+breaker*39,y*1.11+roll*28-t*3);
+        const ridge=.61-alt+breaker*.82-b*.37+.40*curl+.12*fibre;
+        let low=ease(.54+ridge*1.8)*Math.max(0,.92+.85*curl+.28*roll+.29*fibre);
+        if(near) {
+          const track=noise(x*.80+b*15,y*.61-t*25);
+          const xw=x+radius*(track*.52+c*.39);
           const d=Math.min(Math.abs(xw-left),Math.abs(xw-right))/radius;
-          if (d<1.9) f+=ease(1.4-d+track*.6)*(.63+track*.55+silk*.34)*ease((reach+8)/18)*(.76+.24*amount);
+          cloud+=ease(1.1-d+track*.83)*(.80+track*.77+lace*.56)*ease((reach+6)/20)*(.68+.32*amount);
         }
-        // In the middle of the page, density on shelves comes from Rust.
-        // A soft knee maps a thin stream and a nearly full cell into the same range.
         if(sim){
-          const a=sim.at(u+eddy*.014,v+clamp(v-top)*lift*.10);
-          f+=ease(alt*.94)*.48*(a/(a+.055))*(.79+.32*silk+.22*bank);
+          const q=sim.at(u+c*.014,v+clamp(v-top)*fold*.08);
+          cloud+=ease(alt*.85)*.46*(q/(q+.055))*(.86+.37*lace+.18*a);
         }
+        let spread=1;
         if(wake>.01){
-          const xx=(u*w-px)/(unit*92),yy=(v*h-py)/(unit*73);
-          f*=1-wake*ease(1-xx*xx-yy*yy);
+          const xx=(u*w-px)/(unit*100),yy=(v*h-py)/(unit*78);
+          spread-=wake*ease(1-xx*xx-yy*yy);
         }
-        if(gust>.02) f*=1-gust*ease((u-.3)*1.6);
-        dew[id]=Math.max(0,f);
+        if(gust>.02) spread*=1-gust*ease((u-.29)*1.65);
+        dew[id]=Math.max(0,cloud*spread);
+        front[id]=low*spread;
+        // A column integral gives the film a waterline even under a
+        // waterfall. Sharp moving filaments don't throw a dome into the air.
+        if(alt<1.52)surf[i]+=clamp((Math.min(cloud,1)+low*.65)*spread)*dh;
       }
     }
-    const shade=green?[12,88,45]:night?[36,63,81]:[50,95,123];
-    const light=green?[121,254,162]:night?[173,207,212]:[219,236,232];
-    const xMargin=Math.max(30,margin);
-    const gain=(.68+amount*.28)*fade;
-    for(let j=first;j<ch;j++)for(let i=0;i<cw;i++){
-      const k=j*cw+i,ix=k*4,d=dew[k];
-      if(d<.002){rgba[ix+3]=0;continue;}
-      const above=dew[k-3*cw]||0;
-      const shine=clamp(.70-.51*d+1.38*(d-above)+.16*(d-(dew[k-1]||0)));
-      const edge=ease((xMargin-Math.min(i,cw-1-i)*w/cw+28)/62);
-      const alpha=clamp(d*gain)*(night ? .34+edge*.55 : .39+edge*.51);
-      for(let m=0;m<3;m++)rgba[ix+m]=shade[m]+(light[m]-shade[m])*shine;
-      rgba[ix+3]=255*alpha;
+
+    // Light scatters down and to the right. Integrate two soft shadow
+    // paths through the banks and a short path for the silver lining.
+    beam.fill(0); fill.fill(0);
+    const soft=clamp(ystep/27),soft2=clamp(ystep/14);
+    const darkR=green?5:night?23:42, darkG=green?51:night?38:65, darkB=green?35:night?57:88;
+    const r=green?164:247,g=green?255:249,bl=green?186:253;
+    const gain=(.79+amount*.27)*fade;
+    const xMargin=Math.max(19,margin);
+    for(let i=0;i<cw;i++){
+      const edge=ease((xMargin-Math.min(i,cw-1-i)*w/cw+24)/Math.min(72,xMargin+24));
+      veil[i]=gain*(night ? .255+edge*.74 : .32+edge*.67);
+    }
+    for(let j=first;j<ch;j++){
+      for(let i=cw-1;i>=0;i--){
+        const k=j*cw+i,ix=k*4,d=dew[k],f=front[k];
+        const shadow=.65*beam[i]+.35*beam[i?i-1:i];
+        const back=.44*fill[i]+.56*fill[i?i-1:i];
+        beam[i]=shadow+(d-shadow)*soft;
+        fill[i]=back+(f-back)*soft2;
+        if(d+f<.002){rgba[ix+3]=0;continue;}
+        const rim=d-(dew[k-cw-(i>0?1:0)]||0);
+        const lip=f-(j>first?front[k-cw]:0);
+        const sky=clamp(.84+.24*d-.68*shadow+.44*rim);
+        const silver=clamp(.62+.26*f-.55*back+.55*lip-.14*d);
+        const A=Math.min(1,d*1.24/(.45+d))*ease(d*5);
+        const B=Math.min(1,f*1.26/(.44+f))*ease(f*5);
+        const opacity=A*(1-B)+B;
+        const light=(sky*A*(1-B)+silver*B)/(opacity+.00001);
+        const glow=light*(1-light);
+        rgba[ix]=darkR+(r-darkR)*light-32*glow;
+        rgba[ix+1]=darkG+(g-darkG)*light+9*glow;
+        rgba[ix+2]=darkB+(bl-darkB)*light+34*glow;
+        rgba[ix+3]=255*opacity*veil[i];
+      }
     }
     paint.putImageData(picture,0,0);
     const bob=noise(buoyX/unit*.24-tilt,(h-depth)/unit*.55+2*t);
-    // Average a small patch under the keel so the buoy rides the actual bank.
-    const col=Math.min(cw-1,Math.floor(buoyX/w*cw));
-    let column=0;
-    for(let j=ch-1;j>=Math.max(0,ch-1.5*depth/ystep/unit);j--){
-      column+=clamp(dew[j*cw+col]*1.38)*h/ch;
-    }
-    const next=Math.max(11,.7*column+.09*depth);
+    const next=Math.max(11,h-(surfaceY(buoyX)??h));
     anchor=anchor ? .88*anchor+.12*next : next;
     lastBuoyH=anchor+Math.sin(t*1.43)*2;
     lastRock=Math.sin(t*1.5)+bob+gust*2;
     beacon(lastBuoyH,lastRock,fade);
     if (soap) {
-      const size=small ? .48 : 1, theta=lastRock*.105;
-      soap.updateAndDraw({
-        w,h,t,delta:lastDelta,amount,depth,fade,small,green,dark:dark.matches,
-        still:reduce.matches||paused,px,py,wake,down,gust,surfaceY,
-        buoy:{
-          x:buoyX+Math.sin(theta)*41*size,
-          y:(h-lastBuoyH)-Math.cos(theta)*41*size,
-          lit:!!lit,rock:lastRock,
-        },
-      });
+      const size=small ? .62 : 1, theta=lastRock*.105;
+      try {
+        soap.updateAndDraw({
+          w,h,t,margin,noise,tray,delta:lastDelta,amount,depth,fade,small,green,dark:dark.matches,
+          still:reduce.matches||paused,px,py,wake,down,gust,surfaceY,
+          buoy:{
+            x:buoyX+Math.sin(theta)*41*size,
+            y:(h-lastBuoyH)-Math.cos(theta)*41*size,
+            lit:!!lit,rock:lastRock,
+          },
+        });
+      } catch(e) {
+        soap.destroy();soap=null;
+        soapBtn.textContent="Retry soap";
+        console.warn("Soap unavailable",e);
+      }
     }
   }
   function frame(now) {
@@ -335,11 +428,12 @@ function start(host) {
     elapsed=Math.max(0,Date.now()-began);
     if (elapsed>=until) {finish(true);return;}
     const still=reduce.matches||paused;
-    if (document.hidden) return;
+    if (document.hidden || paint.isContextLost?.() || pen.isContextLost?.()) return;
     try {
       if (dirty) layout();
       const dt=prev?clamp((now-prev)/1000,.10):0;
-      if (!still && ready && dt<.039){raf=requestAnimationFrame(frame);return;}
+      // A reset timer needs one paint to seed prev, including on Resume.
+      if (!still && ready && prev && dt<.031){raf=requestAnimationFrame(frame);return;}
       prev=now;
       const delta=still?0:dt*speed;
       lastDelta=delta;
@@ -351,16 +445,25 @@ function start(host) {
       }
       const amount=clamp(Math.pow(mass/640,.31));
       const fade=ease((until-elapsed)/45000);
-      const depth=(.066+amount*.205)*Math.min(h,1100)*(.41+.59*ease(seaAge/4));
+      const depth=(.081+amount*.205)*Math.min(h,1100)*(reduce.matches ? 1 : .41+.59*ease(seaAge/4));
       if (!down) wake*=Math.exp(-delta*1.4);
       gust*=Math.exp(-delta*.8);
       if(sim) {
         debt=Math.min(4,debt+delta*30);
         while(debt>=1){step(rate);debt--;}
       }
+      const startPaint=performance.now();
       draw(amount,Math.max(1,depth),fade);
+      // Slow devices may spend much of a frame shading the bank. Keep
+      // buoy and film sharp and shed fog samples after sustained overload.
+      if(!still && budget>165000) {
+        slow=performance.now()-startPaint>23 ? slow+1 : Math.max(0,slow-1);
+        if(slow>=7) {
+          budget=Math.max(165000,Math.round(budget*.60));slow=0;dirty=true;
+        }
+      }
       if(!ready){
-        host.appendChild(sea);host.appendChild(mark);host.classList.add("live");
+        host.appendChild(windowStyle);host.appendChild(sea);host.appendChild(mark);host.classList.add("live");
         ready=true;
         const controls=source||document.querySelector(".bench");
         if(controls){controls.appendChild(soapBtn);controls.appendChild(hold);}
@@ -384,6 +487,19 @@ function start(host) {
   }
   function up(){down=false;}
   function fan(){gust=1;}
+  // A backgrounded tab can lose its backing store on a memory-limited
+  // device. Leave the still CSS bank up while the 2D context is gone.
+  for(const canvas of [sea,mark]){
+    listen(canvas,"contextlost",()=>{
+      host.classList.remove("live");
+      host.dataset.engine="still";
+    });
+    listen(canvas,"contextrestored",()=>{
+      if(paint.isContextLost?.()||pen.isContextLost?.())return;
+      allocated=0; resize();host.classList.add("live");
+      host.dataset.engine=sim?"wasm":"canvas";
+    });
+  }
   listen(window,"pointermove",move);
   listen(window,"pointerdown",e=>{down=true;move(e);});
   for(const e of ["pointerup","pointercancel","blur"])listen(window,e,up);
@@ -393,7 +509,13 @@ function start(host) {
     cleanups.push(()=>observer.disconnect());
   }
   listen(window,"resize",resize);
-  listen(window,"scroll",()=>{dirty=true;});
+  listen(window,"scroll",()=>{
+    dirty=true;
+    // Keep bright glints away from text even on a frozen bank.
+    if(soap && source && w<=840 && (reduce.matches||paused)) {
+      soap.shield(source.getBoundingClientRect().bottom);
+    }
+  });
   listen(window.visualViewport,"resize",resize);
   listen(window,"pageshow",resize);
   listen(document,"visibilitychange",()=>{prev=0;request();});
@@ -408,7 +530,7 @@ function start(host) {
     if (!s || closed) return;
     sim=s;layout();
     s.g.fog_prime(Math.min(10,Math.pow(ages.length,.45)*2.1)*ease(seaAge/8));
-    host.dataset.engine="wasm";
+    if (host.dataset.engine!=="still") host.dataset.engine="wasm";
     request();
   }).catch(()=>{sim=null;host.dataset.engine="canvas";});
 }
