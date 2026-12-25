@@ -354,28 +354,28 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
     }
 }
 
-/// How the building knows where he is, and what it currently believes.
+/// Which lights are on, and how the building decided.
 async fn whereabouts_page(v: &Visit, env: &Env) -> Result<Response> {
-    use site_core::whereabouts::{self, RULES};
+    use site_core::whereabouts::{self, RULES, UNSAID};
     let now = state::now_ms();
     let sighting = guest_register::read(env).await;
-    let mut doc = Doc::new("Where he is", "/whereabouts");
-    doc.description = "How the building keeps track of its one guest.".into();
-    doc = doc.para("The building has one guest and keeps track of him the only way it can: it reads what he last did in public. It checks two things, about every ten minutes, and writes the answer in the register.");
+    let mut doc = Doc::new("Which lights are on", "/whereabouts");
+    doc.description = "How the building decides which room to leave a light on in.".into();
+    doc = doc.para("The building has one guest and leaves a light on for him. It works out which light from two things he does in public, looks about every ten minutes, and writes the answer in the register.");
     if !world::SITE.whereabouts {
-        doc = doc.para("The register is closed. The owner has asked the building to stop keeping track of him.");
+        doc = doc.para("The register is closed. The owner has asked the building to stop.");
         return respond_doc(&doc, 200, v);
     }
     match &sighting {
         Some(s) => {
             match (s.heard_ms, s.room.and_then(world::room)) {
                 (Some(at), Some(room)) => doc = doc.para(format!(
-                    "Last heard: his most recent comment on Hacker News was {}. The building read the title of the thread, found a word it knows, and decided he was in the {}.",
+                    "Last heard: he last commented on Hacker News {}. The building read the title of the thread, found a word it knows, and left the light on in the {}.",
                     whereabouts::days_ago(now, at),
                     room.title
                 )),
                 (Some(at), None) => doc = doc.para(format!(
-                    "Last heard: his most recent comment on Hacker News was {}. The title of the thread contained no word the building knows, so it says he is between floors and does not guess.",
+                    "Last heard: he last commented on Hacker News {}. The building found nothing in the title of the thread that it could use, so it says he is between floors and does not guess.",
                     whereabouts::days_ago(now, at)
                 )),
                 _ => doc = doc.para("Last heard: the building has not been able to read his comments yet."),
@@ -383,7 +383,7 @@ async fn whereabouts_page(v: &Visit, env: &Env) -> Result<Response> {
             match s.seen_ms {
                 Some(at) => {
                     doc = doc.para(format!(
-                        "Last seen: his most recent like on Bluesky was {}, which the building counts as standing on the balcony.",
+                        "Last seen: he last liked something on Bluesky {}, which the building counts as standing on the balcony.",
                         whereabouts::days_ago(now, at)
                     ))
                 }
@@ -393,12 +393,14 @@ async fn whereabouts_page(v: &Visit, env: &Env) -> Result<Response> {
         None => doc = doc.para("The register has not been opened yet. It will be shortly."),
     }
     doc = doc
-        .para("Nothing he wrote is quoted here and the thread is not named. Times are given to the day and no finer. Both records are public and both are his own. The words the building knows are listed below, in the order it tries them; subjects it keeps off this site are not among them, so a thread about one of those matches nothing.")
-        .pre(RULES.iter().map(|(room, keys)| format!("{:<13} {}", room, keys.join(", "))).collect::<Vec<_>>().join("\n"));
+        .para("What the building does not do: it does not quote him here, name the thread, link to the comment, or give a time finer than a day. Both records are public and both are his own. The whole thing is one line in a settings file, and he can turn it off.")
+        .heading("Words that turn a light on")
+        .para("Tried in this order. Whole words only; the first room with a match gets the light.")
+        .pre(RULES.iter().map(|(room, keys)| format!("{:<13} {}", room, keys.join(", "))).collect::<Vec<_>>().join("\n"))
+        .heading("Words that keep every light off")
+        .para("Some subjects are kept off this site. If the title of the thread contains any of these words, no light goes on, whatever else the title says. The list is blunt on purpose and errs towards saying nothing.")
+        .pre(UNSAID.join(", "));
     let mut links = Vec::new();
-    if let Some(id) = sighting.as_ref().and_then(|s| s.heard_id.clone()) {
-        links.push(Link::new("The comment that gave him away", format!("https://news.ycombinator.com/item?id={id}"), "on Hacker News"));
-    }
     if let Some(room) = sighting.as_ref().and_then(|s| s.room).and_then(world::room) {
         links.push(Link::new(format!("Go and look in the {}", room.title), room.path(), room.blurb));
     }
@@ -409,7 +411,7 @@ async fn whereabouts_page(v: &Visit, env: &Env) -> Result<Response> {
         let mut value = doc.json(&v.ctx);
         if let Some(s) = &sighting {
             value["whereabouts"] = serde_json::json!({
-                "last_heard": { "room": s.room, "when": s.heard_ms.map(|at| whereabouts::days_ago(now, at)), "comment": s.heard_id.as_ref().map(|id| format!("https://news.ycombinator.com/item?id={id}")) },
+                "last_heard": { "room": s.room, "when": s.heard_ms.map(|at| whereabouts::days_ago(now, at)) },
                 "last_seen": { "room": "balcony", "when": s.seen_ms.map(|at| whereabouts::days_ago(now, at)) },
             });
         }

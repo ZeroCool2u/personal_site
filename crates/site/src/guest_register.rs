@@ -1,4 +1,4 @@
-//! The guest register: where the building's one guest was last heard and seen.
+//! The guest register: which room the building leaves a light on in for its one guest.
 //!
 //! The reasoning lives in `site_core::whereabouts`. This file does the two public lookups
 //! (his latest Hacker News comment, his latest Bluesky like), keeps the answer in D1, and
@@ -26,16 +26,15 @@ async fn get_json(url: &str) -> Result<Value> {
     res.json::<Value>().await
 }
 
-/// His most recent comment: when, which one, and the title of the thread it is in.
-/// The title is used once, to guess a room, and is not kept.
-async fn last_heard() -> Result<(u64, String, Option<&'static str>)> {
+/// His most recent comment: when it was made, and the room its thread's title suggests.
+/// The title is used once, to guess a room. Neither it nor the comment's address is kept.
+async fn last_heard() -> Result<(u64, Option<&'static str>)> {
     let url = format!("https://hn.algolia.com/api/v1/search_by_date?tags=comment,author_{}&hitsPerPage=1", SITE.hn_user);
     let v = get_json(&url).await?;
     let hit = v["hits"].get(0).ok_or_else(|| Error::RustError("no comments found".into()))?;
     let at = hit["created_at_i"].as_u64().unwrap_or(0) * 1000;
-    let id = hit["objectID"].as_str().unwrap_or_default().to_string();
     let room = whereabouts::room_for(hit["story_title"].as_str().unwrap_or_default());
-    Ok((at, id, room))
+    Ok((at, room))
 }
 
 /// When he last liked something. His like records are public in his own repository.
@@ -59,9 +58,8 @@ async fn last_seen() -> Result<u64> {
 pub async fn refresh(env: Env) {
     let mut sighting = read(&env).await.unwrap_or_default();
     match last_heard().await {
-        Ok((at, id, room)) => {
+        Ok((at, room)) => {
             sighting.heard_ms = Some(at);
-            sighting.heard_id = Some(id);
             sighting.room = room;
         }
         Err(e) => console_warn!("register: could not read the latest comment: {e}"),
@@ -70,7 +68,7 @@ pub async fn refresh(env: Env) {
         Ok(at) => sighting.seen_ms = Some(at),
         Err(e) => console_warn!("register: could not read the latest like: {e}"),
     }
-    let body = serde_json::json!({ "room": sighting.room, "heard_ms": sighting.heard_ms, "heard_id": sighting.heard_id, "seen_ms": sighting.seen_ms });
+    let body = serde_json::json!({ "room": sighting.room, "heard_ms": sighting.heard_ms, "seen_ms": sighting.seen_ms });
     if let Err(e) = state::put_note(&env, KEY, &body.to_string()).await {
         console_warn!("register: could not be written: {e}");
     }
@@ -87,7 +85,6 @@ pub async fn read(env: &Env) -> Option<Sighting> {
         // Only a room that is still in the directory is believed.
         room: v["room"].as_str().and_then(site_core::world::room).filter(|r| !r.hidden).map(|r| r.id),
         heard_ms: v["heard_ms"].as_u64(),
-        heard_id: v["heard_id"].as_str().map(str::to_string),
         seen_ms: v["seen_ms"].as_u64(),
     })
 }

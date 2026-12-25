@@ -57,6 +57,11 @@ url = "https://github.com/ZeroCool2u/personal_site/blob/ad31797/public/index.htm
 date = "2019"
 
 [[sources]]
+label = "Hacker News, on how well the models write"
+url = "https://news.ycombinator.com/item?id=49258976"
+date = "2026-08-11"
+
+[[sources]]
 label = "LinkedIn, experience and the Domino 6.3 post, as captured"
 url = "https://www.linkedin.com/in/theolinnemann/"
 date = "2026-12-24"
@@ -97,7 +102,7 @@ date = "2017-07-22"
 >
 > [The 2019 edition of this site](https://github.com/ZeroCool2u/personal_site/blob/ad31797/public/index.html)
 
-Theo Linnemann is a Senior Product Manager at Domino Data Lab, in New York. This is his website. It is a hotel, he is its only guest, and the building keeps track of him.
+Theo Linnemann is a Senior Product Manager at Domino Data Lab, in New York. This is his website. It is a hotel, he is its only guest, and the building leaves a light on in whichever room he was last heard from.
 
 {{live:whereabouts}}
 
@@ -122,6 +127,14 @@ He introduced himself on this site once, in 2019. Most of it still holds.
 > [The 2019 edition of this site, About Me](https://github.com/ZeroCool2u/personal_site/blob/ad31797/public/index.html)
 
 Seven years on, two things in that have moved. He left the bank in the spring of 2026 for Domino, where he had been a customer: in 2025 he was [showing another reader exactly where to look in the manual](https://news.ycombinator.com/item?id=44683222), and in 2026 he led the overhaul of [the manual](https://docs.domino.ai). And the sidebar is gone, so the links are here. The building also takes greetings on his behalf: a [wave in the hangar](/hangar/wave) or a [note on the wall in Study Hall](/study-hall/question).
+
+And this year, in his own words, about the kind of thing that built this place:
+
+> I transitioned into a Product role this year, coming from a CS/SWE/DS background and it is just shocking how poorly the AI models perform at written content.
+>
+> [Hacker News, 11 August 2026](https://news.ycombinator.com/item?id=49258976)
+
+Four of those models wrote this building. He inspected the first edition and found it short on whimsy. It was rebuilt the same day.
 
 [His work](/work) · [Email Theo](mailto:theo@theolinnemann.com) · [GitHub](https://github.com/ZeroCool2u) · [LinkedIn](https://www.linkedin.com/in/theolinnemann/)
 

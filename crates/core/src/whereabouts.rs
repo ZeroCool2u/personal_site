@@ -1,11 +1,14 @@
-//! The building has one guest and keeps track of him the only way it can: by reading what
-//! he last did in public.
+//! The building has one guest and leaves a light on for him. It works out which light from
+//! what he last did in public.
 //!
 //! Two traces are used, both public and both his own. His most recent comment on Hacker
 //! News is where he was last *heard*; the building reads the title of the thread and guesses
 //! a room from the words in it. His most recent like on Bluesky is when he was last *seen*
-//! on the balcony. Neither is quoted. Times are given to the day and no finer. If the words
-//! match nothing, the building says so instead of guessing.
+//! on the balcony. Neither is quoted, named or linked. Times are given to the day and no
+//! finer. If the words match nothing, the building says so instead of guessing.
+//!
+//! A second list holds subjects the building keeps off this site. A title containing any
+//! word on it lights no room at all, whatever else the title contains.
 //!
 //! Everything here is a pure function. The Worker does the fetching.
 
@@ -16,17 +19,97 @@ use crate::world;
 pub struct Sighting {
     /// The room his last public comment suggests, if any room fits.
     pub room: Option<&'static str>,
-    /// When he last commented, and the id of that comment.
+    /// When he last commented. Which comment it was is not kept.
     pub heard_ms: Option<u64>,
-    pub heard_id: Option<String>,
     /// When he last liked something on Bluesky.
     pub seen_ms: Option<u64>,
 }
 
+/// Subjects the building keeps off this site: health, politics, money, family, religion,
+/// the law, and bad news. If the title of a thread contains any of these words, the building
+/// lights no room, even when the title also contains a word it knows.
+pub const UNSAID: &[&str] = &[
+    "health",
+    "healthcare",
+    "medical",
+    "medicine",
+    "doctor",
+    "hospital",
+    "diagnosis",
+    "disease",
+    "cancer",
+    "covid",
+    "vaccine",
+    "mental",
+    "depression",
+    "anxiety",
+    "adhd",
+    "autism",
+    "therapy",
+    "pregnancy",
+    "pregnant",
+    "fertility",
+    "baby",
+    "child",
+    "children",
+    "kid",
+    "parent",
+    "parenting",
+    "family",
+    "marriage",
+    "divorce",
+    "election",
+    "vote",
+    "president",
+    "congress",
+    "senate",
+    "government",
+    "democrat",
+    "republican",
+    "trump",
+    "biden",
+    "politics",
+    "political",
+    "immigration",
+    "abortion",
+    "war",
+    "military",
+    "israel",
+    "gaza",
+    "ukraine",
+    "russia",
+    "protest",
+    "police",
+    "religion",
+    "church",
+    "god",
+    "salary",
+    "salaries",
+    "layoff",
+    "layoffs",
+    "fired",
+    "tax",
+    "taxes",
+    "debt",
+    "rent",
+    "mortgage",
+    "lawsuit",
+    "sued",
+    "court",
+    "arrested",
+    "prison",
+    "death",
+    "died",
+    "dies",
+    "dead",
+    "suicide",
+    "shooting",
+    "murder",
+    "crime",
+];
+
 /// Words the building knows, and the room each set of words belongs to. Read top to
-/// bottom; the first room with a matching word wins. Topics the building keeps off the
-/// site (politics, health, money, family) are deliberately absent, so a thread about one
-/// of them matches nothing.
+/// bottom; the first room with a matching word wins.
 pub const RULES: &[(&str, &[&str])] = &[
     (
         "lab",
@@ -160,6 +243,9 @@ fn words(text: &str) -> String {
 /// match "digit". The room must be in the directory.
 pub fn room_for(title: &str) -> Option<&'static str> {
     let hay = words(title);
+    if UNSAID.iter().any(|w| hay.contains(&format!(" {w} ")) || hay.contains(&format!(" {w}s "))) {
+        return None;
+    }
     RULES
         .iter()
         .find(|(_, keys)| keys.iter().any(|k| hay.contains(&format!(" {k} ")) || hay.contains(&format!(" {k}s "))))
@@ -195,7 +281,7 @@ pub fn sentences(s: &Sighting, now_ms: u64, link: &dyn Fn(&str, &str) -> String)
     if out.is_empty() {
         return "The register has not been opened yet today, so the building cannot say where he is.".to_string();
     }
-    out.push(format!("{}.", link("How the building knows", "/whereabouts")));
+    out.push(format!("{}.", link("How the building decides which lights", "/whereabouts")));
     out.join(" ")
 }
 
@@ -229,6 +315,12 @@ mod tests {
         assert_eq!(room_for("Election results"), None);
         assert_eq!(room_for("Maintaining a healthy diet"), None, "ai is not in maintaining");
         assert_eq!(room_for("Rent rises again"), None);
+        // A subject the building keeps off the site lights nothing, whatever else is in the title.
+        assert_eq!(room_for("ChatGPT Health"), None);
+        assert_eq!(room_for("Claude and the election"), None);
+        assert_eq!(room_for("A Rust library for hospital scheduling"), None);
+        assert_eq!(room_for("What my kids taught me about Python"), None);
+        assert_eq!(room_for("ChatGPT Atlas"), Some("lab"));
         assert_eq!(room_for("A new study on sleep and health"), None);
         assert_eq!(room_for(""), None);
         // Every room the rules name is a real room in the directory.
@@ -252,11 +344,10 @@ mod tests {
     fn the_lobby_sentences() {
         let link = |label: &str, path: &str| format!("[{label}]({path})");
         let now = 100 * 86_400_000;
-        let s =
-            Sighting { room: Some("lab"), heard_ms: Some(now - 3 * 86_400_000), heard_id: Some("1".into()), seen_ms: Some(now - 60_000) };
+        let s = Sighting { room: Some("lab"), heard_ms: Some(now - 3 * 86_400_000), seen_ms: Some(now - 60_000) };
         assert_eq!(
             sentences(&s, now, &link),
-            "Last heard from in [the Lab](/lab), 3 days ago. Last seen on [the balcony](/balcony), within the last day. [How the building knows](/whereabouts)."
+            "Last heard from in [the Lab](/lab), 3 days ago. Last seen on [the balcony](/balcony), within the last day. [How the building decides which lights](/whereabouts)."
         );
         let unsure = Sighting { room: None, heard_ms: Some(now), ..Default::default() };
         assert!(sentences(&unsure, now, &link).starts_with("Last heard from somewhere between floors, within the last day."));

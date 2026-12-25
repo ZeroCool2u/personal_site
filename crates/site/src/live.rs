@@ -81,10 +81,10 @@ pub async fn fill(body: &str, format: Format, v: &Visit, env: &Env) -> String {
                 if name == "map" && format == Format::Html {
                     let mut lit: Vec<String> = Vec::new();
                     if let Some(room) = sighting.as_ref().and_then(|s| s.room).and_then(world::room) {
-                        lit.push(format!(".bmap a[href=\"{}\"] .win", room.path()));
+                        lit.push(format!(".bmap a[href=\"{}\"]:not(:hover):not(:focus) .win", room.path()));
                     }
                     if sighting.as_ref().and_then(|s| s.seen_ms).is_some_and(|at| now.saturating_sub(at) < 86_400_000) {
-                        lit.push(".bmap a[href=\"/balcony\"] .win".to_string());
+                        lit.push(".bmap a[href=\"/balcony\"]:not(:hover):not(:focus) .win".to_string());
                     }
                     if !lit.is_empty() {
                         value = value.replacen("<figcaption>", &format!("<style>{}{{fill:var(--amber);fill-opacity:.28;stroke:var(--amber);stroke-width:1.4}}</style>\n<figcaption>", lit.join(",")), 1);

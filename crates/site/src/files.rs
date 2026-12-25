@@ -116,7 +116,7 @@ fn llms(origin: &str) -> String {
     o.push_str(&format!("- [Fortune]({origin}/fortune.md): one of his shortest public remarks, word for word, with its source.\n"));
     o.push_str(&format!("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n"));
     o.push_str(&format!("- [Feed]({origin}/feed.xml): the building's changes as Atom.\n"));
-    o.push_str(&format!("- [Where he is]({origin}/whereabouts.md): the room the building believes its one guest is in, guessed from his latest public comment, and how it guessed.\n"));
+    o.push_str(&format!("- [Which lights are on]({origin}/whereabouts.md): the room the building has left a light on in for its one guest, and how it decided.\n"));
     o
 }
 

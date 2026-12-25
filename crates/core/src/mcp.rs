@@ -124,8 +124,8 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "whereabouts",
-        title: "Ask where he is",
-        description: "Reports where the building believes its one guest is: the room his most recent public comment suggests, and when he was last seen on the balcony. Day-level only, and the building explains how it guessed.",
+        title: "See which lights are on",
+        description: "Reports which room the building has left a light on in for its one guest, guessed from the subject of his most recent public comment, and when he was last on the balcony. Day-level only. Nothing is quoted or linked, and the building explains how it decided.",
         read_only: true,
         schema: no_args,
         op: |_| Ok(get("/whereabouts")),
