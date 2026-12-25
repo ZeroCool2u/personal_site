@@ -95,16 +95,28 @@ fn expand(markdown: &str, lists: &[List], whence: &str) -> Result<String, LoadEr
         };
         let parts: Vec<&str> = after[..end].trim().split(':').collect();
         match parts.as_slice() {
-            ["list", id] | ["list", id, _] => {
+            ["list", id] | ["list", id, _] | ["list", id, _, _] => {
                 let Some(list) = lists.iter().find(|l| l.id == *id) else {
                     return err(format!("{whence}: no list named {id:?} in content/lists"));
                 };
                 let limit = match parts.get(2).map(|n| n.parse::<usize>()) {
                     None => None,
                     Some(Ok(n)) if n > 0 => Some(n),
-                    Some(_) => return err(format!("{whence}: {{{{{}}}}} should end in a number of entries", &after[..end])),
+                    Some(_) => return err(format!("{whence}: {{{{{}}}}} should name a number of entries", &after[..end])),
                 };
-                out.push_str(&list_markdown(list, limit));
+                match parts.get(3) {
+                    // With a heading, the whole section stays away until the list has something
+                    // in it, and points at the rest once there is more than fits.
+                    Some(heading) => {
+                        if !list.items.is_empty() {
+                            out.push_str(&format!("## {heading}\n\n{}", list_markdown(list, limit)));
+                            if limit.is_some_and(|n| list.items.len() > n) {
+                                out.push_str(&format!("\n[All {} of them](/{id}).\n", list.items.len()));
+                            }
+                        }
+                    }
+                    None => out.push_str(&list_markdown(list, limit)),
+                }
             }
             ["live", _] => out.push_str(&rest[start..start + 2 + end + 2]),
             _ => return err(format!("{whence}: unknown marker {{{{{}}}}}", &after[..end])),
@@ -281,6 +293,17 @@ mod tests {
         );
         assert_eq!(expand("{{list:log:1}}", &lists, "test").unwrap(), "- **2026-03-01** [Read this](https://example.org)\n");
         assert!(expand("{{list:log:many}}", &lists, "test").is_err());
+        // A list with a heading is a section, and an empty section is not there at all.
+        assert_eq!(
+            expand("{{list:log:2:Lately}}", &lists, "test").unwrap(),
+            format!(
+                "## Lately\n\n- **2026-03-01** [Read this](https://example.org)\n- {WAITING} **2026-02-01** Stopped.\n\n[All 3 of them](/log).\n"
+            )
+        );
+        assert!(!expand("{{list:log:3:Lately}}", &lists, "test").unwrap().contains("All 3"));
+        let empty = vec![List { id: "log".into(), title: "L".into(), blurb: String::new(), dated: true, items: vec![] }];
+        assert_eq!(expand("Above.\n\n{{list:log:3:Lately}}\n\nBelow.", &empty, "test").unwrap(), "Above.\n\n\n\nBelow.");
+        assert_eq!(expand("{{list:log}}", &empty, "test").unwrap(), "Nothing here yet.\n");
         assert!(expand("{{list:nope}}", &lists, "test").is_err());
         assert!(expand("{{bogus}}", &lists, "test").is_err());
         assert_eq!(expand("It is {{live:now}}.", &lists, "test").unwrap(), "It is {{live:now}}.");

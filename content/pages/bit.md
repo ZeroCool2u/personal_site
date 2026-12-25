@@ -1,7 +1,7 @@
 +++
 id = "bit"
 title = "One bit of memory"
-summary = "Two logic gates that remember which switch you pressed last."
+summary = "Two logic gates that remember a bit after you let go."
 updated = "2026-12-25"
 order = 2
 +++

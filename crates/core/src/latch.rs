@@ -150,7 +150,7 @@ impl Latch {
         match self.q {
             Level::Hi => "on",
             Level::Lo => "off",
-            Level::X => "neither on nor off",
+            Level::X => "unknown",
         }
     }
 }
@@ -174,13 +174,19 @@ pub fn run(history: &str) -> Result<Run, String> {
     Ok(Run { history: history.to_string(), latch, steps })
 }
 
+/// The moves a visitor is offered. An address that already holds all the history it may
+/// offers none: the only thing left is to start again.
+pub fn offered(run: &Run) -> Vec<(&'static str, char)> {
+    if run.history.chars().count() >= MAX_HISTORY { Vec::new() } else { run.latch.moves() }
+}
+
 /// What there is to notice about the present state. This is the point of the page.
 pub fn remark(run: &Run) -> String {
     let l = &run.latch;
     let last_flickered = run.steps.last().is_some_and(|s| s.flickered);
-    match (l.set, l.reset, l.q) {
-        _ if last_flickered => "Both gates were let go at once and each answered the other for ever, on, off, on, off. Real gates are never perfectly matched, so a real one falls to one side. This model has no way to know which, so it says X.".to_string(),
-        (false, false, Level::X) => "Both switches are up and nothing has been pressed, so nothing has ever told either gate what to say. The lamp is neither on nor off. A simulator calls that X.".to_string(),
+    let mut said = match (l.set, l.reset, l.q) {
+        _ if last_flickered => "Both switches were let go at the same instant. In this model both gates take exactly the same time to answer, so each answers the other for ever: on, off, on, off. A real latch can hang in between for a moment and then falls to one side. Which side is not something this model knows, so it says X, for unknown.".to_string(),
+        (false, false, Level::X) => "Both switches are up and nothing has been pressed, so nothing has ever told either gate what to say. Whether the lamp is on is unknown. A simulator calls that X.".to_string(),
         (false, false, q) => format!(
             "Both switches are up, exactly as they were at the start. The lamp is {}. Nothing you can see explains why. That is one bit of memory.",
             if q == Level::Hi { "on" } else { "off" }
@@ -188,26 +194,29 @@ pub fn remark(run: &Run) -> String {
         (true, true, _) => "Both switches are down, which a latch is not meant to be asked. Both outputs are low, so for once they agree. Let go of one and the other wins. Let go of both at once and see.".to_string(),
         (true, false, _) => "Set is held down, so the lamp is on. The question is what happens when you let go.".to_string(),
         (false, true, _) => "Reset is held down, so the lamp is off. The question is what happens when you let go.".to_string(),
+    };
+    if run.history.chars().count() >= MAX_HISTORY {
+        said.push_str(&format!(" That is {MAX_HISTORY} moves, which is all the history one address may hold."));
     }
+    said
 }
 
 fn link(path: &str, history: &str) -> String {
     if history.is_empty() { path.to_string() } else { format!("{path}?h={history}") }
 }
 
-/// The circuit as characters, for a terminal.
+/// The circuit as characters, for a terminal. Each gate is drawn with its own two inputs:
+/// one switch, and the other gate's output. That crossing is the whole trick.
 pub fn diagram(l: &Latch) -> String {
     let sw = |down: bool| if down { "down (1)" } else { "up   (0)" };
     format!(
-        "  Reset  {r}  ────────┐\n\
-         \x20                      NOR ───┬─── Q     = {q}   lamp: {lamp}\n\
-         \x20                  ┌───┘      │\n\
-         \x20                  │   ╲    ╱ │\n\
-         \x20                  │     ╳    │\n\
-         \x20                  │   ╱    ╲ │\n\
-         \x20                  └───┐      │\n\
-         \x20                      NOR ───┴─── not-Q = {nq}\n\
-         \x20 Set    {s}  ────────┘\n",
+        "  Reset  {r}  ───┐\n\
+         \x20                  NOR ───► Q     = {q}   lamp: {lamp}\n\
+         \x20 not-Q      ({nq})  ───┘\n\
+         \n\
+         \x20 Set    {s}  ───┐\n\
+         \x20                  NOR ───► not-Q = {nq}\n\
+         \x20 Q          ({q})  ───┘\n",
         r = sw(l.reset),
         s = sw(l.set),
         q = l.q.digit(),
@@ -236,7 +245,7 @@ fn svg(l: &Latch) -> String {
     let switch = |y: i32, down: bool, name: &str, class: &str| {
         let arm = if down { format!("M70 {y} H104") } else { format!("M70 {y} L102 {}", y - 14) };
         format!(
-            "<text x=\"8\" y=\"{}\">{name}</text><circle cx=\"70\" cy=\"{y}\" r=\"3\"/><circle cx=\"104\" cy=\"{y}\" r=\"3\"/><path class=\"{class}\" d=\"{arm}\"/><path class=\"{class}\" d=\"M104 {y} H180\"/>",
+            "<text x=\"8\" y=\"{}\">{name}</text><circle cx=\"70\" cy=\"{y}\" r=\"3\"/><circle cx=\"104\" cy=\"{y}\" r=\"3\"/><path class=\"{class}\" d=\"{arm}\"/><path class=\"{class}\" d=\"M104 {y} H186\"/>",
             y + 4
         )
     };
@@ -254,11 +263,12 @@ fn svg(l: &Latch) -> String {
     let mut o = String::from("<svg class=\"latch\" viewBox=\"0 0 420 190\" aria-hidden=\"true\" focusable=\"false\">");
     o.push_str(&switch(38, l.reset, "Reset", r));
     o.push_str(&switch(152, l.set, "Set", s));
+    // Each output, and the wire that carries it back across to the other gate. The wires
+    // are drawn first and run a little way under the gates, so nothing stops short.
+    o.push_str(&format!("<path class=\"{q}\" d=\"M242 50 H334\"/><path class=\"{q}\" d=\"M270 50 V78 L150 112 V128 H186\"/>"));
+    o.push_str(&format!("<path class=\"{nq}\" d=\"M242 140 H330\"/><path class=\"{nq}\" d=\"M270 140 V112 L150 78 V62 H186\"/>"));
     o.push_str(&gate(50));
     o.push_str(&gate(140));
-    // Outputs, and each one fed back across to the other gate.
-    o.push_str(&format!("<path class=\"{q}\" d=\"M242 50 H330\"/><path class=\"{q}\" d=\"M270 50 V78 L150 112 V128 H180\"/>"));
-    o.push_str(&format!("<path class=\"{nq}\" d=\"M242 140 H330\"/><path class=\"{nq}\" d=\"M270 140 V112 L150 78 V62 H180\"/>"));
     o.push_str(&format!("<circle class=\"{lamp}\" cx=\"352\" cy=\"50\" r=\"18\"/>"));
     o.push_str(&format!("<text x=\"380\" y=\"55\">Q {}</text><text x=\"340\" y=\"145\">not-Q {}</text>", l.q.digit(), l.not_q.digit()));
     o.push_str("</svg>");
@@ -292,7 +302,7 @@ pub fn html(run: &Run, path: &str) -> String {
     let mut o = String::from("<div class=\"bit\">\n");
     o.push_str(&svg(l));
     o.push_str(&format!("\n<p class=\"bit-state\">{}</p>\n<p>{}</p>\n<p class=\"moves\">", escape(&state_line(l)), escape(&remark(run))));
-    for (label, event) in l.moves() {
+    for (label, event) in offered(run) {
         o.push_str(&format!("<a class=\"move\" href=\"{}\">{label}</a> ", escape(&link(path, &format!("{}{event}", run.history)))));
     }
     if !run.history.is_empty() {
@@ -317,7 +327,7 @@ pub fn text(run: &Run, url: impl Fn(&str) -> String, markdown: bool) -> String {
     let (open, close) = if markdown { ("```text\n", "```\n") } else { ("", "") };
     o.push_str(&format!("{open}{}{close}\n{}\n\n{}\n\n", diagram(l), state_line(l), remark(run)));
     o.push_str(if markdown { "Your move:\n\n" } else { "YOUR MOVE\n" });
-    for (label, event) in l.moves() {
+    for (label, event) in offered(run) {
         let to = url(&format!("{}{event}", run.history));
         o.push_str(&if markdown { format!("- [{label}]({to})\n") } else { format!("  * {label}\n      {to}\n") });
     }
@@ -347,7 +357,7 @@ pub fn json(run: &Run, url: impl Fn(&str) -> String) -> Value {
         "not_q": l.not_q.digit(),
         "lamp": l.lamp(),
         "remark": remark(run),
-        "moves": l.moves().iter().map(|(label, event)| json!({ "label": label, "event": event.to_string(), "url": url(&format!("{}{event}", run.history)) })).collect::<Vec<_>>(),
+        "moves": offered(run).iter().map(|(label, event)| json!({ "label": label, "event": event.to_string(), "url": url(&format!("{}{event}", run.history)) })).collect::<Vec<_>>(),
         "start_again": url(""),
         "steps": run.steps.iter().map(|s| json!({
             "event": s.event.to_string(), "said": s.said, "flickered": s.flickered,
@@ -454,7 +464,8 @@ mod tests {
         assert!(last.flickered);
         assert_eq!(&last.trace[..4], &[(Hi, Hi), (Lo, Lo), (Hi, Hi), (Lo, Lo)], "each gate answers the other, for ever");
         assert_eq!((r.latch.q, r.latch.not_q), (X, X), "and the model admits it does not know how that ends");
-        assert!(remark(&r).contains("falls to one side"));
+        assert!(remark(&r).contains("falls to one side") && remark(&r).contains("In this model"));
+        assert_eq!(r.latch.lamp(), "unknown");
         // It can be told again afterwards.
         assert_eq!(outputs("SRBS"), (Hi, Lo));
     }
@@ -466,7 +477,11 @@ mod tests {
         assert!(run("SB").unwrap_err().contains("both switches"));
         assert!(run("Sx").unwrap_err().contains("not a move"));
         assert!(run(&"Ss".repeat(40)).unwrap_err().contains("enough history"));
-        assert!(run(&"Ss".repeat(32)).is_ok());
+        // An address that is full offers no more moves, only a fresh start.
+        let full = run(&"Ss".repeat(32)).unwrap();
+        assert!(offered(&full).is_empty() && !full.latch.moves().is_empty());
+        assert!(remark(&full).contains("all the history one address may hold"));
+        assert!(html(&full, "/bit").contains("Start again") && !html(&full, "/bit").contains("Press Set"));
     }
 
     #[test]
@@ -486,6 +501,9 @@ mod tests {
             frontier = next;
         }
         assert!(frontier.len() > 64);
+        // Pressing in one order and letting go in the other gives opposite answers: what it
+        // remembers is which switch was let go of last, not which was pressed last.
+        assert_eq!((outputs("SRrs"), outputs("SRsr")), ((Hi, Lo), (Lo, Hi)));
     }
 
     #[test]
@@ -500,6 +518,9 @@ mod tests {
         };
         let md = text(&r, url, true);
         assert!(md.contains("[Press Reset](https://example.test/bit.md?h=SsR)") && md.contains("Q     = 1   lamp: on"));
+        // The drawing shows each gate fed by the other's output, and never joins the two outputs.
+        let d = diagram(&r.latch);
+        assert!(d.contains("not-Q      (0)  ───┘") && d.contains("Q          (1)  ───┘") && !d.contains('┬') && !d.contains('┴'));
         assert!(text(&run("SR").unwrap(), url, false).contains("Let go of both at the same instant"));
         let j = json(&r, url);
         assert_eq!((j["q"].as_str(), j["lamp"].as_str(), j["moves"].as_array().map(Vec::len)), (Some("1"), Some("on"), Some(2)));

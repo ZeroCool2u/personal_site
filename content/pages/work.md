@@ -40,7 +40,7 @@ Along the way I was an IT and information security intern and then a software en
 ## A few old things I made
 
 - [Stride Compute](https://github.com/ZeroCool2u/StrideCompute): a simple pedometer app built for Android.
-- [Logic Circuit Simulator](https://github.com/ZeroCool2u/LogicCircuit): an event driven circuit simulator. Its smallest interesting circuit is [running here](/bit).
+- [Logic Circuit Simulator](https://github.com/ZeroCool2u/LogicCircuit): an event driven circuit simulator. There's a two-gate circuit of the same kind [on this site](/bit).
 - [Chatem](https://github.com/ZeroCool2u/Chatem): a toy chat server and client. It calls you Shepherd Commander by default.
 - [SafeSwarm](https://github.com/ZeroCool2u/SafeSwarm): an autonomous drone system designed to both navigate to and follow a designated target in real time, with built-in obstacle avoidance. There's [a video](https://www.youtube.com/watch?v=TTUQ2x3RqP8).
 
