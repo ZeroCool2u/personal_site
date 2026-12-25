@@ -217,7 +217,7 @@ pub fn says(now: &Now) -> String {
         }
     };
     match now.planes {
-        0 => {}
+        0 => s.push_str(" No paper planes are in the air."),
         1 => s.push_str(" One paper plane is in the air, waiting for somebody to catch it."),
         k => _ = write!(s, " {k} paper planes are in the air, waiting for somebody to catch them."),
     }
@@ -324,14 +324,17 @@ mod tests {
     #[test]
     fn the_moment_reads_as_a_sentence() {
         let none = Now::default();
-        assert_eq!(says(&none), "This site is not open in anybody's window right now.");
+        assert_eq!(says(&none), "This site is not open in anybody's window right now. No paper planes are in the air.");
         let one = Now { pages: tally(["/bit"].into_iter()), planes: 1 };
         assert_eq!(
             says(&one),
             "This site is open in one window right now, on /bit. One paper plane is in the air, waiting for somebody to catch it."
         );
         let some = Now { pages: tally(["/bit", "/", "/", "/colophon"].into_iter()), planes: 0 };
-        assert_eq!(says(&some), "This site is open in 4 windows right now: 2 on the home page, 1 on /bit and 1 on /colophon.");
+        assert_eq!(
+            says(&some),
+            "This site is open in 4 windows right now: 2 on the home page, 1 on /bit and 1 on /colophon. No paper planes are in the air."
+        );
         assert_eq!(Now::from_json(&some.to_json()), some);
         assert_eq!(some.windows(), 4);
     }

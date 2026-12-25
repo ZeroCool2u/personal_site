@@ -201,9 +201,9 @@ pub fn text(page: &'static Page, ctx: &Ctx) -> String {
 pub fn json(page: &'static Page, ctx: &Ctx) -> Value {
     let f = Format::Json;
     let path = page.path();
-    // The processor, when there is anything to say about it: the reading the instrument draws.
+    // The processor: the reading the instrument draws. A program is told it is there at all.
     let cpu = crate::clock::read(ctx.clock, ctx.fog.grams());
-    let processor = (!crate::processor::quiet(cpu)).then(|| crate::processor::json(cpu));
+    let processor = crate::processor::json(cpu);
     json!({
         "kind": "page",
         "id": page.id,

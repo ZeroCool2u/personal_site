@@ -174,10 +174,19 @@ fn llms(origin: &str) -> String {
         "- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included.\n\n"
     );
     o.push_str("## The processor\n\n");
-    _ = write!(
-        o,
-        "- Any page can be run faster than it was built to: add `?clock=1.5`, up to `?clock=4.5`. The page has a simulated processor that cuts out at 90 degrees. In dry air that is at `?clock=3`, which answers `503` with a `Retry-After`. Dry ice in the site cools it: two fresh pellets hold `?clock=3`, six hold `?clock=3.5`, and only a full pot holds `?clock=4`, for about three minutes. As the ice goes the page steps down instead of tripping.\n- A program can watch that on any response, including a `HEAD`: `X-Clock-Requested`, `X-Clock-Effective` (0 when it has tripped), `X-Cpu-Temp-C`, `X-Ice-Grams`, `X-Ice-Needed-G` (left out where no amount is enough) and `X-Clock-State` (`nominal`, `frosted`, `overclocked`, `step-down`, `tripped`). A page at stock speed with no ice in the site sends none of them. The JSON rendering carries the same reading as `processor`, and the MCP `read` tool reads the headers out.\n\n"
-    );
+    {
+        use site_core::{clock, processor};
+        let needs = |c: f32| clock::read(c, 0.0).minimum_g().map_or_else(|| "no amount".to_string(), |g| format!("{g} g"));
+        _ = write!(
+            o,
+            "- Any page can be run faster than it was built to: add `?clock=1.5`. The page has a simulated processor that cuts out at 90 degrees. In dry air it holds anything up to `?clock={top}` ({ghz:.2} GHz); past that it answers `503` with a `Retry-After`, unless there is dry ice in the site to cool it. `?clock=3` needs {three} of it, `?clock=3.5` needs {three_half}, and `?clock=4` needs {four} of the 640 g a full pot holds, so it lasts about three minutes. `?clock=4.5` is as far as the dial goes and nothing holds it. As the ice goes the page steps down a speed at a time instead of tripping.\n- A program can watch that on any response, including a `HEAD`: `X-Clock-Requested`, `X-Clock-Effective` (0 when it has tripped), `X-Cpu-Temp-C`, `X-Ice-Grams`, `X-Ice-Needed-G` (left out where no amount is enough) and `X-Clock-State` (`nominal`, `frosted`, `overclocked`, `step-down`, `tripped`). A page at stock speed with no ice in the site sends none of them. The JSON rendering always carries the same reading as `processor`, the Markdown and plain text say it in a sentence beside the dry ice, and the MCP `read` tool takes a clock in its page address and reads the headers out.\n\n",
+            top = processor::asked(processor::dry_ceiling()),
+            ghz = clock::ghz(processor::dry_ceiling()),
+            three = needs(3.0),
+            three_half = needs(3.5),
+            four = needs(4.0),
+        );
+    }
     o.push_str("## Smaller things\n\n");
     _ = writeln!(o, "- [site.nfo]({origin}/site.nfo): a release card.");
     o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");

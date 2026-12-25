@@ -296,6 +296,16 @@ fn duck(v: &Visit) -> Result<Response> {
     respond_doc(&doc, if found { 200 } else { 404 }, v)
 }
 
+/// The dry ice line for a reader of text, and under it the processor it cools. A reader of
+/// text has no instrument in the corner of the page, so the processor is said in words here.
+fn ice_and_processor(v: &Visit, f: Format) -> String {
+    format!(
+        "{}\n\n{}",
+        fog::control_text(&v.ctx.fog, &v.ctx.origin, &v.ctx.url("/fog", f), f == Format::Markdown),
+        processor::says(clock::read(v.ctx.clock, v.ctx.fog.grams()), f == Format::Markdown)
+    )
+}
+
 async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Response> {
     let Some(page) = world::resolve(&v.path) else {
         return not_found(v);
@@ -373,7 +383,7 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
             1,
         ),
         Format::Json => body,
-        f => body.replacen("{{live:fog}}", &fog::control_text(&v.ctx.fog, &v.ctx.origin, &v.ctx.url("/fog", f), f == Format::Markdown), 1),
+        f => body.replacen("{{live:fog}}", &ice_and_processor(v, f), 1),
     };
     // And a page may carry the receiver for the small model, which its authors deliver whole.
     // The entrance gets the small one, a question box; the Relay's own page gets all of it.
@@ -551,16 +561,30 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     if cpu.tripped() {
         let [what, then] = clock::shutdown(cpu);
         let mut doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then);
+        let kept: Vec<String> =
+            ["h", "theme"].iter().filter_map(|k| v.query.get(*k).map(|x| format!("{k}={}", site_core::doc::encode(x)))).collect();
+        // Where dry ice would help, the page that says so hands it over: a pellet, and back
+        // to this page at the speed that was asked for.
+        if cpu.needed_g.is_some() {
+            let again =
+                std::iter::once(format!("clock={}", processor::asked(cpu.requested))).chain(kept.iter().cloned()).collect::<Vec<_>>();
+            doc = doc.action("Drop a pellet of dry ice in", "/fog", vec![("back".to_string(), format!("{}?{}", v.path, again.join("&")))]);
+        }
         // In a browser the instrument has the one way back. A reader of text has no
         // instrument, so the page gives the way back in words: this page at stock speed,
         // with the lamp and the edition as they were.
         if v.format != Format::Html {
-            let kept: Vec<String> =
-                ["h", "theme"].iter().filter_map(|k| v.query.get(*k).map(|x| format!("{k}={}", site_core::doc::encode(x)))).collect();
             let back = if kept.is_empty() { v.path.clone() } else { format!("{}?{}", v.path, kept.join("&")) };
             doc = doc.links(vec![Link::new("Cool it down", back, "back to stock speed")]);
         }
-        let mut res = respond_doc(&doc, 503, v)?;
+        // A program reading JSON gets the reading as numbers, not only as a sentence.
+        let mut res = if v.format == Format::Json {
+            let mut out = doc.json(&v.ctx);
+            out["processor"] = processor::json(cpu);
+            respond(out.to_string(), 503, &v.path.clone(), v)?
+        } else {
+            respond_doc(&doc, 503, v)?
+        };
         res.headers_mut().set("retry-after", &clock::COOL_S.to_string())?;
         for (name, value) in processor::headers(cpu) {
             res.headers_mut().set(name, &value)?;

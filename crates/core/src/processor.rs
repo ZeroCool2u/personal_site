@@ -55,6 +55,36 @@ pub fn headers(r: Reading) -> Vec<(&'static str, String)> {
     h
 }
 
+/// The fastest a page runs in dry air, found by asking the clock itself.
+#[must_use]
+pub fn dry_ceiling() -> f32 {
+    (100_u16..=450).rev().map(|h| f32::from(h) / 100.0).find(|c| clock::needed_g(*c).is_some_and(|g| g <= 0.0)).unwrap_or(1.0)
+}
+
+/// The reading in a sentence or two, for a reader with no instrument to look at.
+#[must_use]
+pub fn says(r: Reading, markdown: bool) -> String {
+    let code = |s: &str| if markdown { format!("`{s}`") } else { s.to_string() };
+    let now = if r.tripped() {
+        "This page's processor has shut down.".to_string()
+    } else {
+        format!("This page has a processor, running at {:.2} GHz and {:.1} °C.", clock::ghz(r.effective), r.temp_c)
+    };
+    let stepped = if r.state == "step-down" {
+        let short = r.minimum_g().map_or_else(String::new, |g| {
+            format!(" {} needs {g} g of dry ice and there are {:.1} g.", clock::label(r.requested), there(r.grams))
+        });
+        format!(" It was asked for {} and has stepped down to {}.{short}", clock::label(r.requested), clock::label(r.effective))
+    } else {
+        String::new()
+    };
+    format!(
+        "{now}{stepped} Add {} to the address to run it faster. In dry air it shuts down past {}; dry ice in the site lets it go further.",
+        code("?clock=1.5"),
+        code(&format!("?clock={}", asked(dry_ceiling())))
+    )
+}
+
 /// The same reading for the JSON rendering of a page.
 #[must_use]
 pub fn json(r: Reading) -> Value {
@@ -75,6 +105,27 @@ mod tests {
 
     fn named(r: Reading, name: &str) -> Option<String> {
         headers(r).into_iter().find(|(n, _)| *n == name).map(|(_, v)| v)
+    }
+
+    #[test]
+    fn dry_air_holds_what_the_clock_says_it_holds() {
+        let top = dry_ceiling();
+        assert!(!clock::read(top, 0.0).tripped() && clock::read(top + 0.01, 0.0).tripped(), "{top}");
+    }
+
+    #[test]
+    fn a_reader_without_an_instrument_is_told_in_words() {
+        let stock = says(clock::read(1.0, 0.0), true);
+        assert!(
+            stock.starts_with("This page has a processor, running at 3.60 GHz and 36.0 °C.") && stock.contains("`?clock=1.5`"),
+            "{stock}"
+        );
+        let stepped = says(clock::read(3.0, 10.0), false);
+        assert!(
+            stepped.contains("asked for 3.0× and has stepped down to 2.5×. 3.0× needs 11.6 g of dry ice and there are 10.0 g."),
+            "{stepped}"
+        );
+        assert!(!stepped.contains('`'));
     }
 
     #[test]
