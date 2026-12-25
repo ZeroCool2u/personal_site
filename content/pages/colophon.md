@@ -40,7 +40,7 @@ expect = "202"
 - Every page is one text file: a few lines of settings and then Markdown. The **source** link at the top of each page shows the file.
 - A Rust program checks the files and compiles them into the server. If a link is broken the site doesn't build.
 - The server is Rust (nightly, {{live:rustc}}) compiled to WebAssembly, running on a Cloudflare Worker.
-- There may be [dry ice](/fog) in the site. Anyone can drop a pellet in, and while there is any, fog pours down every page for every visitor. The fog is a small heavy-gas simulation, also Rust, that runs in the browser. Its script is sent only while there is ice.
+- There may be [dry ice](/fog) in the site. Anyone can drop a pellet in, and while there is any, fog pours down every page for every visitor. The fog is a small heavy-gas simulation, also Rust, that runs in the browser. Its script is sent only while there is ice. While there is fog, anyone can add soap: bubbles grow along the top of it, each with the buoy's lantern upside down inside, and a popped one drops its gas back into the fog.
 - Each page shows the other windows that have it open as swallows on a wire, each perched as far along it as its reader is down the page. No names, nothing to type, nothing kept. Anyone can throw a paper plane, which lands in somebody else's window; thrown at an empty site, it waits in the air for whoever comes next. [Who is here](/here) says the same to a program, which can throw and catch too.
 - Every page comes as HTML, Markdown, plain text or JSON. Ask with an `Accept` header, or put `.md`, `.txt` or `.json` on the end of the address.
 - The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite).

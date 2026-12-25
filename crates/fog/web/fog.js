@@ -89,8 +89,11 @@ function start(host) {
   let elapsed=0, seaAge=oldest/1000, t=0, prev=0, debt=0;
   let px=-1000,py=-1000,wake=0,gust=0,down=false,paused=false,dirty=true;
   let anchor=0,raf=0,alarm=0,closed=false,ready=false;
+  let soap=null, soapLoading=false, lastDelta=0, lastRock=0, lastBuoyH=0;
   const hold = document.createElement("button");
   hold.type="button"; hold.className="mist-hold"; hold.textContent="Pause fog";
+  const soapBtn = document.createElement("button");
+  soapBtn.type="button"; soapBtn.className="mist-hold"; soapBtn.textContent="Add soap";
   const cleanups=[];
   function listen(o,name,f) {
     if (!o) return;
@@ -106,8 +109,52 @@ function start(host) {
     closed=true;
     clearTimeout(alarm); cancelAnimationFrame(raf);
     for (const unsub of cleanups) unsub();
-    hold.remove(); sea.remove(); mark.remove(); host.classList.remove("live");
+    if (soap) { soap.destroy(); soap=null; }
+    soapBtn.remove(); hold.remove(); sea.remove(); mark.remove(); host.classList.remove("live");
     if (remove) host.remove();
+  }
+  function surfaceY(xPx) {
+    if (!dew || !cw || !ch) return null;
+    const c0 = Math.max(0, Math.min(cw - 1, Math.floor(xPx / w * cw)));
+    let sum = 0, hits = 0;
+    for (let dc = -1; dc <= 1; dc++) {
+      const col = Math.max(0, Math.min(cw - 1, c0 + dc));
+      if (dew[(ch - 1) * cw + col] < 0.22) continue;
+      let top = ch - 1, skips = 0;
+      for (let j = ch - 2; j >= 0; j--) {
+        if (dew[j * cw + col] >= 0.24) { top = j; skips = 0; }
+        else if (++skips > 1) break;
+      }
+      const dTop = dew[top * cw + col];
+      const dAbove = top > 0 ? dew[(top - 1) * cw + col] : 0;
+      const frac = dTop > dAbove ? clamp((dTop - 0.24) / (dTop - dAbove)) : 0;
+      sum += ((top - frac + 0.5) / ch) * h;
+      hits++;
+    }
+    return hits ? sum / hits : null;
+  }
+  function addSoap() {
+    if (closed) return;
+    if (soap) { soap.addDrop(); request(); return; }
+    if (soapLoading) return;
+    soapLoading = true;
+    const js = new URL(import.meta.url);
+    import(new URL("soap.js" + js.search, js)).then(mod => {
+      soapLoading = false;
+      if (closed || !mod || !mod.createSoap) return;
+      soap = mod.createSoap(host, {
+        onState(n, max) {
+          soapBtn.textContent = n === 0 ? "Add soap" : n < max ? "More soap (" + n + ")" : "Soapy (" + n + ")";
+        },
+        emitPuff(u, v, amt) {
+          if (!sim) return;
+          const x = Math.round(u * sim.w), y = Math.round(v * sim.h);
+          sim.g.fog_emit(amt * 1.4, x - 2, x + 2, y);
+        },
+      });
+      soap.addDrop();
+      request();
+    }).catch(() => { soapLoading = false; });
   }
   function fit() {
     // The fixed host, not screen.height, tracks Safari's collapsible toolbars.
@@ -266,7 +313,21 @@ function start(host) {
     }
     const next=Math.max(11,.7*column+.09*depth);
     anchor=anchor ? .88*anchor+.12*next : next;
-    beacon(anchor+Math.sin(t*1.43)*2,Math.sin(t*1.5)+bob+gust*2,fade);
+    lastBuoyH=anchor+Math.sin(t*1.43)*2;
+    lastRock=Math.sin(t*1.5)+bob+gust*2;
+    beacon(lastBuoyH,lastRock,fade);
+    if (soap) {
+      const size=small ? .48 : 1, theta=lastRock*.105;
+      soap.updateAndDraw({
+        w,h,t,delta:lastDelta,amount,depth,fade,small,green,dark:dark.matches,
+        still:reduce.matches||paused,px,py,wake,down,gust,surfaceY,
+        buoy:{
+          x:buoyX+Math.sin(theta)*41*size,
+          y:(h-lastBuoyH)-Math.cos(theta)*41*size,
+          lit:!!lit,rock:lastRock,
+        },
+      });
+    }
   }
   function frame(now) {
     raf=0;
@@ -281,6 +342,7 @@ function start(host) {
       if (!still && ready && dt<.039){raf=requestAnimationFrame(frame);return;}
       prev=now;
       const delta=still?0:dt*speed;
+      lastDelta=delta;
       t+=delta; seaAge+=delta;
       let rate=0,mass=0;
       for(const a of ages) {
@@ -301,7 +363,8 @@ function start(host) {
         host.appendChild(sea);host.appendChild(mark);host.classList.add("live");
         ready=true;
         const controls=source||document.querySelector(".bench");
-        if(controls)controls.appendChild(hold);
+        if(controls){controls.appendChild(soapBtn);controls.appendChild(hold);}
+        if(host.dataset.soap || new URLSearchParams(location.search).has("soap")) addSoap();
       }
       hold.hidden=reduce.matches;
       if(!still) raf=requestAnimationFrame(frame);
@@ -334,6 +397,7 @@ function start(host) {
   listen(window.visualViewport,"resize",resize);
   listen(window,"pageshow",resize);
   listen(document,"visibilitychange",()=>{prev=0;request();});
+  listen(soapBtn,"click",addSoap);
   listen(hold,"click",()=>{paused=!paused;hold.textContent=paused?"Resume fog":"Pause fog";prev=0;request();});
   listen(nozzle,"pointerenter",fan);listen(nozzle,"pointerdown",fan);
   listen(dark,"change",request);listen(reduce,"change",()=>{prev=0;request();});
