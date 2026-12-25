@@ -24,10 +24,10 @@ run = "curl -s -r 0-14 {origin}/theo.sqlite"
 expect = "SQLite format 3"
 
 [[checks]]
-claim = "There is no JavaScript."
+claim = "No JavaScript is sent unless somebody has dropped dry ice into the site. Then there is one small script, and it runs a fog simulation written in Rust."
 label = "Count the script tags"
-run = "curl -s -H 'Accept: text/html' {origin}/ | grep -c -e '<script' -e '<h1>'"
-expect = "1 (the one heading, and no scripts)"
+run = "curl -s -H 'Accept: text/html' {origin}/colophon | grep -c '<script'"
+expect = "0 when the site is clear, 1 while there is dry ice in it"
 
 [[checks]]
 claim = "The breakthrough has been accepted and has not happened."
@@ -39,7 +39,8 @@ expect = "202"
 
 - Every page is one text file: a few lines of settings and then Markdown. The **source** link at the top of each page shows the file.
 - A Rust program checks the files and compiles them into the server. If a link is broken the site doesn't build.
-- The server is Rust (nightly, {{live:rustc}}) compiled to WebAssembly, running on a Cloudflare Worker. There is no JavaScript on any page.
+- The server is Rust (nightly, {{live:rustc}}) compiled to WebAssembly, running on a Cloudflare Worker.
+- There may be [dry ice](/fog) in the site. Anyone can drop a pellet in, and while there is any, fog pours down every page for every visitor. The fog is a small heavy-gas simulation, also Rust, that runs in the browser. It is the only script the site ever sends, and it is sent only while there is ice.
 - Every page comes as HTML, Markdown, plain text or JSON. Ask with an `Accept` header, or put `.md`, `.txt` or `.json` on the end of the address.
 - The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite).
 - Programs that speak the Model Context Protocol can use `/mcp`. There's a note for them at [/llms.txt](/llms.txt).
@@ -51,4 +52,4 @@ expect = "202"
 - Any page at the speed of a modem: add `?baud=2400` to the address. Also 9600, 14.4k, 28.8k and 56k.
 - Any page in green phosphor: add `?theme=2001`.
 
-[![Best viewed with anything](/static/badges/anything.svg)](/all) [![Made with Rust nightly](/static/badges/rust.svg)](https://www.rust-lang.org) [![0 kB of JavaScript](/static/badges/zerojs.svg)](/colophon#check-it-yourself) [![Agents welcome](/static/badges/agents.svg)](/llms.txt) [![curl friendly](/static/badges/curl.svg)](/index.txt)
+[![Best viewed with anything](/static/badges/anything.svg)](/all) [![Made with Rust nightly](/static/badges/rust.svg)](https://www.rust-lang.org) [![Agents welcome](/static/badges/agents.svg)](/llms.txt) [![curl friendly](/static/badges/curl.svg)](/index.txt)

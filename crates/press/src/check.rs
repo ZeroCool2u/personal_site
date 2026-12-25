@@ -13,6 +13,7 @@ pub const BUILT_IN: &[&str] = &[
     "all",
     "search",
     "guestbook",
+    "fog",
     "teapot",
     "duck",
     "random",

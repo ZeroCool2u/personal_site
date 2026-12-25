@@ -9,6 +9,8 @@ Welcome to my corner of our internet.
 
 {{live:lamp}}
 
+{{live:fog}}
+
 {{list:log:3:Lately}}
 
 ## About me

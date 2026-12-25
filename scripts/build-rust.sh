@@ -14,6 +14,15 @@ cargo run --quiet --release -p press --features export -- export content target/
 export THEO_SQLITE_PATH="$root/target/edition/theo.sqlite"
 THEO_SQLITE_BYTES="$(wc -c < "$THEO_SQLITE_PATH" | tr -d ' ')"
 
+# The dry-ice fog is a small simulation that runs in the visitor's browser. It is fetched
+# only while there is dry ice in the site.
+cargo build --quiet --release -p fog --target wasm32-unknown-unknown
+mkdir -p "$root/public/static/fog"
+cp "$root/target/wasm32-unknown-unknown/release/fog.wasm" "$root/public/static/fog/fog.wasm"
+cp "$root/crates/fog/web/fog.js" "$root/public/static/fog/fog.js"
+# Its address changes whenever it does, so it can be cached for good.
+export SITE_FOG_V="$(cat "$root/public/static/fog/fog.wasm" "$root/public/static/fog/fog.js" | cksum | cut -d' ' -f1)"
+
 cd "$root/crates/site"
 worker-build --release
 rm -rf "$root/worker/pkg"

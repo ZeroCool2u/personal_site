@@ -5,7 +5,7 @@
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.62 var(--sans)}
-.wrap{max-width:68ch;margin:0 auto;padding:1.25rem 1.25rem 4rem}
+.wrap{position:relative;z-index:1;max-width:68ch;margin:0 auto;padding:1.25rem 1.25rem 4rem}
 a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px}
 a:hover{text-decoration-thickness:2px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
@@ -105,6 +105,27 @@ img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align
 
 .nfo{background:var(--surface);border:1px solid var(--rule);padding:1rem;font:.78rem/1.45 var(--mono);white-space:pre;overflow-x:auto}
 
+/* Dry ice. The gas is cold and heavy, so the fog lies along the bottom of the window and
+   drifts. It sits behind the words, and --fog (0 to 1) says how much of it there is. */
+:root{--fog-a:rgba(118,134,142,.55);--fog-b:rgba(255,255,255,.95)}
+@media (prefers-color-scheme:dark){:root{--fog-a:rgba(196,210,218,.26);--fog-b:rgba(255,255,255,.15)}}
+.fog{position:fixed;left:0;right:0;bottom:0;z-index:0;height:calc(9vh + 62vh*var(--fog));pointer-events:none;overflow:hidden;opacity:calc(.45 + .55*var(--fog));-webkit-mask-image:linear-gradient(to top,#000 30%,transparent);mask-image:linear-gradient(to top,#000 30%,transparent)}
+.fog i{position:absolute;left:-50%;bottom:-25%;width:200%;height:125%;filter:blur(16px);background:radial-gradient(closest-side,var(--fog-b),transparent) 0 100%/25% 70% repeat-x,radial-gradient(closest-side,var(--fog-a),transparent) 6% 70%/12.5% 85% repeat-x;animation:fog-drift 53s linear infinite}
+.fog i:nth-child(2){bottom:-40%;opacity:.85;animation-duration:79s;animation-direction:reverse}
+.fog i:nth-child(3){bottom:-12%;opacity:.6;filter:blur(26px);animation-duration:101s}
+.fog i:nth-child(4){bottom:-55%;height:150%;opacity:.7;filter:blur(34px);animation-duration:137s;animation-direction:reverse}
+@keyframes fog-drift{to{transform:translateX(25%)}}
+/* With scripts, the same layer is the whole window and the fog is simulated: red, green, blue and the most opaque it may get. */
+:root{--fog-live:150,166,176,.62}
+@media (prefers-color-scheme:dark){:root{--fog-live:214,224,230,.4}}
+.fog.live{height:100vh;opacity:1;-webkit-mask-image:none;mask-image:none}
+.fog-live{display:block;width:100%;height:100%;filter:blur(11px)}
+@media (prefers-reduced-motion:reduce){.fog i{animation:none}}
+.fog-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 1rem;padding:.6rem .75rem;background:var(--surface);border:1px solid var(--rule);font:.8125rem/1.5 var(--mono)}
+.fog-line span{flex:1 1 14rem}
+.fog-line button,.fog-line .move{padding:.5rem .75rem;font:.875rem/1 var(--mono)}
+.lamp-line{margin:0 0 .5rem}
+
 /* The foot: a hit counter, what the page weighs, and the ways out. */
 .site-foot{margin-top:3rem;padding-top:.8rem;border-top:1px solid var(--rule);font:.75rem/1.6 var(--mono);color:var(--muted)}
 .site-foot p{margin:0 0 .5rem}
@@ -116,10 +137,11 @@ img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align
 .modem{margin:.75rem 0 0;padding:.4rem .75rem;border:1px solid var(--rule);font:.75rem/1.5 var(--mono);color:var(--muted)}
 
 @media (max-width:30rem){.wrap{padding:1rem 1rem 3rem}}
-@media print{.bench,.site-nav,.site-foot,.draft,.skip{display:none}body{background:#fff;color:#000}}
+@media print{.bench,.site-nav,.site-foot,.draft,.skip,.fog{display:none}body{background:#fff;color:#000}}
 
 /* The 2001 edition: add ?theme=2001 to any address. */
 .y2k{--bg:#010a03;--surface:#04180a;--rule:#0c5c2c;--ink:#b6ffc0;--muted:#55c777;--accent:#e6ff4a;--ok:#39ff14;--src:#8dffbf;--word:#ffe14a;color-scheme:dark}
+.y2k{--fog-a:rgba(57,255,20,.2);--fog-b:rgba(170,255,181,.16);--fog-live:57,255,20,.34}
 .y2k body{font-family:var(--mono);font-size:.875rem;background:radial-gradient(ellipse at 50% 0,#06300f 0,#010a03 60%) fixed var(--bg)}
 .y2k body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
 .y2k h1,.y2k h2,.y2k h3{font-family:var(--mono);text-shadow:0 0 .6rem rgba(57,255,20,.75);letter-spacing:.02em}

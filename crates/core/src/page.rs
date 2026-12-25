@@ -15,6 +15,8 @@ pub struct Ctx {
     pub origin: String,
     /// How many times this page has been requested, if the counter could be read.
     pub visits: Option<u64>,
+    /// The dry ice in the site at the moment of the request. See `fog`.
+    pub fog: crate::fog::Pool,
     /// The part of the visitor's query that makes this page what it is (a search, a ticket, a
     /// page of the guestbook), already encoded, without the leading `?`. Links from a page to
     /// itself in another format keep it. Links to other pages do not.
@@ -221,7 +223,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Ctx {
-        Ctx { origin: "https://example.test".into(), visits: Some(7), query: String::new() }
+        Ctx { origin: "https://example.test".into(), visits: Some(7), ..Default::default() }
     }
 
     #[test]
@@ -254,7 +256,7 @@ mod tests {
 
     #[test]
     fn a_page_keeps_its_query_when_it_changes_format() {
-        let c = Ctx { origin: "https://example.test".into(), visits: None, query: "q=rust".into() };
+        let c = Ctx { origin: "https://example.test".into(), query: "q=rust".into(), ..Default::default() };
         assert_eq!(c.here("/search", Format::Text), "https://example.test/search.txt?q=rust");
         assert_eq!(c.here("/", Format::Markdown), "https://example.test/index.md?q=rust");
     }

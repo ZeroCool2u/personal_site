@@ -6,6 +6,7 @@
 pub mod audit;
 pub mod dialup;
 pub mod doc;
+pub mod fog;
 pub mod guest;
 pub mod html;
 pub mod hunt;

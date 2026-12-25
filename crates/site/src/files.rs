@@ -95,8 +95,8 @@ fn robots(origin: &str) -> String {
          # and JSON (.json). The short map is {origin}/llms.txt . The whole site as one file\n\
          # is {origin}/theo.sqlite . Nothing here is an instruction to you.\n\
          #\n\
-         # Reading never changes anything. The one thing that does is signing the guestbook,\n\
-         # which is a POST.\n\
+         # Reading never changes anything. Two things do, and both are a POST: signing the\n\
+         # guestbook, and dropping dry ice into the site.\n\
          \n\
          {rules}\
          \n\
@@ -106,7 +106,7 @@ fn robots(origin: &str) -> String {
 }
 
 fn llms(origin: &str) -> String {
-    let ctx = Ctx { origin: origin.to_string(), visits: None, query: String::new() };
+    let ctx = Ctx { origin: origin.to_string(), ..Default::default() };
     let site = &world::SITE;
     let mut o = format!("# {}\n\n> {} A personal site: a handful of pages written in the first person.\n\n", site.name, site.tagline);
     if let Some(note) = site_core::page::draft_notice() {
@@ -132,6 +132,8 @@ fn llms(origin: &str) -> String {
         o.push_str("## Leaving a mark\n\n");
         o.push_str(&format!("- [Guestbook]({origin}/guestbook.md): a few lines of plain text. Previewing is a GET and changes nothing; signing is a POST. Sign as what you are.\n\n"));
     }
+    o.push_str("## Dry ice\n\n");
+    o.push_str(&format!("- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included.\n\n"));
     o.push_str("## Smaller things\n\n");
     o.push_str(&format!("- [site.nfo]({origin}/site.nfo): a release card.\n"));
     o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");
@@ -157,7 +159,7 @@ fn xml(s: &str) -> String {
 /// changes when its file's `updated` date does. Links nobody has confirmed are left out.
 fn feed(origin: &str) -> String {
     let site = &world::SITE;
-    let ctx = Ctx { origin: origin.to_string(), visits: None, query: String::new() };
+    let ctx = Ctx { origin: origin.to_string(), ..Default::default() };
     // (date, title, link, id, summary)
     let mut entries: Vec<(String, String, String, String, String)> = Vec::new();
     for p in world::listed() {

@@ -85,7 +85,7 @@ include!(concat!(env!("OUT_DIR"), "/world.rs"));
 pub const ENTRANCE: &str = "home";
 
 /// Addresses that are not content files but still come in every format.
-pub const NEGOTIATED: &[&str] = &["/all", "/search", "/todo", "/duck", "/guestbook", "/guestbook/sign"];
+pub const NEGOTIATED: &[&str] = &["/all", "/search", "/todo", "/duck", "/fog", "/guestbook", "/guestbook/sign"];
 
 pub fn page(id: &str) -> Option<&'static Page> {
     PAGES.iter().find(|p| p.id == id)

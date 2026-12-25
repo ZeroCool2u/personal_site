@@ -384,7 +384,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Ctx {
-        Ctx { origin: "https://example.test".into(), visits: None, query: String::new() }
+        Ctx { origin: "https://example.test".into(), ..Default::default() }
     }
 
     #[test]

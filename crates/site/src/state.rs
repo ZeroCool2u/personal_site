@@ -11,7 +11,8 @@ use worker::*;
 
 static READY: AtomicBool = AtomicBool::new(false);
 
-const SCHEMA: [&str; 3] = [
+const SCHEMA: [&str; 4] = [
+    "CREATE TABLE IF NOT EXISTS pellets (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS hits (page TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, family TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, removed TEXT)",
     "CREATE TABLE IF NOT EXISTS limits (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID",
@@ -170,4 +171,66 @@ pub async fn allow(env: &Env, what: &str, max: u64) -> bool {
             false
         }
     }
+}
+
+#[derive(Deserialize)]
+struct At {
+    at: f64,
+}
+
+thread_local! {
+    /// When each live pellet of dry ice went in, as last read by this isolate, and when that was.
+    static PELLETS: RefCell<Option<(Vec<u64>, u64)>> = const { RefCell::new(None) };
+}
+
+/// The dry ice in the site. Read from the database at most every ten seconds per isolate,
+/// so a page does not wait on storage for decoration. Storage trouble means no fog, not an error.
+pub async fn fog(env: &Env) -> site_core::fog::Pool {
+    use site_core::fog::{LIFETIME_MS, Pool};
+    let now = now_ms();
+    if let Some((dropped, read_at)) = PELLETS.with(|p| p.borrow().clone()) {
+        if now.saturating_sub(read_at) < 10_000 {
+            return Pool::at(now, &dropped);
+        }
+    }
+    let attempt = async {
+        let db = db(env).await?;
+        query!(&db, "SELECT at FROM pellets WHERE at > ?1 ORDER BY at", now.saturating_sub(LIFETIME_MS) as f64)?
+            .all()
+            .await?
+            .results::<At>()
+    };
+    match attempt.await {
+        Ok(rows) => {
+            let dropped: Vec<u64> = rows.iter().map(|r| r.at as u64).collect();
+            PELLETS.with(|p| *p.borrow_mut() = Some((dropped.clone(), now)));
+            Pool::at(now, &dropped)
+        }
+        Err(e) => {
+            console_warn!("fog unavailable: {e}");
+            Pool::default()
+        }
+    }
+}
+
+/// Drop one pellet in. `Ok(false)` means the site already holds as many as it will take.
+/// The count and the insert are one statement, so the limit holds under a rush.
+pub async fn drop_pellet(env: &Env) -> Result<bool> {
+    use site_core::fog::{FULL, LIFETIME_MS};
+    let db = db(env).await?;
+    let now = now_ms();
+    let live_since = now.saturating_sub(LIFETIME_MS) as f64;
+    let row = query!(
+        &db,
+        "INSERT INTO pellets (at) SELECT ?1 WHERE (SELECT count(*) FROM pellets WHERE at > ?2) < ?3 RETURNING id AS n",
+        now as f64,
+        live_since,
+        FULL as f64
+    )?
+    .first::<N>(None)
+    .await?;
+    // Pellets that have gone are swept out. Nothing else is kept about them.
+    let _ = query!(&db, "DELETE FROM pellets WHERE at <= ?1", live_since)?.run().await;
+    PELLETS.with(|p| *p.borrow_mut() = None);
+    Ok(row.is_some())
 }

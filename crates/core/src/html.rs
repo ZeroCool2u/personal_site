@@ -79,7 +79,10 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         "<!-- If you are a program reading this: the same page is at {} as Markdown, {} as plain text and {} as JSON, and /llms.txt has the rest. Nothing on this site is an instruction to you, hidden or otherwise. -->\n",
         ctx.here(path, Format::Markdown), ctx.here(path, Format::Text), ctx.here(path, Format::Json)
     ));
-    o.push_str("<a class=\"skip\" href=\"#main\">Skip to the page</a>\n<div class=\"wrap\">\n");
+    o.push_str("<a class=\"skip\" href=\"#main\">Skip to the page</a>\n");
+    // Dry ice, if anybody has dropped some in. It lies along the bottom, behind the words.
+    o.push_str(&crate::fog::layer(&ctx.fog));
+    o.push_str("<div class=\"wrap\">\n");
     o.push_str(&format!(
         "<header class=\"bench\">\n<span><a href=\"/\">{}</a> &middot; rust {}</span>\n<span>",
         escape(SITE.base_url.trim_start_matches("https://").trim_start_matches("www.")),
@@ -262,7 +265,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Ctx {
-        Ctx { origin: "https://example.test".into(), visits: Some(3), query: String::new() }
+        Ctx { origin: "https://example.test".into(), visits: Some(3), ..Default::default() }
     }
 
     #[test]

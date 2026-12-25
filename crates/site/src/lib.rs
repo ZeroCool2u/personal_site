@@ -4,7 +4,7 @@
 use site_core::doc::{Doc, Link};
 use site_core::negotiate::{self, Format};
 use site_core::page::{self, Ctx};
-use site_core::{audit, html, latch, live, mcp, search, world};
+use site_core::{audit, fog, html, latch, live, mcp, search, world};
 use std::collections::HashMap;
 use worker::*;
 
@@ -36,7 +36,7 @@ fn origin_of(url: &Url) -> String {
 /// The methods an address answers. Two places take a POST.
 fn allowed(path: &str) -> &'static str {
     match path {
-        "/guestbook/sign" => "GET, HEAD, POST, OPTIONS",
+        "/guestbook/sign" | "/fog" => "GET, HEAD, POST, OPTIONS",
         "/guestbook/remove" => "POST, OPTIONS",
         _ => "GET, HEAD, OPTIONS",
     }
@@ -78,7 +78,7 @@ pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<
     if v.format == Format::Html {
         h.set(
             "content-security-policy",
-            "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         )?;
     }
     Ok(res)
@@ -202,6 +202,75 @@ fn search_page(v: &Visit) -> Result<Response> {
     respond_doc(&doc, 200, v)
 }
 
+/// The dry ice in the site: how much, how long it will last, and why it behaves as it does.
+fn fog_doc(pool: &fog::Pool) -> Doc {
+    let mut doc = Doc::new("Dry ice", "/fog");
+    doc.description = "There may be dry ice in this site. Anyone can add some.".into();
+    doc = doc.para(fog::says(pool)).para(
+        "Anyone can drop a pellet in, people and programs alike. While there is any, fog lies along the bottom of every page, for every visitor, and thins as the ice goes. Nothing is kept about who dropped it.",
+    );
+    doc = if pool.is_full() {
+        doc.para(format!("The site is holding {} pellets, which is all it will take. Wait for some to go.", fog::FULL))
+    } else {
+        doc.action("Drop a pellet in", "/fog", vec![("back".to_string(), "/fog".to_string())])
+    };
+    doc.heading("Why it behaves like this").para(fog::HOW).links(vec![Link::new("Home", "/", "")])
+}
+
+fn fog_page(v: &Visit) -> Result<Response> {
+    let doc = fog_doc(&v.ctx.fog);
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        value["dry_ice"] = fog::json(&v.ctx.fog, &v.ctx.origin);
+        return respond(value.to_string(), 200, "/fog", v);
+    }
+    respond_doc(&doc, 200, v)
+}
+
+/// Drop a pellet in. A browser is sent back to the page it came from, where the fog now is.
+async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Response> {
+    // A form on somebody else's site may not drop dry ice on a visitor's behalf.
+    if v.sent_from.as_deref().is_some_and(|from| from != v.ctx.origin) {
+        let doc = Doc::new("Not dropped", "/fog").para("That request was sent from another site, so nothing was dropped.");
+        return respond_doc(&doc, 403, v);
+    }
+    if !state::allow(env, "fog", 600).await {
+        let doc = Doc::new("Not dropped", "/fog").para("A great deal of dry ice has gone in during the last hour. Give it a while.");
+        return respond_doc(&doc, 429, v);
+    }
+    let dropped = match state::drop_pellet(env).await {
+        Ok(dropped) => dropped,
+        Err(e) => {
+            console_error!("pellet not stored: {e}");
+            let doc = Doc::new("Not dropped", "/fog").para("The dry ice could not be reached just now. Try again in a minute.");
+            return respond_doc(&doc, 503, v);
+        }
+    };
+    v.ctx.fog = state::fog(env).await;
+    if v.format == Format::Html {
+        let mut res = Response::empty()?.with_status(303);
+        res.headers_mut().set("location", fog::way_back(back.as_deref()))?;
+        res.headers_mut().set("cache-control", "no-store")?;
+        return Ok(res);
+    }
+    let status = if dropped { 201 } else { 409 };
+    let mut doc = Doc::new(if dropped { "Dropped" } else { "Full" }, "/fog");
+    doc = doc
+        .para(if dropped {
+            "One pellet of dry ice has gone in.".to_string()
+        } else {
+            format!("The site is holding {} pellets, which is all it will take.", fog::FULL)
+        })
+        .para(fog::says(&v.ctx.fog));
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        value["dropped"] = serde_json::json!(dropped);
+        value["dry_ice"] = fog::json(&v.ctx.fog, &v.ctx.origin);
+        return respond(value.to_string(), status, "/fog", v);
+    }
+    respond_doc(&doc, status, v)
+}
+
 /// The duck. See `site_core::hunt`.
 fn duck(v: &Visit) -> Result<Response> {
     let (found, words) = site_core::hunt::duck(v.query.get("ticket").map(String::as_str));
@@ -263,6 +332,16 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         ),
         Some((run, problem)) => latch::place(&body, v.format, run, problem.as_deref(), &page.path(), |h| bit_url(&v.ctx, v.format, h)),
         None => body,
+    };
+    // A page may carry the line that says how much dry ice there is and lets a visitor add to it.
+    let body = match v.format {
+        Format::Html => body.replacen(
+            "<p>{{live:fog}}</p>",
+            &fog::control_html(&v.ctx.fog, &v.ctx.here(&page.path(), Format::Html).replacen(&v.ctx.origin, "", 1)),
+            1,
+        ),
+        Format::Json => body,
+        f => body.replacen("{{live:fog}}", &fog::control_text(&v.ctx.fog, &v.ctx.origin, &v.ctx.url("/fog", f), f == Format::Markdown), 1),
     };
     // The few facts that are only known now. They are numbers and addresses, so they are
     // safe to write into any of the four renderings as they stand.
@@ -358,7 +437,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         format: choice.format,
         reason: choice.reason.as_str(),
         path: choice.path.to_string(),
-        ctx: Ctx { origin, visits: None, query: kept(&query) },
+        ctx: Ctx { origin, visits: None, fog: state::fog(&env).await, query: kept(&query) },
         query,
         method: method.clone(),
         sent_from: req.headers().get("origin")?,
@@ -388,8 +467,10 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             Ok(res)
         }
         _ => {
-            let mut res = Response::ok("This site answers GET and HEAD everywhere, and POST in one place: signing the guestbook.\n")?
-                .with_status(405);
+            let mut res = Response::ok(
+                "This site answers GET and HEAD everywhere, and POST in two places: signing the guestbook and dropping dry ice.\n",
+            )?
+            .with_status(405);
             res.headers_mut().set("allow", allowed(&v.path))?;
             Ok(res)
         }
@@ -405,6 +486,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/search" => search_page(v),
             "/todo" => todo(v),
             "/duck" => duck(v),
+            "/fog" => fog_page(v),
             "/random" => extras::random_page(v),
             "/guestbook" => guestbook::book(v, env).await,
             "/guestbook/sign" => guestbook::preview(v),
@@ -412,6 +494,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
         },
         Some(fields) => match v.path.as_str() {
             "/guestbook/sign" => guestbook::sign(v, env, &fields).await,
+            "/fog" => fog_drop(v, env, fields.get("back").cloned()).await,
             _ => {
                 let doc = Doc::new("Nothing to post here", v.path.clone())
                     .para("This address only answers GET. The one thing on this site that accepts a POST is /guestbook/sign.");
@@ -473,7 +556,7 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 format: Format::Markdown,
                 reason: "asked for through MCP",
                 path: op.path.clone(),
-                ctx: Ctx { origin: origin.to_string(), visits: None, query: kept(&query) },
+                ctx: Ctx { origin: origin.to_string(), visits: None, fog: state::fog(env).await, query: kept(&query) },
                 query,
                 method: if op.post { Method::Post } else { Method::Get },
                 sent_from: None,

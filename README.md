@@ -43,7 +43,8 @@ so nothing is stored and an address is a bit.
 
 - `crates/press` — reads `content/`, checks it (broken links, missing pages, voice rules, the draft rule), renders it, and writes the SQLite file. Runs at build time.
 - `crates/core` — everything about the site that is not I/O: renderers, content negotiation, MCP, the guestbook's rules, the arithmetic of a page that states its own weight. Plain Rust; `cargo test` runs it on a laptop.
-- `crates/site` — the Worker: routing, D1 (hit counts and the guestbook), headers.
+- `crates/site` — the Worker: routing, D1 (hit counts, the guestbook and the dry ice), headers.
+- `crates/fog` — the dry-ice fog: a small heavy-gas simulation compiled to WebAssembly for the browser. Anyone can drop a pellet into the site (`POST /fog`); while there is any, fog pours down every page for every visitor.
 - `legacy/` — the 2019 site, kept for reference.
 
 ## Building and deploying

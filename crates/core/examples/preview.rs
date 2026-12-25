@@ -14,7 +14,7 @@ use std::path::PathBuf;
 fn main() {
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "target/preview".into()));
     std::fs::create_dir_all(&out).unwrap();
-    let ctx = Ctx { origin: String::new(), visits: Some(1234), query: String::new() };
+    let ctx = Ctx { visits: Some(1234), ..Default::default() };
     let facts = Facts { origin: "https://example.test".into(), sqlite_bytes: Some(61_440) };
     let (run, _) = latch::play("");
     for page in world::PAGES {

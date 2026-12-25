@@ -1,0 +1,244 @@
+//! Dry ice in the page.
+//!
+//! Anyone can drop a pellet of dry ice into the site. While there is any, fog pours along
+//! the bottom of every page, for every visitor, and thins as the ice goes. Nothing about
+//! who dropped it is kept: the site remembers only when each pellet went in.
+//!
+//! The physics is the real kind, simplified. A pellet sublimates across its surface, so
+//! its radius shrinks at a steady rate and its mass falls with the cube of what is left.
+//! That gives a pellet a finite life, most of its fog early, and a long thin tail.
+
+use crate::html::escape;
+use serde_json::{Value, json};
+
+/// The mass of one pellet when it goes in, in grams.
+pub const PELLET_G: f64 = 10.0;
+/// How long a pellet lasts.
+pub const LIFETIME_MS: u64 = 20 * 60 * 1000;
+/// The most pellets the page will hold at once.
+pub const FULL: usize = 64;
+
+/// The dry ice in the page right now: how long ago each pellet went in.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Pool {
+    pub ages_ms: Vec<u64>,
+}
+
+/// What is left of one pellet of a given age, in grams.
+pub fn pellet_g(age_ms: u64) -> f64 {
+    if age_ms >= LIFETIME_MS {
+        return 0.0;
+    }
+    let radius = 1.0 - age_ms as f64 / LIFETIME_MS as f64;
+    PELLET_G * radius * radius * radius
+}
+
+impl Pool {
+    /// Pellets that have gone in, from when each went in. Ones that are gone are dropped.
+    pub fn at(now_ms: u64, dropped_at_ms: &[u64]) -> Pool {
+        Pool { ages_ms: dropped_at_ms.iter().map(|at| now_ms.saturating_sub(*at)).filter(|age| *age < LIFETIME_MS).collect() }
+    }
+
+    pub fn pellets(&self) -> usize {
+        self.ages_ms.len()
+    }
+
+    pub fn grams(&self) -> f64 {
+        self.ages_ms.iter().map(|age| pellet_g(*age)).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ages_ms.is_empty()
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.ages_ms.len() >= FULL
+    }
+
+    /// How long until the last of it is gone.
+    pub fn gone_in_ms(&self) -> u64 {
+        self.ages_ms.iter().map(|age| LIFETIME_MS - age).max().unwrap_or(0)
+    }
+
+    /// How thick the fog is, from 0 (none) to 1 (the page is full). One pellet is a wisp
+    /// and it takes a great many to fill the place, so this rises quickly and then slowly.
+    pub fn thickness(&self) -> f64 {
+        let full = FULL as f64 * PELLET_G;
+        (self.grams() / full).clamp(0.0, 1.0).powf(0.45)
+    }
+}
+
+/// "17 minutes", "a minute", "less than a minute".
+fn span(ms: u64) -> String {
+    match ms.div_ceil(60_000) {
+        0 => "no time at all".to_string(),
+        1 => "about a minute".to_string(),
+        n => format!("about {n} minutes"),
+    }
+}
+
+/// One sentence on how much there is and how long it will last.
+pub fn says(pool: &Pool) -> String {
+    if pool.is_empty() {
+        return "There is no dry ice in this site right now.".to_string();
+    }
+    let grams = pool.grams();
+    let shown = if grams < 10.0 { format!("{grams:.1}") } else { format!("{grams:.0}") };
+    format!(
+        "There {} {shown} g of dry ice in this site, in {} {}. The fog will be gone in {}.",
+        if shown == "1.0" { "is" } else { "are" },
+        pool.pellets(),
+        if pool.pellets() == 1 { "pellet" } else { "pellets" },
+        span(pool.gone_in_ms())
+    )
+}
+
+/// The fog itself. It is drawn only while there is dry ice, and it is decoration, so it is
+/// hidden from screen readers. Without scripts it is a still haze along the bottom of the
+/// window. With them it is a small simulation of a heavy gas (see the `fog` crate): it pours
+/// off the line that says how much there is, lands on whatever is below, and pools.
+pub fn layer(pool: &Pool) -> String {
+    if pool.is_empty() {
+        return String::new();
+    }
+    let ages: Vec<String> = pool.ages_ms.iter().map(u64::to_string).collect();
+    format!(
+        "<div class=\"fog\" style=\"--fog:{:.3}\" data-ages=\"{}\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i></div>\n<script type=\"module\" src=\"/static/fog/fog.js?v={}\"></script>\n",
+        pool.thickness(),
+        ages.join(","),
+        env!("SITE_FOG_V")
+    )
+}
+
+/// The line a page carries: how much there is, and the button that adds to it. `back` is
+/// the page the visitor is sent to afterwards, to stand in what they have done.
+pub fn control_html(pool: &Pool, back: &str) -> String {
+    let button = if pool.is_full() { String::new() } else { "<button type=\"submit\">Drop a pellet in</button> ".to_string() };
+    format!(
+        "<form class=\"fog-line\" method=\"post\" action=\"/fog\"><input type=\"hidden\" name=\"back\" value=\"{}\"><span>{}</span> {button}<a class=\"move quiet\" href=\"/fog\">How</a></form>",
+        escape(back),
+        escape(&says(pool))
+    )
+}
+
+/// Where a visitor may be sent back to: a page on this site and nowhere else.
+pub fn way_back(asked: Option<&str>) -> &str {
+    match asked {
+        Some(path) if path.starts_with('/') && !path.starts_with("//") && !path.contains(['\\', '\n', '\r']) => path,
+        _ => "/fog",
+    }
+}
+
+/// The same line for readers of text. `origin` is the address the visitor used.
+pub fn control_text(pool: &Pool, origin: &str, how: &str, markdown: bool) -> String {
+    let drop = if pool.is_full() {
+        "It is full.".to_string()
+    } else if markdown {
+        format!("To drop a pellet in: `curl -X POST {origin}/fog`.")
+    } else {
+        format!("To drop a pellet in: curl -X POST {origin}/fog")
+    };
+    let how = if markdown { format!("[How]({how})") } else { format!("How: {how}") };
+    format!("{} {drop} {how}", says(pool))
+}
+
+/// The numbers, for programs.
+pub fn json(pool: &Pool, origin: &str) -> Value {
+    json!({
+        "grams": (pool.grams() * 10.0).round() / 10.0,
+        "pellets": pool.pellets(),
+        "full": pool.is_full(),
+        "holds_at_most": FULL,
+        "gone_in_seconds": pool.gone_in_ms() / 1000,
+        "thickness": (pool.thickness() * 1000.0).round() / 1000.0,
+        "pellet": { "grams_when_dropped": PELLET_G, "lasts_seconds": LIFETIME_MS / 1000, "rule": "mass left = 10 g x (1 - age / lifetime) cubed" },
+        "drop_a_pellet": { "method": "POST", "url": format!("{origin}/fog") },
+        "says": says(pool),
+    })
+}
+
+/// Why it behaves the way it does, in plain words.
+pub const HOW: &str = "A pellet of dry ice does not melt. It turns straight to gas across its whole surface, so it shrinks at a steady rate all round: its radius falls in a straight line, and its mass with the cube of that. Here a pellet starts at 10 grams and lasts 20 minutes. Half its mass is gone in the first four, and the last of it takes a long time to matter. The gas is cold and heavier than air, which is why the fog pours down and lies along the floor instead of rising.";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIN: u64 = 60_000;
+
+    #[test]
+    fn a_pellet_shrinks_by_the_cube_and_then_it_is_gone() {
+        assert_eq!(pellet_g(0), 10.0);
+        // Half the lifetime leaves half the radius and an eighth of the mass.
+        assert!((pellet_g(10 * MIN) - 1.25).abs() < 1e-9);
+        // Half the mass is gone a little after four minutes.
+        assert!(pellet_g(4 * MIN) > 5.0 && pellet_g(5 * MIN) < 5.0);
+        assert_eq!(pellet_g(20 * MIN), 0.0);
+        assert_eq!(pellet_g(21 * MIN), 0.0);
+    }
+
+    #[test]
+    fn the_pool_forgets_pellets_that_are_gone() {
+        let now = 100 * MIN;
+        let pool = Pool::at(now, &[now, now - 10 * MIN, now - 20 * MIN, now - 45 * MIN]);
+        assert_eq!(pool.pellets(), 2);
+        assert!((pool.grams() - 11.25).abs() < 1e-9);
+        assert_eq!(pool.gone_in_ms(), 20 * MIN, "the youngest pellet decides when the fog ends");
+        assert!(Pool::at(now, &[]).is_empty() && Pool::at(now, &[now - 20 * MIN]).is_empty());
+    }
+
+    #[test]
+    fn fog_thickens_fast_at_first_and_never_passes_full() {
+        let now = 100 * MIN;
+        let of = |n: usize| Pool::at(now, &vec![now; n]).thickness();
+        assert_eq!(of(0), 0.0);
+        assert!(of(1) > 0.1 && of(1) < 0.2, "one pellet is a wisp: {}", of(1));
+        assert!(of(8) > 0.35 && of(8) < 0.45);
+        assert!((of(64) - 1.0).abs() < 1e-9);
+        assert_eq!(of(200), 1.0);
+        assert!(of(2) > of(1) && of(32) > of(16));
+        assert!(Pool::at(now, &vec![now; 64]).is_full() && !Pool::at(now, &vec![now; 63]).is_full());
+    }
+
+    #[test]
+    fn it_says_how_much_and_for_how_long() {
+        let now = 100 * MIN;
+        assert_eq!(says(&Pool::default()), "There is no dry ice in this site right now.");
+        assert_eq!(
+            says(&Pool::at(now, &[now])),
+            "There are 10 g of dry ice in this site, in 1 pellet. The fog will be gone in about 20 minutes."
+        );
+        assert_eq!(
+            says(&Pool::at(now, &[now, now - 10 * MIN])),
+            "There are 11 g of dry ice in this site, in 2 pellets. The fog will be gone in about 20 minutes."
+        );
+        assert!(says(&Pool::at(now, &[now - 19 * MIN - 30_000])).ends_with("gone in about a minute."));
+    }
+
+    #[test]
+    fn the_fog_is_only_drawn_while_there_is_ice_and_stays_out_of_the_way() {
+        assert_eq!(layer(&Pool::default()), "");
+        let pool = Pool::at(1000, &[1000]);
+        let l = layer(&pool);
+        assert!(l.starts_with("<div class=\"fog\" style=\"--fog:0.1") && l.contains("aria-hidden=\"true\""), "{l}");
+        assert!(l.contains("data-ages=\"0\"") && l.contains("<script type=\"module\" src=\"/static/fog/fog.js?v="), "{l}");
+        assert!(!layer(&Pool::default()).contains("script"), "no ice, no script");
+        let c = control_html(&pool, "/");
+        assert!(c.contains("method=\"post\" action=\"/fog\"") && c.contains("Drop a pellet in") && c.contains("10 g of dry ice"));
+        let full = Pool { ages_ms: vec![0; FULL] };
+        assert!(!control_html(&full, "/").contains("<button"), "a full page takes no more");
+        assert!(c.contains("name=\"back\" value=\"/\""));
+        // Nobody is sent anywhere but back into this site.
+        assert_eq!(way_back(Some("/?h=Ss")), "/?h=Ss");
+        for bad in ["https://evil.example", "//evil.example", "evil", ""] {
+            assert_eq!(way_back(Some(bad)), "/fog", "{bad}");
+        }
+        assert_eq!(way_back(None), "/fog");
+        assert!(
+            control_text(&pool, "https://example.test", "https://example.test/fog.md", true)
+                .contains("`curl -X POST https://example.test/fog`")
+        );
+        assert_eq!(json(&pool, "https://example.test")["pellets"], 1);
+        assert!(HOW.len() < 700);
+    }
+}
