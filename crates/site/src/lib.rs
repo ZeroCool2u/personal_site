@@ -137,29 +137,37 @@ fn todo(v: &Visit) -> Result<Response> {
     }
     doc = doc
         .para(format!(
-            "{} passages on this site were drafted for its author and have not been confirmed by him. On the pages they are marked. This is the list.",
+            "{} passages on this site were drafted for its author and have not been confirmed by him. On the pages they are marked. This is the list, numbered so that it can be answered by number.",
             world::WAITING.len()
         ))
         .para("To keep one, delete its [THEO] marker in the file (or the line `unconfirmed = true`). To drop one, delete the passage. While any are left the site stays a draft: the build refuses to publish it.");
     let mut file = "";
     let mut block = String::new();
-    for w in world::WAITING {
+    let close = |doc: Doc, file: &str, block: &str| {
+        let doc = doc.heading(format!("content/{file}")).pre(block.trim_end().to_string());
+        if world::SITE.edit_base.is_empty() {
+            doc
+        } else {
+            doc.links(vec![Link::new(format!("Edit {file}"), format!("{}/{file}", world::SITE.edit_base), "")])
+        }
+    };
+    for (n, w) in world::WAITING.iter().enumerate() {
         if w.file != file {
             if !block.is_empty() {
-                doc = doc.heading(format!("content/{file}")).pre(block.trim_end().to_string());
+                doc = close(doc, file, &block);
                 block.clear();
             }
             file = w.file;
         }
         let at = if w.line == 0 { String::new() } else { format!("line {}: ", w.line) };
-        block.push_str(&format!("{at}{}\n", w.text));
+        block.push_str(&format!("{}. {at}{}\n", n + 1, w.text));
         if !w.note.is_empty() {
             block.push_str(&format!("    {}\n", w.note));
         }
         block.push('\n');
     }
     if !block.is_empty() {
-        doc = doc.heading(format!("content/{file}")).pre(block.trim_end().to_string());
+        doc = close(doc, file, &block);
     }
     respond_doc(&doc, 200, v)
 }

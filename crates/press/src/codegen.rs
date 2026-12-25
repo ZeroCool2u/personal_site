@@ -13,13 +13,14 @@ pub fn rust(world: &World) -> String {
     writeln!(o, "// Generated from content/ by the press. Do not edit.").unwrap();
     writeln!(
         o,
-        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, draft: {}, guestbook: {}, waiting: {}, nfo: {}, links: &[{}] }};",
+        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, draft: {}, guestbook: {}, edit_base: {}, waiting: {}, nfo: {}, links: &[{}] }};",
         lit(&s.name),
         lit(&s.tagline),
         lit(&s.base_url),
         lit(&s.email),
         s.draft,
         s.guestbook,
+        lit(&s.edit_base),
         world.open.len(),
         lit(&s.nfo),
         s.links.iter().map(|l| format!("Link {{ label: {}, url: {} }}", lit(&l.label), lit(&l.url))).collect::<Vec<_>>().join(", "),

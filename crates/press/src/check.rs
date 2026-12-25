@@ -161,6 +161,7 @@ mod tests {
                 email: String::new(),
                 draft: true,
                 guestbook: false,
+                edit_base: String::new(),
                 links: vec![],
                 nfo: String::new(),
             },

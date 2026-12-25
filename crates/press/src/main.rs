@@ -132,9 +132,9 @@ fn todo(world: &World) {
     }
     println!("{} passage(s) are waiting for you. Each is a draft somebody else wrote in your voice.", world.open.len());
     println!("To keep one, delete its [THEO] marker (or `unconfirmed = true`). To drop one, delete the passage.\n");
-    for o in &world.open {
+    for (n, o) in world.open.iter().enumerate() {
         let at = if o.line == 0 { format!("content/{}", o.file) } else { format!("content/{}:{}", o.file, o.line) };
-        println!("  {at}\n      {}", o.text);
+        println!("{:>3}. {at}\n      {}", n + 1, o.text);
         if !o.note.is_empty() {
             println!("      note: {}", o.note);
         }

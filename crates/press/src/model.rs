@@ -17,6 +17,10 @@ pub struct Site {
     /// Whether visitors may sign the guestbook.
     #[serde(default)]
     pub guestbook: bool,
+    /// Where the files in `content/` can be edited in a browser, without a trailing slash.
+    /// The list of passages waiting for the author links each file there. May be empty.
+    #[serde(default)]
+    pub edit_base: String,
     #[serde(default)]
     pub links: Vec<Link>,
     /// The release card at `/site.nfo`, read from `content/site.nfo`. The words are the

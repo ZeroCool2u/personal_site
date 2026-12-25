@@ -8,6 +8,9 @@ email = "theo@theolinnemann.com"
 # `cargo run -p press -- todo content` lists them. The build refuses draft = false while any remain.
 draft = true
 
+# Where the files in content/ can be edited in a browser. /todo links each file there.
+edit_base = "https://github.com/ZeroCool2u/personal_site/edit/corner/content"
+
 # Whether visitors may sign the guestbook.
 guestbook = true
 

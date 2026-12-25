@@ -12,6 +12,8 @@ pub struct Site {
     /// True until the author says the site is ready. A draft says so on every page.
     pub draft: bool,
     pub guestbook: bool,
+    /// Where the content files can be edited in a browser, or empty.
+    pub edit_base: &'static str,
     /// How many passages are still waiting for the author to confirm them.
     pub waiting: usize,
     /// The release card, as written. See `live::nfo`.
