@@ -1,0 +1,18 @@
++++
+id = "relay"
+title = "The Relay"
+summary = "A receiver for 132 recordings, and a very small language model that answers in them."
+updated = "2026-12-25"
+order = 3
++++
+[THEO] Turn the dial to tune through 132 recordings, or ask a question and let a very small language model choose one. It runs in this page, and nothing typed here leaves it.
+
+{{live:relay}}
+
+[THEO] Before it answers, the model looks at four things about this site: whether the lamp below is lit, how much fog there is, whether there is soap on it, and how hard the page's processor is being pushed.
+
+{{live:lamp}}
+
+{{live:fog}}
+
+[THEO] It is unfinished. Sentences in its free voice can be odd, and it gives very short questions the same answer more often than it should.

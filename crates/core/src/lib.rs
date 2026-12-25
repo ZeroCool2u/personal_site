@@ -18,5 +18,6 @@ pub mod negotiate;
 pub mod page;
 pub mod presence;
 pub mod range;
+pub mod relay;
 pub mod search;
 pub mod world;

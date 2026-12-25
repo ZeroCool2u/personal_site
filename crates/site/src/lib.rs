@@ -361,6 +361,12 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         Format::Json => body,
         f => body.replacen("{{live:fog}}", &fog::control_text(&v.ctx.fog, &v.ctx.origin, &v.ctx.url("/fog", f), f == Format::Markdown), 1),
     };
+    // And a page may carry the receiver for the small model, which its authors deliver whole.
+    let body = match v.format {
+        Format::Html => body.replacen("<p>{{live:relay}}</p>", site_core::relay::MOUNT, 1),
+        Format::Json => body,
+        f => body.replacen(site_core::relay::MARKER, &site_core::relay::says(&v.ctx.origin, f == Format::Markdown), 1),
+    };
     // The few facts that are only known now. They are numbers and addresses, so they are
     // safe to write into any of the four renderings as they stand.
     let facts = files::facts(&v.ctx.origin);

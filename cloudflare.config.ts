@@ -18,7 +18,7 @@ export default defineConfig({
 		assets: {
 			htmlHandling: "none",
 			notFoundHandling: "none",
-			runWorkerFirst: ["/*", "!/static/*", "!/favicon.svg"],
+			runWorkerFirst: ["/*", "!/static/*", "!/llm/*", "!/favicon.svg"],
 		},
 		env: {
 			DB: bindings.d1({ name: "theo-site" }),

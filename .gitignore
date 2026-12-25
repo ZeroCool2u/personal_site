@@ -46,3 +46,7 @@ public/static/**/*.ogg
 public/static/**/*.mp3
 public/static/live/
 public/static/sound/
+# the model's page is assembled at build time; its recordings never enter git
+public/llm/
+llm/audio/
+*.m4a

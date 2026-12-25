@@ -24,6 +24,23 @@ cp "$root/crates/fog/web/fog.js" "$root/crates/fog/web/soap.js" "$root/public/st
 mkdir -p "$root/public/static/live"
 cp "$root/crates/site/web/live.js" "$root/crates/site/web/look.js" "$root/public/static/live/"
 export SITE_LIVE_V="$(cat "$root/public/static/live/live.js" "$root/public/static/live/look.js" | cksum | cut -d' ' -f1)"
+# The Relay: the small model and its receiver, delivered whole by their authors in llm/.
+# The files are checked against their manifest and copied unchanged. The recordings are
+# not in git; they are taken from LLM_AUDIO_DIR (or llm/audio) if it is there.
+"$root/scripts/llm_guard.sh"
+rm -rf "$root/public/llm"
+if [ -f "$root/llm/MANIFEST.sha256" ]; then
+  mkdir -p "$root/public/llm/receiver" "$root/public/llm/audio"
+  cp "$root/llm/index.html" "$root/public/llm/index.html"
+  cp "$root"/llm/receiver/* "$root/public/llm/receiver/"
+  audio="${LLM_AUDIO_DIR:-$root/llm/audio}"
+  if ls "$audio"/*.m4a >/dev/null 2>&1; then
+    cp "$audio"/*.m4a "$root/public/llm/audio/"
+    echo "relay: $(ls "$root/public/llm/audio" | wc -l | tr -d ' ') recordings staged"
+  else
+    echo "relay: no recordings found; the receiver will speak every line in its own voice"
+  fi
+fi
 # Small sounds a reader can turn on.
 mkdir -p "$root/public/static/sound"
 cp "$root/crates/site/web/sound.js" "$root/public/static/sound/sound.js"
