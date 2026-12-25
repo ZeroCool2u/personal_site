@@ -360,11 +360,14 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         Format::Html => body.replacen(
             "<p>{{live:fog}}</p>",
             &fog::control_html(&v.ctx.fog, &{
-                // Where a browser goes back to after dropping a pellet: this page as it is now.
+                // Where a browser goes back to after dropping a pellet: this page, at the speed
+                // that was asked for and not the one it has stepped down to. More ice can only
+                // help, so the way back cannot trip, and the pellet may be what the request needed.
                 let back = v.ctx.here(&page.path(), Format::Html).replacen(&v.ctx.origin, "", 1);
-                match v.query.get("clock") {
-                    Some(c) => format!("{back}{}clock={}", if back.contains('?') { '&' } else { '?' }, site_core::doc::encode(c)),
-                    None => back,
+                if v.query.contains_key("clock") {
+                    format!("{back}{}clock={}", if back.contains('?') { '&' } else { '?' }, processor::asked(v.ctx.clock))
+                } else {
+                    back
                 }
             }),
             1,
@@ -687,7 +690,15 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
             // The processor's reading is read out only to a caller who asked for a clock; on
             // every other answer it would be noise whenever there is dry ice in the site.
             if v.query.contains_key("clock") {
-                for name in ["x-clock-requested", "x-clock-effective", "x-cpu-temp-c", "x-ice-grams", "x-ice-needed-g", "x-clock-state"] {
+                for name in [
+                    "retry-after",
+                    "x-clock-requested",
+                    "x-clock-effective",
+                    "x-cpu-temp-c",
+                    "x-ice-grams",
+                    "x-ice-needed-g",
+                    "x-clock-state",
+                ] {
                     if let Some(value) = res.headers().get(name)? {
                         notes.push(format!("{name}: {value}"));
                     }

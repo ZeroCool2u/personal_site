@@ -16,6 +16,25 @@ fn hundredths(clock: f32) -> f64 {
     (f64::from(clock) * 100.0).round() / 100.0
 }
 
+/// The clock that was asked for, as it is written in an address.
+#[must_use]
+pub fn asked(clock: f32) -> String {
+    hundredths(clock).to_string()
+}
+
+/// The ice there is, to four places and never rounded up: whatever is shown is there.
+/// The last fraction of a gram still shows, because any ice at all changes what happens.
+fn there(grams: f64) -> f64 {
+    if grams > 0.0 { ((grams * 10_000.0).floor() / 10_000.0).max(0.0001) } else { 0.0 }
+}
+
+/// The ice a request needs, to four places and never rounded down. Rounded the other way
+/// from `there`, so that the two numbers disagree with the state by a ten-thousandth of a
+/// gram at most. (The instrument says "needs 11.6 g"; a program is owed the boundary.)
+fn needed(r: Reading) -> Option<f64> {
+    r.needed_g.map(|g| (g * 10_000.0).ceil() / 10_000.0)
+}
+
 /// The headers a program can watch as the ice goes. Plain numbers; the names carry the
 /// units. None of them on a quiet page, and no amount of ice named where no amount would do.
 #[must_use]
@@ -24,12 +43,12 @@ pub fn headers(r: Reading) -> Vec<(&'static str, String)> {
         return Vec::new();
     }
     let mut h = vec![
-        ("x-clock-requested", hundredths(r.requested).to_string()),
-        ("x-clock-effective", hundredths(r.effective).to_string()),
+        ("x-clock-requested", asked(r.requested)),
+        ("x-clock-effective", asked(r.effective)),
         ("x-cpu-temp-c", format!("{:.1}", r.temp_c)),
-        ("x-ice-grams", r.grams.to_string()),
+        ("x-ice-grams", there(r.grams).to_string()),
     ];
-    if let Some(g) = r.minimum_g() {
+    if let Some(g) = needed(r) {
         h.push(("x-ice-needed-g", g.to_string()));
     }
     h.push(("x-clock-state", r.state.to_string()));
@@ -44,8 +63,8 @@ pub fn json(r: Reading) -> Value {
         "effective": hundredths(r.effective),
         "ghz": (!r.tripped()).then(|| (clock::ghz(r.effective) * 100.0).round() / 100.0),
         "temp_c": r.temp_c,
-        "ice_g": r.grams,
-        "ice_needed_g": r.minimum_g(),
+        "ice_g": there(r.grams),
+        "ice_needed_g": needed(r),
         "state": r.state,
     })
 }
@@ -78,7 +97,8 @@ mod tests {
         assert_eq!(named(r, "x-clock-requested").as_deref(), Some("3"));
         assert_eq!(named(r, "x-clock-effective").as_deref(), Some("2.5"));
         assert_eq!(named(r, "x-clock-state").as_deref(), Some("step-down"));
-        assert_eq!(named(r, "x-ice-needed-g").as_deref(), Some("11.6"));
+        assert_eq!(named(r, "x-ice-needed-g").as_deref(), Some("11.5924"));
+        assert_eq!(named(r, "x-ice-grams").as_deref(), Some("10"));
         assert_eq!(json(r)["ghz"], 5.7);
     }
 
@@ -96,6 +116,30 @@ mod tests {
         let r = clock::read(4.5, 640.0);
         assert!(r.tripped() && named(r, "x-ice-needed-g").is_none());
         assert!(json(r)["ice_needed_g"].is_null());
+    }
+
+    #[test]
+    fn the_two_amounts_of_ice_never_contradict_the_state_by_more_than_a_hair() {
+        // Just enough ice for 3.0: it runs, and the ice shown is not less than the ice needed.
+        let r = clock::read(3.0, 11.5925);
+        assert_eq!(r.state, "overclocked");
+        let (have, need): (f64, f64) =
+            (named(r, "x-ice-grams").unwrap().parse().unwrap(), named(r, "x-ice-needed-g").unwrap().parse().unwrap());
+        assert!(have >= need, "{have} >= {need}");
+        // Just short of it: it steps down, and the ice shown is less than the ice needed.
+        let r = clock::read(3.0, 11.5922);
+        assert_eq!(r.state, "step-down");
+        let (have, need): (f64, f64) =
+            (named(r, "x-ice-grams").unwrap().parse().unwrap(), named(r, "x-ice-needed-g").unwrap().parse().unwrap());
+        assert!(have < need, "{have} < {need}");
+    }
+
+    #[test]
+    fn the_last_of_the_ice_still_shows_and_is_never_written_with_an_exponent() {
+        let r = clock::read(3.0, 5.8e-18);
+        assert_eq!(r.state, "step-down");
+        assert_eq!(named(r, "x-ice-grams").as_deref(), Some("0.0001"));
+        assert_eq!(json(r)["ice_g"], 0.0001);
     }
 
     #[test]
