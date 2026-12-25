@@ -353,9 +353,14 @@ function skim(out,ms) {
   const a=wing.animate(keys,{duration:ms,easing:"ease-in-out"});
   a.onfinish=a.oncancel=()=>{lane.remove();if(edge===lane)edge=null;};
 }
+function landed(entry){
+  if(!document.hidden)document.dispatchEvent(new CustomEvent("live:land",{detail:{waited_s:entry.wait}}));
+}
 function begin(out,entry){
   if(document.hidden || reduce.matches){
-    flight=null;paint(performance.now());return;
+    flight=null;paint(performance.now());
+    if(!out)landed(entry);
+    return;
   }
   const ms=clamp(1420/Math.sqrt(entry.force),900,1900)/speed();
   flight={out,entry,ms,start:performance.now()};
@@ -454,7 +459,11 @@ function paint(now){
   const press=still?0:ease(held);
   if(!still && holding!==null && held<1)moving=true;
   let p=flight?(now-flight.start)/flight.ms:1;
-  if(still || p>=1){flight=null;p=1;resident.wear(topPlane()?.wait||0);}
+  if(still || p>=1){
+    const touched=flight&&!flight.out?flight.entry:null;
+    flight=null;p=1;resident.wear(topPlane()?.wait||0);
+    if(touched)landed(touched);
+  }
   p=clamp(p);
   visitor.g.style.display=flight?"":"none";
   let plane=-1;

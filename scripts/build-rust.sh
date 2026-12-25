@@ -24,6 +24,10 @@ cp "$root/crates/fog/web/fog.js" "$root/crates/fog/web/soap.js" "$root/public/st
 mkdir -p "$root/public/static/live"
 cp "$root/crates/site/web/live.js" "$root/crates/site/web/look.js" "$root/public/static/live/"
 export SITE_LIVE_V="$(cat "$root/public/static/live/live.js" "$root/public/static/live/look.js" | cksum | cut -d' ' -f1)"
+# Small sounds a reader can turn on.
+mkdir -p "$root/public/static/sound"
+cp "$root/crates/site/web/sound.js" "$root/public/static/sound/sound.js"
+export SITE_SOUND_V="$(cksum < "$root/public/static/sound/sound.js" | cut -d' ' -f1)"
 # Its address changes whenever it does, so it can be cached for good.
 export SITE_FOG_V="$(cat "$root/public/static/fog/fog.wasm" "$root/public/static/fog/fog.js" "$root/public/static/fog/soap.js" | cksum | cut -d' ' -f1)"
 

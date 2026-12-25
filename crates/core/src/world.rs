@@ -14,6 +14,8 @@ pub struct Site {
     pub guestbook: bool,
     /// Whether pages show who else is reading them.
     pub presence: bool,
+    /// Whether a reader can turn on small sounds.
+    pub sound: bool,
     /// Where the content files can be edited in a browser, or empty.
     pub edit_base: &'static str,
     /// How many passages are still waiting for the author to confirm them.

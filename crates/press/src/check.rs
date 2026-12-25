@@ -181,6 +181,7 @@ mod tests {
                 draft: true,
                 guestbook: false,
                 presence: false,
+                sound: false,
                 edit_base: String::new(),
                 links: vec![],
                 nfo: String::new(),

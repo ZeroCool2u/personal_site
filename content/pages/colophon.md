@@ -24,10 +24,10 @@ run = "curl -s -r 0-14 {origin}/theo.sqlite"
 expect = "SQLite format 3"
 
 [[checks]]
-claim = "A page carries one script tag, for who else is here and paper planes. While somebody's dry ice is in the site it carries a second, for the fog."
+claim = "A page carries two script tags: one for who else is here and paper planes, one for sound, which stays silent until it is turned on. While somebody's dry ice is in the site it carries a third, for the fog."
 label = "Count the script tags"
 run = "curl -s -H 'Accept: text/html' {origin}/colophon | grep -c '<script'"
-expect = "1 when the site is clear, 2 while there is dry ice in it"
+expect = "2 when the site is clear, 3 while there is dry ice in it"
 
 [[checks]]
 claim = "The breakthrough has been accepted and has not happened."
@@ -41,6 +41,7 @@ expect = "202"
 - A Rust program checks the files and compiles them into the server. If a link is broken the site doesn't build.
 - The server is Rust (nightly, {{live:rustc}}) compiled to WebAssembly, running on a Cloudflare Worker.
 - There may be [dry ice](/fog) in the site. Anyone can drop a pellet in, and while there is any, fog pours down every page for every visitor. The fog is a small heavy-gas simulation, also Rust, that runs in the browser. Its script is sent only while there is ice. While there is fog, anyone can add soap: bubbles grow along the top of it, each with the buoy's lantern upside down inside, and a popped one drops its gas back into the fog.
+- There is sound, and it is off until you turn it on with the button at the top: the switch clicks, a pellet rings and hisses, a bubble pops, the fan breathes, a paper plane lands. No audio files; each sound is made in the browser when it is needed. The choice is kept for the tab and nowhere else.
 - Each page shows the other windows that have it open as swallows on a wire, each perched as far along it as its reader is down the page. No names, nothing to type, nothing kept. Anyone can throw a paper plane, which lands in somebody else's window; thrown at an empty site, it waits in the air for whoever comes next. [Who is here](/here) says the same to a program, which can throw and catch too.
 - Every page comes as HTML, Markdown, plain text or JSON. Ask with an `Accept` header, or put `.md`, `.txt` or `.json` on the end of the address.
 - The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite).

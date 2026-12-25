@@ -15,6 +15,10 @@ edit_base = "https://github.com/ZeroCool2u/personal_site/edit/corner/content"
 # and lets paper planes pass between them. No names, and no way to say anything.
 presence = true
 
+# Whether a reader can turn on small sounds for the things they do: the switch, the dry
+# ice, a soap bubble, the fan, a paper plane. Silent until they ask, on every page.
+sound = true
+
 # Whether visitors may sign the guestbook.
 guestbook = true
 

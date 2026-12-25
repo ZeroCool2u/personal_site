@@ -162,6 +162,10 @@ fn close(updated: Option<&str>, ctx: &Ctx) -> String {
     if SITE.presence {
         o.push_str(&format!("<script type=\"module\" src=\"/static/live/live.js?v={}\"></script>\n", env!("SITE_LIVE_V")));
     }
+    // Small sounds for what a reader does. Nothing is heard until they turn it on.
+    if SITE.sound {
+        o.push_str(&format!("<script type=\"module\" src=\"/static/sound/sound.js?v={}\"></script>\n", env!("SITE_SOUND_V")));
+    }
     o.push_str("</body>\n</html>\n");
     o
 }
@@ -294,8 +298,8 @@ mod tests {
             assert!(h.contains(&format!("href=\"{}\"", source_path(p))), "{}: the source is one click away", p.id);
             assert_eq!(
                 h.matches("<script").count(),
-                usize::from(SITE.presence),
-                "{}: one script at most while the site is clear of dry ice",
+                usize::from(SITE.presence) + usize::from(SITE.sound),
+                "{}: two scripts at most while the site is clear of dry ice",
                 p.id
             );
             assert!(!h.contains("{{") || h.contains("{{live:"), "{}: an unknown marker survived", p.id);

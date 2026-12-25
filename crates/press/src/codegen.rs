@@ -13,7 +13,7 @@ pub fn rust(world: &World) -> String {
     writeln!(o, "// Generated from content/ by the press. Do not edit.").unwrap();
     writeln!(
         o,
-        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, draft: {}, guestbook: {}, presence: {}, edit_base: {}, waiting: {}, nfo: {}, links: &[{}] }};",
+        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, draft: {}, guestbook: {}, presence: {}, sound: {}, edit_base: {}, waiting: {}, nfo: {}, links: &[{}] }};",
         lit(&s.name),
         lit(&s.tagline),
         lit(&s.base_url),
@@ -21,6 +21,7 @@ pub fn rust(world: &World) -> String {
         s.draft,
         s.guestbook,
         s.presence,
+        s.sound,
         lit(&s.edit_base),
         world.open.len(),
         lit(&s.nfo),

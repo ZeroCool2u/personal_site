@@ -169,6 +169,7 @@ export function createSoap(host, opts = {}) {
     });
     // Dump the dome's trapped cold CO2 back onto the surface.
     emitPuff(bx / Math.max(1, st.w), by / Math.max(1, st.h), clamp(r / 34, 0.15, 0.9));
+    if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("soap:pop", {detail:{r,cause}}));
   }
 
   function reflectionGeom(cx, cy, r, flat, st) {
