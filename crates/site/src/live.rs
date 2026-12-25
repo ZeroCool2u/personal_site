@@ -25,6 +25,9 @@ pub async fn fill(body: &str, format: Format, v: &Visit, env: &Env) -> String {
         return body.to_string();
     }
     let now = state::now_ms();
+    // Where the building believes its one guest is. See `guest_register`.
+    let sighting =
+        if body.contains("{{live:whereabouts}}") || body.contains("{{live:map}}") { crate::guest_register::read(env).await } else { None };
     // (is a block, value)
     let mut values: HashMap<&'static str, (bool, String)> = HashMap::new();
 
@@ -72,12 +75,39 @@ pub async fn fill(body: &str, format: Format, v: &Visit, env: &Env) -> String {
 
     for name in ["map", "lift", "colophon", "sign"] {
         if body.contains(&format!("{{{{live:{name}}}}}")) {
-            if let Some(value) = site_core::fixtures::value(name, format) {
-                values.insert(name, value);
+            if let Some((block, mut value)) = site_core::fixtures::value(name, format) {
+                // On the drawing, a light is on in the room he was last heard from, and on the
+                // balcony if he was seen there within the last day.
+                if name == "map" && format == Format::Html {
+                    let mut lit: Vec<String> = Vec::new();
+                    if let Some(room) = sighting.as_ref().and_then(|s| s.room).and_then(world::room) {
+                        lit.push(format!(".bmap a[href=\"{}\"] .win", room.path()));
+                    }
+                    if sighting.as_ref().and_then(|s| s.seen_ms).is_some_and(|at| now.saturating_sub(at) < 86_400_000) {
+                        lit.push(".bmap a[href=\"/balcony\"] .win".to_string());
+                    }
+                    if !lit.is_empty() {
+                        value = value.replacen("<figcaption>", &format!("<style>{}{{fill:var(--amber);fill-opacity:.28;stroke:var(--amber);stroke-width:1.4}}</style>\n<figcaption>", lit.join(",")), 1);
+                    }
+                }
+                values.insert(name, (block, value));
             }
         }
     }
 
+    if body.contains("{{live:whereabouts}}") {
+        let text = if !world::SITE.whereabouts {
+            String::new()
+        } else {
+            let link = |label: &str, path: &str| match format {
+                Format::Html => format!("<a href=\"{}\">{}</a>", escape(path), escape(label)),
+                Format::Text => format!("{label} <{}>", v.ctx.url(path, format)),
+                _ => format!("[{label}]({})", v.ctx.url(path, format)),
+            };
+            site_core::whereabouts::sentences(&sighting.clone().unwrap_or_default(), now, &link)
+        };
+        values.insert("whereabouts", (false, text));
+    }
     if body.contains("{{live:heart}}") {
         let doc = crate::fun::heart_blocks(Doc::new("", "/balcony/heart"), state::hearts(env).await);
         values.insert("heart", (true, fragment(&doc, format, v)));

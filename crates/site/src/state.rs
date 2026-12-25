@@ -12,11 +12,12 @@ use worker::*;
 
 static READY: AtomicBool = AtomicBool::new(false);
 
-const SCHEMA: [&str; 4] = [
+const SCHEMA: [&str; 5] = [
     "CREATE TABLE IF NOT EXISTS visits (room TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS waves (n INTEGER PRIMARY KEY AUTOINCREMENT, gesture TEXT NOT NULL, kind TEXT NOT NULL, family TEXT NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS cells (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, family TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, revoked TEXT)",
     "CREATE TABLE IF NOT EXISTS limits (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS notes (k TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID",
 ];
 
 async fn db(env: &Env) -> Result<D1Database> {
@@ -194,6 +195,34 @@ pub async fn revoke(env: &Env, id: u64, reason: &str) -> Result<bool> {
             .first::<N>(None)
             .await?;
     Ok(done.is_some())
+}
+
+#[derive(Deserialize)]
+struct Note {
+    v: String,
+}
+
+/// One small fact the building has written down for itself, by name.
+pub async fn get_note(env: &Env, key: &str) -> Option<String> {
+    let attempt = async {
+        let db = db(env).await?;
+        query!(&db, "SELECT v FROM notes WHERE k = ?1", key)?.first::<Note>(None).await
+    };
+    attempt.await.ok().flatten().map(|n| n.v)
+}
+
+pub async fn put_note(env: &Env, key: &str, value: &str) -> Result<()> {
+    let db = db(env).await?;
+    query!(
+        &db,
+        "INSERT INTO notes (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO UPDATE SET v = ?2, at = ?3",
+        key,
+        value,
+        now_ms() as f64
+    )?
+    .run()
+    .await?;
+    Ok(())
 }
 
 /// The front desk bell shares the visits table: it is one more thing that is counted.

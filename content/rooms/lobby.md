@@ -5,7 +5,7 @@ floor = "ground"
 number = "G"
 hanger = "Imaginary hotel. Real man. Come in."
 order = 1
-blurb = "An imaginary hotel with a real man in it, and one item in lost property."
+blurb = "A hotel with one guest, and one room more than its directory admits."
 does = "Introduces Theo, gives his contact details and points visitors to the painter."
 updated = "2026-12-25"
 
@@ -97,21 +97,37 @@ date = "2017-07-22"
 >
 > [The 2019 edition of this site](https://github.com/ZeroCool2u/personal_site/blob/ad31797/public/index.html)
 
-Theo Linnemann is a Senior Product Manager at Domino Data Lab.
+Theo Linnemann is a Senior Product Manager at Domino Data Lab, in New York. This is his website. It is a hotel, he is its only guest, and the building keeps track of him.
 
-In 2025 he was a customer [showing another reader exactly where to look in the manual](https://news.ycombinator.com/item?id=44683222). In 2026 he led the overhaul of [the manual](https://docs.domino.ai).
-
-On Bluesky he has pressed like 5,854 times and never said a word. [The balcony](/balcony) keeps count.
-
-[His work](/work) · [Email Theo](mailto:theo@theolinnemann.com) · [GitHub](https://github.com/ZeroCool2u) · [LinkedIn](https://www.linkedin.com/in/theolinnemann/)
-
-[Looking for the painter?](/painter) That was his grandfather.
-
-Theo spent his first years in [the Chelsea Hotel](/chelsea). This hotel is imaginary.
+{{live:whereabouts}}
 
 ## The building
 
 {{live:map}}
+
+## In his own words
+
+He introduced himself on this site once, in 2019. Most of it still holds.
+
+> I'm an American-Dutch Software Engineer turned Data Scientist currently working at The Federal Reserve Bank of New York, where I started as a Cybersecurity intern on the Counter Threat Automation team. Outside of data science, I love networks, cryptography, and overclocking.
+>
+> [The 2019 edition of this site, About Me](https://github.com/ZeroCool2u/personal_site/blob/ad31797/public/index.html)
+
+> While the line between my work and play is often blurred, in my free time I enjoy volley ball, running, hiking, swimming (I swam competitively for a decade), rock climbing, and reading.
+>
+> [The 2019 edition of this site, About Me](https://github.com/ZeroCool2u/personal_site/blob/ad31797/public/index.html)
+
+> Enjoy your time here and feel free to contact me via the links at the bottom of the sidebar if you have questions about my work, consulting, or just to say hi!
+>
+> [The 2019 edition of this site, About Me](https://github.com/ZeroCool2u/personal_site/blob/ad31797/public/index.html)
+
+Seven years on, two things in that have moved. He left the bank in the spring of 2026 for Domino, where he had been a customer: in 2025 he was [showing another reader exactly where to look in the manual](https://news.ycombinator.com/item?id=44683222), and in 2026 he led the overhaul of [the manual](https://docs.domino.ai). And the sidebar is gone, so the links are here. The building also takes greetings on his behalf: a [wave in the hangar](/hangar/wave) or a [note on the wall in Study Hall](/study-hall/question).
+
+[His work](/work) · [Email Theo](mailto:theo@theolinnemann.com) · [GitHub](https://github.com/ZeroCool2u) · [LinkedIn](https://www.linkedin.com/in/theolinnemann/)
+
+On Bluesky he has pressed like 5,854 times and never said a word. [The balcony](/balcony) keeps count.
+
+[Looking for the painter?](/painter) That was his grandfather. Theo spent his first years in [the Chelsea Hotel](/chelsea). This hotel is imaginary.
 
 ## The notice board
 

@@ -19,6 +19,7 @@ fn main() {
         }
         let page = live::fill(&page, |name| {
             Some(match name {
+                "whereabouts" => "Last heard from in <a href=\"/lab\">the Lab</a>, 3 days ago. Last seen on <a href=\"/balcony\">the balcony</a>, within the last day. <a href=\"/whereabouts\">How the building knows</a>.".to_string(),
                 "swimmer" => live::swimmer_line(live::LAUNCH_MS + 3 * 86_400_000),
                 "wave" => "The last visitor through here was a person. They waggled their wings, 2 hours ago.".to_string(),
                 "download" => "65536 bytes, 18 rooms".to_string(),

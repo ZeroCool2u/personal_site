@@ -9,6 +9,9 @@ pub struct Site {
     pub tagline: &'static str,
     pub base_url: &'static str,
     pub email: &'static str,
+    pub hn_user: &'static str,
+    pub bluesky_did: &'static str,
+    pub whereabouts: bool,
     pub links: &'static [Link],
     pub floors: &'static [Floor],
 }

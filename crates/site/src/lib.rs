@@ -11,6 +11,7 @@ use worker::*;
 mod desk;
 mod files;
 mod fun;
+mod guest_register;
 mod live;
 mod state;
 
@@ -259,6 +260,9 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         method: method.clone(),
     };
 
+    // The guest register is brought up to date in the background, never while a page waits.
+    guest_register::keep_current(&env, &ctx);
+
     if raw_path == "/mcp" {
         return mcp_endpoint(&mut req, &method, &url, &env, &ctx).await;
     }
@@ -324,6 +328,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/balcony/heart" => fun::heart_page(v, env).await,
             "/random" => fun::random_room(v),
             "/teapot" => fun::teapot(),
+            "/whereabouts" => whereabouts_page(v, env).await,
             "/hangar/wave" => desk::wave_draft(v, env).await,
             "/hangar/log" => desk::wave_log(v, env).await,
             "/study-hall/question" => desk::question(v, env).await,
@@ -347,6 +352,70 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             }
         },
     }
+}
+
+/// How the building knows where he is, and what it currently believes.
+async fn whereabouts_page(v: &Visit, env: &Env) -> Result<Response> {
+    use site_core::whereabouts::{self, RULES};
+    let now = state::now_ms();
+    let sighting = guest_register::read(env).await;
+    let mut doc = Doc::new("Where he is", "/whereabouts");
+    doc.description = "How the building keeps track of its one guest.".into();
+    doc = doc.para("The building has one guest and keeps track of him the only way it can: it reads what he last did in public. It checks two things, about every ten minutes, and writes the answer in the register.");
+    if !world::SITE.whereabouts {
+        doc = doc.para("The register is closed. The owner has asked the building to stop keeping track of him.");
+        return respond_doc(&doc, 200, v);
+    }
+    match &sighting {
+        Some(s) => {
+            match (s.heard_ms, s.room.and_then(world::room)) {
+                (Some(at), Some(room)) => doc = doc.para(format!(
+                    "Last heard: his most recent comment on Hacker News was {}. The building read the title of the thread, found a word it knows, and decided he was in the {}.",
+                    whereabouts::days_ago(now, at),
+                    room.title
+                )),
+                (Some(at), None) => doc = doc.para(format!(
+                    "Last heard: his most recent comment on Hacker News was {}. The title of the thread contained no word the building knows, so it says he is between floors and does not guess.",
+                    whereabouts::days_ago(now, at)
+                )),
+                _ => doc = doc.para("Last heard: the building has not been able to read his comments yet."),
+            }
+            match s.seen_ms {
+                Some(at) => {
+                    doc = doc.para(format!(
+                        "Last seen: his most recent like on Bluesky was {}, which the building counts as standing on the balcony.",
+                        whereabouts::days_ago(now, at)
+                    ))
+                }
+                None => doc = doc.para("Last seen: the building has not been able to read his likes yet."),
+            }
+        }
+        None => doc = doc.para("The register has not been opened yet. It will be shortly."),
+    }
+    doc = doc
+        .para("Nothing he wrote is quoted here and the thread is not named. Times are given to the day and no finer. Both records are public and both are his own. The words the building knows are listed below, in the order it tries them; subjects it keeps off this site are not among them, so a thread about one of those matches nothing.")
+        .pre(RULES.iter().map(|(room, keys)| format!("{:<13} {}", room, keys.join(", "))).collect::<Vec<_>>().join("\n"));
+    let mut links = Vec::new();
+    if let Some(id) = sighting.as_ref().and_then(|s| s.heard_id.clone()) {
+        links.push(Link::new("The comment that gave him away", format!("https://news.ycombinator.com/item?id={id}"), "on Hacker News"));
+    }
+    if let Some(room) = sighting.as_ref().and_then(|s| s.room).and_then(world::room) {
+        links.push(Link::new(format!("Go and look in the {}", room.title), room.path(), room.blurb));
+    }
+    links.push(Link::new("The balcony", "/balcony", "where he watches and does not post"));
+    links.push(Link::new("Back to the lobby", "/", ""));
+    doc = doc.links(links);
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        if let Some(s) = &sighting {
+            value["whereabouts"] = serde_json::json!({
+                "last_heard": { "room": s.room, "when": s.heard_ms.map(|at| whereabouts::days_ago(now, at)), "comment": s.heard_id.as_ref().map(|id| format!("https://news.ycombinator.com/item?id={id}")) },
+                "last_seen": { "room": "balcony", "when": s.seen_ms.map(|at| whereabouts::days_ago(now, at)) },
+            });
+        }
+        return respond(value.to_string(), 200, "/whereabouts", v);
+    }
+    respond_doc(&doc, 200, v)
 }
 
 fn json_response(body: &serde_json::Value, status: u16) -> Result<Response> {

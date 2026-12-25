@@ -18,4 +18,5 @@ pub mod page;
 pub mod range;
 pub mod search;
 pub mod token;
+pub mod whereabouts;
 pub mod world;

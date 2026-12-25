@@ -3,6 +3,13 @@ tagline = "Welcome to my corner of our internet."
 base_url = "https://www.theolinnemann.com"
 email = "theo@theolinnemann.com"
 
+# The building keeps track of its one guest from his most recent public activity:
+# his latest Hacker News comment and his latest Bluesky like. Day-level only, nothing quoted.
+# Set whereabouts to false to switch it off.
+hn_user = "ZeroCool2u"
+bluesky_did = "did:plc:fzkjealqpmqsu3ekeroom4di"
+whereabouts = true
+
 [[links]]
 label = "GitHub"
 url = "https://github.com/ZeroCool2u"

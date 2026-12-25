@@ -9,6 +9,15 @@ pub struct Site {
     pub tagline: String,
     pub base_url: String,
     pub email: String,
+    /// His Hacker News account and Bluesky identifier, both public. The building reads his
+    /// most recent public activity from them to say where he was last heard and seen.
+    #[serde(default)]
+    pub hn_user: String,
+    #[serde(default)]
+    pub bluesky_did: String,
+    /// Set this to false and the building stops keeping track of him.
+    #[serde(default)]
+    pub whereabouts: bool,
     #[serde(default)]
     pub links: Vec<Link>,
     #[serde(default)]
