@@ -1,0 +1,97 @@
+//! Fill the `{{live:...}}` markers in a rendered page with facts known only now.
+
+use crate::{Visit, desk, state};
+use site_core::doc::{Doc, Link};
+use site_core::html::escape;
+use site_core::negotiate::Format;
+use site_core::{live, world};
+use std::collections::HashMap;
+use worker::Env;
+
+fn fragment(doc: &Doc, format: Format, v: &Visit) -> String {
+    match format {
+        Format::Html => doc.html_fragment(&v.ctx),
+        Format::Text => doc.text_fragment(&v.ctx),
+        _ => doc.markdown_fragment(&v.ctx),
+    }
+}
+
+fn inline(text: String, format: Format) -> String {
+    if format == Format::Html { escape(&text) } else { text }
+}
+
+pub async fn fill(body: &str, format: Format, v: &Visit, env: &Env) -> String {
+    if !body.contains("{{live:") {
+        return body.to_string();
+    }
+    let now = state::now_ms();
+    // (is a block, value)
+    let mut values: HashMap<&'static str, (bool, String)> = HashMap::new();
+
+    if body.contains("{{live:swimmer}}") {
+        values.insert("swimmer", (false, inline(live::swimmer_line(now), format)));
+    }
+    if body.contains("{{live:wave}}") {
+        let latest = state::waves(env, 1).await;
+        values.insert("wave", (false, inline(desk::wave_sentence(latest.first(), now), format)));
+    }
+    if body.contains("{{live:wave-desk}}") {
+        values.insert("wave-desk", (true, fragment(&desk::wave_desk(Doc::new("", "/hangar/wave")), format, v)));
+    }
+    if body.contains("{{live:wall}}") {
+        let cells = state::cells(env, None, 5).await;
+        let mut doc = Doc::new("", "/study-hall/wall");
+        if cells.is_empty() {
+            doc = doc.para("The wall is empty. The first cell is still free.");
+        }
+        for c in &cells {
+            doc = desk::cell_block(doc, c);
+        }
+        doc = doc.links(vec![
+            Link::new("The whole wall", "/study-hall/wall", "every note, newest first"),
+            Link::new("Leave a note", "/study-hall/question", "it starts with a question about the building"),
+        ]);
+        values.insert("wall", (true, fragment(&doc, format, v)));
+    }
+    if body.contains("{{live:download}}") {
+        let bytes = crate::files::offline_bytes().map(|b| format!("{b} bytes")).unwrap_or_else(|| "one file".to_string());
+        values.insert("download", (false, inline(format!("{bytes}, {} rooms", world::ROOMS.len()), format)));
+    }
+
+    for name in ["map", "lift", "colophon", "sign"] {
+        if body.contains(&format!("{{{{live:{name}}}}}")) {
+            if let Some(value) = site_core::fixtures::value(name, format) {
+                values.insert(name, value);
+            }
+        }
+    }
+
+    // Incident 206. Both passages stay blank unless the visitor arrives holding the ticket.
+    let pre = |text: String| {
+        if format == Format::Html {
+            format!("<pre class=\"docket\"><code>{}</code></pre>", escape(&text))
+        } else if format == Format::Markdown {
+            format!("```text\n{text}\n```")
+        } else {
+            text
+        }
+    };
+    if body.contains("{{live:docket}}") {
+        let docket = site_core::hunt::docket(v.query.get("ticket").map(String::as_str), v.query.get("sender").map(String::as_str));
+        values.insert("docket", (true, docket.map(pre).unwrap_or_default()));
+    }
+    if body.contains("{{live:incident}}") {
+        let report = site_core::hunt::report(v.query.get("ticket").map(String::as_str));
+        values.insert("incident", (true, report.map(pre).unwrap_or_default()));
+    }
+
+    let mut out = body.to_string();
+    if format == Format::Html {
+        for (name, (block, value)) in &values {
+            if *block {
+                out = out.replace(&format!("<p>{{{{live:{name}}}}}</p>"), value);
+            }
+        }
+    }
+    live::fill(&out, |name| values.get(name).map(|(_, value)| value.clone()))
+}

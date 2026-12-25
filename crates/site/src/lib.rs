@@ -1,12 +1,29 @@
-//! The Worker. Everything interesting lives in the `core` crate; this file routes requests,
-//! talks to storage, and sets headers.
+//! The Worker. Everything interesting lives in the `core` crate; this crate routes
+//! requests, talks to storage, and sets headers.
 
+use site_core::doc::{Doc, Link};
 use site_core::negotiate::{self, Format};
 use site_core::page::{self, Ctx};
-use site_core::{html, world};
+use site_core::{html, mcp, search, world};
+use std::collections::HashMap;
 use worker::*;
 
+mod desk;
+mod files;
+mod fun;
+mod live;
 mod state;
+
+/// One request, after negotiation.
+pub struct Visit {
+    pub format: Format,
+    pub reason: &'static str,
+    /// Path with any format suffix removed.
+    pub path: String,
+    pub ctx: Ctx,
+    pub query: HashMap<String, String>,
+    pub method: Method,
+}
 
 fn origin_of(url: &Url) -> String {
     match url.port() {
@@ -15,192 +32,361 @@ fn origin_of(url: &Url) -> String {
     }
 }
 
+/// The floor of the page the visitor just left, if that page was in this building.
+/// It is read from the Referer header, used to start the dial's hand in the right place,
+/// and then forgotten. Nothing about it is stored.
+fn came_from(req: &Request, url: &Url) -> Option<&'static str> {
+    let referer = req.headers().get("referer").ok().flatten()?;
+    let from = Url::parse(&referer).ok()?;
+    if from.host_str() != url.host_str() {
+        return None;
+    }
+    let path = negotiate::choose(from.path(), None, None, None).path.to_string();
+    Some(world::resolve(&path).map(|(room, _)| room.floor).unwrap_or("ground"))
+}
+
 /// Build a response with the headers every page carries.
-fn respond(
-    body: String,
-    format: Format,
-    status: u16,
-    path: &str,
-    reason: &str,
-    ctx: &Ctx,
-) -> Result<Response> {
+pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<Response> {
     let mut res = Response::ok(body)?.with_status(status);
     let h = res.headers_mut();
-    h.set("content-type", format.content_type())?;
+    h.set("content-type", v.format.content_type())?;
     h.set("vary", "Accept")?;
     h.set("cache-control", "no-cache")?;
     h.set("access-control-allow-origin", "*")?;
     h.set("x-content-type-options", "nosniff")?;
-    h.set("referrer-policy", "no-referrer")?;
+    // The address of the page just left is sent only to this site, which uses it for one
+    // thing: to know which floor the lift is coming from. See `came_from`.
+    h.set("referrer-policy", "same-origin")?;
     // Say plainly which rendering was chosen and why, and where the others are.
-    h.set(
-        "x-served-as",
-        &format!("{} ({reason})", format.media_type()),
-    )?;
+    h.set("x-served-as", &format!("{} ({})", v.format.media_type(), v.reason))?;
     let alternates: Vec<String> = Format::ALL
         .iter()
-        .filter(|f| **f != format)
-        .map(|f| {
-            format!(
-                "<{}>; rel=\"alternate\"; type=\"{}\"",
-                ctx.url(path, *f),
-                f.media_type()
-            )
-        })
+        .filter(|f| **f != v.format)
+        .map(|f| format!("<{}>; rel=\"alternate\"; type=\"{}\"", v.ctx.url(canonical, *f), f.media_type()))
         .collect();
     h.set("link", &alternates.join(", "))?;
-    if format == Format::Html {
-        h.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")?;
+    if v.format == Format::Html {
+        h.set(
+            "content-security-policy",
+            "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        )?;
     }
     Ok(res)
 }
 
-fn not_found(path: &str, format: Format, reason: &str, ctx: &Ctx) -> Result<Response> {
-    let rooms: Vec<&world::Room> = world::listed().collect();
-    let body = match format {
-        Format::Html => {
-            let mut list = String::from("<p>There is no room at this address. These exist:</p>\n<ul>\n");
-            for r in &rooms {
-                list.push_str(&format!("<li><a href=\"{}\">{}</a>: {}</li>\n", html::escape(&r.path()), html::escape(r.title), html::escape(r.blurb)));
-            }
-            list.push_str("</ul>\n");
-            html::plain_page("No such room", "There is no room at this address.", path, &list, ctx)
-        }
-        Format::Json => serde_json::json!({
-            "error": "no such room", "path": path,
-            "rooms": rooms.iter().map(|r| serde_json::json!({ "id": r.id, "title": r.title, "url": ctx.url(&r.path(), Format::Json) })).collect::<Vec<_>>(),
-        })
-        .to_string(),
-        Format::Markdown | Format::Text => {
-            let mut o = format!("# No such room\n\nThere is no room at `{path}`. These exist:\n\n");
-            for r in &rooms {
-                o.push_str(&format!("- [{}]({}): {}\n", r.title, ctx.url(&r.path(), format), r.blurb));
-            }
-            o
-        }
-    };
-    respond(body, format, 404, path, reason, ctx)
+pub fn respond_doc(doc: &Doc, status: u16, v: &Visit) -> Result<Response> {
+    respond(doc.render(v.format, &v.ctx), status, &doc.path, v)
 }
 
-fn directory(format: Format, ctx: &Ctx) -> String {
-    match format {
-        Format::Json => serde_json::json!({
+fn not_found(v: &Visit) -> Result<Response> {
+    let links: Vec<Link> = world::listed().map(|r| Link::new(r.title, r.path(), r.blurb)).collect();
+    let doc = Doc::new("No such room", v.path.clone())
+        .para(format!(
+            "There is no room at {}. Nothing has been removed. This door was never cut. The front desk keeps a directory, and an empty search returns the lot.",
+            v.path
+        ))
+        .links(links)
+        .links(vec![Link::new("Search the building", "/search?q=", "an empty search lists everything")]);
+    respond_doc(&doc, 404, v)
+}
+
+fn directory(v: &Visit) -> Result<Response> {
+    if v.format == Format::Json {
+        let body = serde_json::json!({
             "kind": "directory",
-            "floors": world::SITE.floors.iter().map(|f| serde_json::json!({
+            "floors": world::SITE.floors.iter().filter(|f| world::listed().any(|r| r.floor == f.id)).map(|f| serde_json::json!({
                 "id": f.id, "name": f.name,
                 "rooms": world::listed().filter(|r| r.floor == f.id).map(|r| serde_json::json!({
-                    "id": r.id, "title": r.title, "blurb": r.blurb, "does": r.does, "url": ctx.url(&r.path(), Format::Json),
+                    "id": r.id, "title": r.title, "blurb": r.blurb, "does": r.does, "url": v.ctx.url(&r.path(), Format::Json),
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
-            "offline_copy": format!("{}/theo.sqlite", ctx.origin),
-        })
-        .to_string(),
-        Format::Html => {
-            let mut o = String::new();
-            for f in world::SITE.floors {
-                let rooms: Vec<&world::Room> = world::listed().filter(|r| r.floor == f.id).collect();
-                if rooms.is_empty() {
-                    continue;
-                }
-                o.push_str(&format!("<h2>{}</h2>\n<table>\n<thead><tr><th>Room</th><th>What is in it</th><th>What it does</th></tr></thead>\n<tbody>\n", html::escape(f.name)));
-                for r in rooms {
-                    o.push_str(&format!("<tr><td><a href=\"{}\">{}</a></td><td>{}</td><td>{}</td></tr>\n", html::escape(&r.path()), html::escape(r.title), html::escape(r.blurb), html::escape(r.does)));
-                }
-                o.push_str("</tbody>\n</table>\n");
-            }
-            html::plain_page("Directory", "Every room in the building.", "/directory", &o, ctx)
+            "offline_copy": format!("{}/theo.sqlite", v.ctx.origin),
+        });
+        return respond(body.to_string(), 200, "/directory", v);
+    }
+    let mut doc = Doc::new("Directory", "/directory");
+    doc.description = "Every listed room in the building.".into();
+    for f in world::SITE.floors {
+        let rooms: Vec<Link> =
+            world::listed().filter(|r| r.floor == f.id).map(|r| Link::new(r.title, r.path(), format!("{} {}", r.blurb, r.does))).collect();
+        if !rooms.is_empty() {
+            doc = doc.heading(f.name).links(rooms);
         }
-        Format::Markdown | Format::Text => {
-            let mut o = String::from("# Directory\n\n");
-            for f in world::SITE.floors {
-                let rooms: Vec<&world::Room> = world::listed().filter(|r| r.floor == f.id).collect();
-                if rooms.is_empty() {
-                    continue;
-                }
-                o.push_str(&format!("## {}\n\n", f.name));
-                for r in rooms {
-                    o.push_str(&format!("- [{}]({}): {} {}\n", r.title, ctx.url(&r.path(), format), r.blurb, r.does));
-                }
-                o.push('\n');
+    }
+    doc = doc.links(vec![Link::new("Take the whole place home", "/theo.sqlite", "the offline copy, as one SQLite file")]);
+    respond_doc(&doc, 200, v)
+}
+
+fn search_page(v: &Visit) -> Result<Response> {
+    let q = v.query.get("q").map(String::as_str).unwrap_or("").trim().to_string();
+    let hits = search::search(&q);
+    let download = serde_json::json!({
+        "url": format!("{}/theo.sqlite", v.ctx.origin),
+        "bytes": files::offline_bytes(),
+        "room_count": world::ROOMS.len(),
+        "what": "The complete edition of this site as one SQLite file: every room, door, thing and source.",
+    });
+    if v.format == Format::Json {
+        let body = serde_json::json!({
+            "kind": "search", "query": q, "count": hits.len(),
+            "results": hits.iter().map(|h| serde_json::json!({
+                "id": h.room.id, "title": h.room.title, "url": v.ctx.url(&h.room.path(), Format::Json), "snippet": h.snippet, "matches": h.score,
+            })).collect::<Vec<_>>(),
+            "download": download,
+        });
+        return respond(body.to_string(), 200, "/search", v);
+    }
+    let mut doc = Doc::new("Search", "/search").ask(
+        "/search",
+        "Search",
+        vec![site_core::doc::Field::new("q", "Words to look for. Leave blank to take the whole place home", "text").value(&q)],
+    );
+    if q.is_empty() {
+        doc = doc.para(format!("An empty search lists every room in the directory: {} of them.", hits.len()));
+    } else if hits.is_empty() {
+        doc = doc.para(format!("Nothing in the directory mentions \"{q}\"."));
+    } else {
+        doc = doc.para(format!("{} room(s) mention \"{q}\".", hits.len()));
+    }
+    doc = doc.links(hits.iter().map(|h| Link::new(h.room.title, h.room.path(), h.snippet.clone())).collect());
+    let bytes = files::offline_bytes().map(|b| format!("{b} bytes")).unwrap_or_else(|| "one file".to_string());
+    doc = doc.heading("The whole place").para(format!(
+        "The complete edition is one SQLite file ({bytes}). It holds {} rooms. It was built from the same files as these pages and contains nothing about visitors.",
+        world::ROOMS.len()
+    ));
+    doc = doc.links(vec![Link::new("theo.sqlite", "/theo.sqlite", "download the offline copy")]);
+    respond_doc(&doc, 200, v)
+}
+
+async fn room_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Response> {
+    let Some((room, thing)) = world::resolve(&v.path) else {
+        return not_found(v);
+    };
+    if v.method == Method::Get && thing.is_none() {
+        v.ctx.visits = state::visit(env, ctx, room.id).await;
+    }
+    let canonical = match thing {
+        Some(t) => format!("{}/{}", if room.id == world::ENTRANCE { format!("/{}", room.id) } else { room.path() }, t.id),
+        None => room.path(),
+    };
+    let body = match (v.format, thing) {
+        (Format::Html, None) => html::room(room, &v.ctx),
+        (Format::Html, Some(t)) => html::thing(room, t, &v.ctx),
+        (Format::Markdown, t) => page::markdown(room, t, &v.ctx),
+        (Format::Text, t) => page::text(room, t, &v.ctx),
+        (Format::Json, t) => {
+            let mut value = page::json(room, t, &v.ctx);
+            if let Some(md) = value.get("markdown").and_then(|m| m.as_str()).map(str::to_string) {
+                value["markdown"] = serde_json::Value::String(live::fill(&md, Format::Markdown, v, env).await);
             }
-            o.push_str(&format!("The whole place, to keep: {}/theo.sqlite\n", ctx.origin));
-            o
+            value.to_string()
+        }
+    };
+    let body = if v.format == Format::Json { body } else { live::fill(&body, v.format, v, env).await };
+    let mut res = respond(body, 200, &canonical, v)?;
+    let h = res.headers_mut();
+    h.set("hotel-floor", site_core::fixtures::floor_code(room.floor))?;
+    if room.id == world::ENTRANCE && thing.is_none() {
+        // The first thing a visitor with `curl -i` sees that a visitor with a browser does not.
+        h.set("hotel-incident", site_core::hunt::INCIDENT)?;
+        h.append("link", "</robots.txt>; rel=\"related\"; title=\"Statement of the night vacuum\"")?;
+    }
+    Ok(res)
+}
+
+async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
+    let url = req.url()?;
+    let method = req.method();
+    let raw_path = url.path().to_string();
+
+    // Plain files that are generated rather than negotiated.
+    if matches!(method, Method::Get | Method::Head) {
+        if raw_path == "/theo.sqlite" {
+            return files::edition(req.headers().get("range")?.as_deref());
+        }
+        if let Some(res) = files::serve(&raw_path, &origin_of(&url))? {
+            return Ok(res);
+        }
+    }
+
+    let query: HashMap<String, String> = url.query_pairs().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let accept = req.headers().get("accept")?;
+    let user_agent = req.headers().get("user-agent")?;
+    let choice = negotiate::choose(&raw_path, query.get("format").map(String::as_str), accept.as_deref(), user_agent.as_deref());
+    let mut v = Visit {
+        format: choice.format,
+        reason: choice.reason.as_str(),
+        path: choice.path.to_string(),
+        ctx: Ctx { origin: origin_of(&url), visits: None, from_floor: came_from(&req, &url) },
+        query,
+        method: method.clone(),
+    };
+
+    if raw_path == "/mcp" {
+        return mcp_endpoint(&mut req, &method, &url, &env, &ctx).await;
+    }
+
+    match method {
+        Method::Get | Method::Head => {
+            let res = dispatch(&mut v, None, &env, &ctx).await?;
+            if method != Method::Get || v.path == "/teapot" {
+                return Ok(res);
+            }
+            // Any page can be had at the speed of a modem. See the Wire. Line noise is not
+            // itemised, so a page that arrives by modem comes without a bill.
+            match v.query.get("baud").and_then(|b| site_core::dialup::parse(b)) {
+                Some(baud) if res.status_code() == 200 && v.format != Format::Json => {
+                    fun::at_modem_speed(res, baud, v.format, &v.path).await
+                }
+                // Every other page that is simply fetched comes with its bill.
+                _ => fun::night_audit(res, v.format).await,
+            }
+        }
+        Method::Post => {
+            let fields = desk::read_fields(&mut req).await;
+            if v.path.starts_with("/study-hall/cell/") && v.path.ends_with("/revoke") {
+                return desk::revoke(&v, &env, &req, &fields).await;
+            }
+            dispatch(&mut v, Some(fields), &env, &ctx).await
+        }
+        Method::Options => {
+            let mut res = Response::empty()?.with_status(204);
+            let h = res.headers_mut();
+            h.set("allow", "GET, HEAD, POST, OPTIONS")?;
+            h.set("access-control-allow-origin", "*")?;
+            h.set("access-control-allow-methods", "GET, HEAD, POST, OPTIONS")?;
+            h.set("access-control-allow-headers", "content-type, accept")?;
+            Ok(res)
+        }
+        _ => {
+            let mut res = Response::ok("This site answers GET, HEAD and, in two places, POST.\n")?.with_status(405);
+            res.headers_mut().set("allow", "GET, HEAD, POST, OPTIONS")?;
+            Ok(res)
         }
     }
 }
 
-async fn route(req: Request, env: Env) -> Result<Response> {
-    let url = req.url()?;
-    let method = req.method();
-    if !matches!(method, Method::Get | Method::Head) {
-        let mut res = Response::ok("This address answers GET and HEAD.\n")?.with_status(405);
-        res.headers_mut().set("allow", "GET, HEAD")?;
-        return Ok(res);
+/// Every page and both actions. A browser, curl and an MCP client all end up here.
+/// `fields` is the body of a POST; a GET has none.
+async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &Env, ctx: &Context) -> Result<Response> {
+    match fields {
+        None => match v.path.as_str() {
+            "/directory" => directory(v),
+            "/search" => search_page(v),
+            "/fortune" => fun::fortune_page(v),
+            "/bell" => fun::bell_page(v, env).await,
+            "/random" => fun::random_room(v),
+            "/teapot" => fun::teapot(),
+            "/hangar/wave" => desk::wave_draft(v, env).await,
+            "/hangar/log" => desk::wave_log(v, env).await,
+            "/study-hall/question" => desk::question(v, env).await,
+            "/study-hall/note" => desk::note_draft(v, env).await,
+            "/study-hall/wall" => desk::wall(v, env).await,
+            p if p.starts_with("/study-hall/cell/") => desk::cell(v, env).await,
+            _ => room_page(v, env, ctx).await,
+        },
+        Some(fields) => match v.path.as_str() {
+            "/bell" => fun::bell_ring(v, env).await,
+            "/hangar/wave" => desk::wave_send(v, env, &fields).await,
+            "/study-hall/note" => desk::note_send(v, env, &fields).await,
+            _ => {
+                let doc = Doc::new("Nothing to post here", v.path.clone()).para(
+                    "This address only answers GET. The things on this site that accept a POST are /hangar/wave, /study-hall/note and /bell.",
+                );
+                let mut res = respond_doc(&doc, 405, v)?;
+                res.headers_mut().set("allow", "GET, HEAD")?;
+                Ok(res)
+            }
+        },
     }
-    let format_param = url
-        .query_pairs()
-        .find(|(k, _)| k == "format")
-        .map(|(_, v)| v.to_string());
-    let accept = req.headers().get("accept")?;
-    let user_agent = req.headers().get("user-agent")?;
-    let raw_path = url.path().to_string();
-    let choice = negotiate::choose(
-        &raw_path,
-        format_param.as_deref(),
-        accept.as_deref(),
-        user_agent.as_deref(),
-    );
-    let (format, reason, path) = (
-        choice.format,
-        choice.reason.as_str(),
-        choice.path.to_string(),
-    );
-    let mut ctx = Ctx {
-        origin: origin_of(&url),
-        visits: None,
-    };
+}
 
-    if path == "/directory" {
-        return respond(directory(format, &ctx), format, 200, &path, reason, &ctx);
+fn json_response(body: &serde_json::Value, status: u16) -> Result<Response> {
+    let mut res = Response::ok(body.to_string())?.with_status(status);
+    let h = res.headers_mut();
+    h.set("content-type", "application/json")?;
+    h.set("cache-control", "no-store")?;
+    h.set("access-control-allow-origin", "*")?;
+    h.set("x-content-type-options", "nosniff")?;
+    Ok(res)
+}
+
+/// The Model Context Protocol endpoint. The protocol is decided in `core`; this function
+/// only carries messages, and runs each tool through `dispatch` like any other request.
+async fn mcp_endpoint(req: &mut Request, method: &Method, url: &Url, env: &Env, ctx: &Context) -> Result<Response> {
+    let origin = origin_of(url);
+    match method {
+        Method::Post => {}
+        Method::Options => {
+            let mut res = Response::empty()?.with_status(204);
+            let h = res.headers_mut();
+            h.set("allow", "POST, OPTIONS")?;
+            h.set("access-control-allow-origin", "*")?;
+            h.set("access-control-allow-methods", "POST, OPTIONS")?;
+            h.set("access-control-allow-headers", "content-type, accept, mcp-protocol-version, mcp-method, mcp-name")?;
+            return Ok(res);
+        }
+        _ => {
+            let body = format!(
+                "This is a Model Context Protocol endpoint. It answers POST with JSON-RPC, protocol revision {}.\nThe same building is readable without it: {origin}/index.md\n",
+                mcp::MODERN
+            );
+            let mut res = Response::ok(body)?.with_status(405);
+            res.headers_mut().set("allow", "POST, OPTIONS")?;
+            res.headers_mut().set("content-type", "text/plain; charset=utf-8")?;
+            return Ok(res);
+        }
     }
-    let Some((room, thing)) = world::resolve(&path) else {
-        return not_found(&path, format, reason, &ctx);
+    let headers = mcp::Headers {
+        protocol_version: req.headers().get("mcp-protocol-version")?,
+        method: req.headers().get("mcp-method")?,
+        name: req.headers().get("mcp-name")?,
     };
-    if method == Method::Get {
-        ctx.visits = state::visit(&env, room.id).await;
-    }
-    let canonical = match thing {
-        Some(t) => format!(
-            "{}/{}",
-            if room.id == world::ENTRANCE {
-                format!("/{}", room.id)
+    let raw = req.text().await.unwrap_or_default();
+    match mcp::handle(&raw, &headers, &origin) {
+        mcp::Outcome::Reply { status, body } => json_response(&body, status),
+        mcp::Outcome::Accepted => Ok(Response::empty()?.with_status(202)),
+        mcp::Outcome::Run { id, modern, shape, uri, op } => {
+            let mut v = Visit {
+                format: Format::Markdown,
+                reason: "asked for through MCP",
+                path: op.path.clone(),
+                ctx: Ctx { origin, visits: None, from_floor: None },
+                query: if op.post { HashMap::new() } else { op.fields.iter().cloned().collect() },
+                method: if op.post { Method::Post } else { Method::Get },
+            };
+            let fields = op.post.then(|| op.fields.iter().cloned().collect::<HashMap<String, String>>());
+            let mut res = if op.path == "/theo.sqlite" {
+                files::header_range(v.query.get("range").map(String::as_str).unwrap_or(""))?
+            } else if let Some(file) = files::serve(&op.path, &v.ctx.origin)? {
+                file
             } else {
-                room.path()
-            },
-            t.id
-        ),
-        None => room.path(),
-    };
-    let body = match (format, thing) {
-        (Format::Html, None) => html::room(room, &ctx),
-        (Format::Html, Some(t)) => html::thing(room, t, &ctx),
-        (Format::Markdown, t) => page::markdown(room, t, &ctx),
-        (Format::Text, t) => page::text(room, t, &ctx),
-        (Format::Json, t) => page::json(room, t, &ctx).to_string(),
-    };
-    respond(body, format, 200, &canonical, reason, &ctx)
+                dispatch(&mut v, fields, env, ctx).await?
+            };
+            let status = res.status_code();
+            // An MCP client cannot see response headers, so the ones worth seeing are read out.
+            let mut notes = Vec::new();
+            for name in ["hotel-floor", "hotel-incident"] {
+                if let Some(value) = res.headers().get(name)? {
+                    notes.push(format!("{name}: {value}"));
+                }
+            }
+            let mut text = res.text().await.unwrap_or_default();
+            if !notes.is_empty() {
+                text = format!("Response headers: {}\n\n{text}", notes.join("; "));
+            }
+            json_response(&mcp::finish(id, modern, shape, &uri, status, text), 200)
+        }
+    }
 }
 
 #[event(fetch)]
-async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
-    match route(req, env).await {
+async fn fetch(req: Request, env: Env, ctx: Context) -> Result<Response> {
+    match route(req, env, ctx).await {
         Ok(res) => Ok(res),
         Err(e) => {
             console_error!("request failed: {e}");
-            Ok(
-                Response::ok("Something broke on our side. It has been logged.\n")?
-                    .with_status(500),
-            )
+            Ok(Response::ok("Something broke on our side. It has been logged.\n")?.with_status(500))
         }
     }
 }
