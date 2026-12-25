@@ -550,11 +550,16 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     }
     if cpu.tripped() {
         let [what, then] = clock::shutdown(cpu);
-        let doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then).links(vec![Link::new(
-            "Cool it down",
-            v.path.clone(),
-            "back to stock speed",
-        )]);
+        let mut doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then);
+        // In a browser the instrument has the one way back. A reader of text has no
+        // instrument, so the page gives the way back in words: this page at stock speed,
+        // with the lamp and the edition as they were.
+        if v.format != Format::Html {
+            let kept: Vec<String> =
+                ["h", "theme"].iter().filter_map(|k| v.query.get(*k).map(|x| format!("{k}={}", site_core::doc::encode(x)))).collect();
+            let back = if kept.is_empty() { v.path.clone() } else { format!("{}?{}", v.path, kept.join("&")) };
+            doc = doc.links(vec![Link::new("Cool it down", back, "back to stock speed")]);
+        }
         let mut res = respond_doc(&doc, 503, v)?;
         res.headers_mut().set("retry-after", &clock::COOL_S.to_string())?;
         for (name, value) in processor::headers(cpu) {
