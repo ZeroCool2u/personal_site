@@ -167,7 +167,11 @@ export class BoardVoice {
     const bytes=await fetchVerified('../audio/'+reeds.file,reeds.sha256,signal);
     if(signal.aborted) return;
     const kit=await this.ctx.decodeAudioData(bytes);
-    if(kit.numberOfChannels!==2||Math.abs(kit.duration-reeds.ms*.001)>.06) throw Error('Wrong instrument');
+    // The digest already identifies this instrument. Allow end padding
+    // or trimming of the final guard, but never read across a missing cut.
+    const [start,length]=reeds.marks.at(-1);
+    if(kit.numberOfChannels!==2 || kit.length < Math.ceil((start+length)*kit.sampleRate/1000)+1)
+      throw Error('Incomplete instrument');
     if(!signal.aborted) this.kit=kit;
   }
   compose(ids){

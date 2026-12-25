@@ -46,9 +46,10 @@ const panel=`
   </div>
   <details>
     <summary>Inside the receiver</summary>
-    <p>Recorded picks one of 132 clips. Free writes a sentence and plays it with syllables cut from the recordings. The words are in the caption. The dial lets you tune through the recordings by hand.</p>
+    <p>Send and Next signal use the 121 recordings with the deep voice. The dial plays all 132 originals, including 11 calls that sound like a small radio. Free builds new calls from syllables of the deep voice.</p>
     <p>Try a question of six to nine words. The model reads up to 24 tokens. Its scores show which reply it prefers, even when it guesses wrong.</p>
     <p>Questions stay in this tab. Playing a recording requests that clip. Free downloads one 721 KB sound bank on first play, the same for every question.</p>
+    <label class="range"><input type="checkbox" class="include-radio">Include the 11 radio calls in recorded replies</label>
     <p class="conditions"></p>
     <p class="meta">591,488 parameters · 512 tokens · Runs on this device.</p>
     <div class="choices"></div>
@@ -147,11 +148,16 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   status.replaceWith(template.content);
   const speaker=new Speaker(bank.voice);
   const events=new AbortController();
-  const lineUp=$('.choices'), field=$('input'), dial=$('.knob'), mark=$('.plot b');
+  const lineUp=$('.choices'), field=$('#signal'), dial=$('.knob'), mark=$('.plot b');
   const say=s=>{$('.note span').textContent=s;};
   const num=n=>String(n+1).padStart(3,'0');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const n=bank.lines.length;
+  const includeRadio=$('.include-radio');
+  // Exactly these two annotated groups have almost no power below 120 Hz.
+  // Keep all original scores, clips and their captions together.
+  const radio=line=>line.register==='tinny_radio'||line.register==='hybrid_drop';
+  let refreshRange=null;
   let cues=[],lit;
   // Derive cue spans only when the literal text matches, so contractions and
   // punctuation in signed captions never change during a fallback.
@@ -193,7 +199,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     mark.hidden=true;
     $('.play').classList.remove('stop');
     $('.play span').textContent='Play';
-    if(item) $('.medium').textContent=item.audio?.kind??(item.line?'Recording':'Token probabilities');
+    if(item) $('.medium').textContent=item.playedAs??item.audio?.kind??(item.line?'Recording':'Token probabilities');
     if(message) say(message);
   }
   function play(arm){
@@ -206,6 +212,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     let onset;
     speaker.play(item,arm||speaker.arm(),audio=>{
       onset=audio.onset;
+      item.playedAs=audio.kind;
       $('.medium').textContent=audio.kind;
       $('.time').textContent=audio.buffer.duration.toFixed(2)+' s';
       if(audio.kind!=='Recording') trace($('canvas'),fromBuffer(audio.buffer));
@@ -213,7 +220,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       if(audio.kind==='Synth'||audio.kind==='Recording'){
         if($('.note span').textContent.includes('unavailable. Playing')) say('Playing again.');
       }
-      if(audio.kind==='Oscillator') say('Sound bank unavailable. Playing the local oscillator.');
+      if(audio.kind==='Oscillator') say((item.line?'Recording':'Sound bank')+' unavailable. Playing the local oscillator. Press Play to retry.');
       if(audio.kind==='Synth fallback') say('Recording unavailable. Playing its caption on the synth.');
     },(fraction,secs)=>{
       if(reduced.matches) {light(null);mark.hidden=true;return;}
@@ -227,6 +234,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   }
   const other=$('.other');
   function forgetSignals(){
+    refreshRange=null;
     other.hidden=true;
     other.onclick=null;
     lineUp.replaceChildren();
@@ -260,9 +268,19 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     trace($('canvas'),Array.from(atob(line.wave),c=>c.charCodeAt(0)/255));
     if(manual){
       forgetSignals();
-      say('Turn the dial to browse. Send a question to let the model choose.');
+      say(radio(line)?'Radio call · Original recording.':'Turn the dial to browse. Send a question to let the model choose.');
     }
   }
+  function recordedReplies(ranked,warning){
+    // The first five may contain several radio calls. Filter the full
+    // ranking before taking five. No substituted recording or probability.
+    const rows=(includeRadio.checked?ranked:ranked.filter(r=>!radio(bank.lines[r.id]))).slice(0,5);
+    tune(rows[0].id,false);
+    suggestions(rows,true,warning);
+    refreshRange=()=>recordedReplies(ranked,warning);
+  }
+  // A range change retunes the last answer without starting playback.
+  includeRadio.onchange=()=>refreshRange?.();
   function suggestions(rows,recorded,warning=''){
     forgetSignals();
     const describeRank=k=>say('Signal '+(k+1)+' of '+rows.length+' · '+(rows[k].prob*100).toFixed(1)+'%'+warning);
@@ -279,7 +297,9 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       other.onclick=()=>select((index+1)%rows.length);
     }
     const label=document.createElement('p');
-    label.textContent=recorded?'Five strongest signals. Choose one to tune in.':'First token candidates before sampling.';
+    label.textContent=recorded
+      ? (includeRadio.checked?'Top five recordings.':'Top five deep recordings.')+' Scores are over all 132.'
+      : 'First token candidates before sampling.';
     lineUp.append(label);
     for(const [i,r] of rows.entries()){
       const row=document.createElement(recorded?'button':'div');
@@ -310,9 +330,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       const unknown=prefix.filter(x=>x===6).length;
       const warning=(unknown?' · '+unknown+' unknown':'')+(bank.tokenize(question,25).length>24?' · Cut at 24 tokens':'');
       if(voice==='record'){
-        const rows=engine.listen(prefix);
-        tune(rows[0].id,false);
-        suggestions(rows,true,warning);
+        recordedReplies(engine.listen(prefix,n),warning);
       }else{
         const {ids,trace:steps}=engine.compose(prefix);
         if(!ids.length) throw Error('Empty');

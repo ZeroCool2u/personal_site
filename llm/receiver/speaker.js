@@ -42,7 +42,8 @@ export class Speaker {
           const bytes=await fetchVerified('../audio/'+item.line.media,item.line.sha256,abort.signal);
           if(run!==this.run) return;
           const buffer=await ctx.decodeAudioData(bytes);
-          if(buffer.numberOfChannels!==2 || Math.abs(buffer.duration-item.line.frames/48000)>.06)
+          // Already hash-checked. Some decoders retain AAC padding.
+          if(buffer.numberOfChannels!==2 || buffer.duration<item.line.frames/48000-.15)
             throw Error('Wrong clip');
           audio={buffer,kind:'Recording'};
         }catch{
@@ -59,7 +60,7 @@ export class Speaker {
           finally{clearTimeout(timer)}
         }
         if(run!==this.run) return;
-        audio={...this.bank.compose(item.ids),kind:item.line?'Synth fallback':this.bank.kit?'Synth':'Oscillator'};
+        audio={...this.bank.compose(item.ids),kind:!this.bank.kit?'Oscillator':item.line?'Synth fallback':'Synth'};
       }
       if(document.hidden || ctx.state!=='running') throw Error('Paused');
       // A transient failure should retry the real instrument on the next play.

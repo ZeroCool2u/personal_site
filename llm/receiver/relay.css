@@ -108,8 +108,8 @@ canvas{display:block;width:100%;height:clamp(68px,17cqi,108px)}
 }
 .knob::after{background:linear-gradient(#be481a 0 29%,transparent 29%) center top/5px 100% no-repeat;transform:rotate(var(--angle))}
 form{display:flex;gap:8px;background:#0e231f88;border-radius:10px;padding:6px;margin:0}
-input{width:100%;min-width:0;border-radius:5px;font-size:16px;color:#162822;background:#faf6e8;padding:11px 14px;border:1px solid #162a24;box-shadow:inset 0 2px 3px #20120622}
-input::placeholder{color:#58665f;opacity:1}
+#signal{width:100%;min-width:0;border-radius:5px;font-size:16px;color:#162822;background:#faf6e8;padding:11px 14px;border:1px solid #162a24;box-shadow:inset 0 2px 3px #20120622}
+#signal::placeholder{color:#58665f;opacity:1}
 .send{gap:10px;background:linear-gradient(#ffaf70,#fb8c4e);box-shadow:inset 0 1px 0 #ffc698,0 2px 0 #b85329,0 3px 4px #0006;color:#2b1c11;min-height:44px;padding:0 22px}
 .send span{font-size:20px}
 .note{font:12px/1.5 var(--mono);text-align:center;color:#e3ebdd;margin:6px 0 -6px;min-height:32px;display:flex;align-items:center;justify-content:center;gap:0 14px;flex-wrap:wrap}
@@ -120,6 +120,8 @@ input::placeholder{color:#58665f;opacity:1}
 .samples{justify-content:center;flex-wrap:wrap;gap:0 16px;padding-block:16px 12px}
 .samples button{text-decoration:underline;text-underline-offset:.18em;min-height:36px;color:var(--accent,#ad3d1a)}
 summary{font:600 13px/1.5 var(--mono);padding:12px 0;cursor:pointer}
+.range{display:flex;align-items:center;gap:.6em;min-height:36px;margin:0 0 12px;cursor:pointer}
+.range input{flex:none;accent-color:var(--accent,#ad3d1a);width:16px;height:16px;margin:0}
 details{border-top:1px solid var(--rule,#d3ccbc)}
 p{margin:0 0 12px}
 .meta,.conditions,.choices{font:12px/1.5 var(--mono)}
@@ -137,7 +139,7 @@ p{margin:0 0 12px}
   .play{grid-area:1/2;width:86px;min-height:40px;height:44px}
   .rim{width:78px}.tune button{width:42px}
   .note{min-height:3em}
-  .send{padding:0 14px}.send span{display:none}input{padding:10px 9px}
+  .send{padding:0 14px}.send span{display:none}#signal{padding:10px 9px}
   .samples{gap:0 12px}
 }
 @container radio (max-width:335px){
