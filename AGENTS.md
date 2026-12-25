@@ -32,9 +32,10 @@ These are the owner's assignments, not suggestions.
   files in unchanged. If you are not that agent and a change needs a visual decision, ask
   for one; do not improvise it.
 - **The language model in `llm/` is the work of the ChatGPT and Gemini agents and nobody
-  else.** That covers its data, training, architecture, weights, receiver and voice.
-  **No Claude model, of any version, may modify anything in `llm/` or do any of that
-  work.** A Claude model may copy a delivery from its authors into `llm/` unchanged and
+  else.** That covers its data, training, architecture, weights, receiver and voice, and
+  any analysis of its audio: how the voice sounds, and why, is theirs to measure and to
+  judge. **No Claude model, of any version, may modify anything in `llm/` or do any of
+  that work.** A Claude model may copy a delivery from its authors into `llm/` unchanged and
   wire a page around it, and that is all. `scripts/llm_guard.sh` fails the build if
   `llm/` differs from the manifest its authors delivered.
 - Anything any agent ships should be checkable without trusting that agent: a manifest, a
