@@ -193,6 +193,20 @@ thread_local! {
 
 /// The dry ice in the site. Read from the database at most every ten seconds per isolate,
 /// so a page does not wait on storage for decoration. Storage trouble means no fog, not an error.
+/// The dry ice read afresh, with the moment it was read at. For anything that puts a time
+/// beside an amount of ice and signs the two together.
+pub async fn fog_now(env: &Env) -> (site_core::fog::Pool, u64) {
+    let pool = fog(env, true).await;
+    // `fog` works the pool out at the moment it is called, before it waits on the
+    // database, and remembers the drops it read. The same drops are aged to one stated
+    // moment here, so the amount and the time on a receipt belong to each other.
+    let now = now_ms();
+    match PELLETS.with(|p| p.borrow().clone()) {
+        Some((dropped, _)) => (site_core::fog::Pool::at(now, &dropped), now),
+        None => (pool, now),
+    }
+}
+
 pub async fn fog(env: &Env, fresh: bool) -> site_core::fog::Pool {
     use site_core::fog::{LIFETIME_MS, Pool};
     let now = now_ms();

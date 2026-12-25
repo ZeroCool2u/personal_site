@@ -19,6 +19,7 @@ pub mod page;
 pub mod presence;
 pub mod processor;
 pub mod range;
+pub mod receipt;
 pub mod relay;
 pub mod search;
 pub mod world;

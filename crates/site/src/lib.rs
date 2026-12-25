@@ -12,6 +12,7 @@ use worker::{Context, Env, Method, Request, Response, Result, Url, console_error
 mod extras;
 mod files;
 mod guestbook;
+mod receipt;
 mod room;
 mod state;
 
@@ -486,6 +487,16 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         if let Some(res) = files::serve(&raw_path, &origin)? {
             return Ok(res);
         }
+    }
+
+    // A signed record of an overclock that dry ice is holding, and the key that signs them.
+    // Neither is a page: what is signed has to arrive exactly as it was signed.
+    if raw_path == "/receipt" {
+        let asked = url.query_pairs().find(|(k, _)| k == "clock").map(|(_, v)| v.into_owned());
+        return receipt::give(&env, &origin, &method, asked.as_deref()).await;
+    }
+    if raw_path == "/.well-known/allowed-signers" {
+        return receipt::signers(&env, &method);
     }
 
     // The live connection behind a page: who else has it open, and paper planes.

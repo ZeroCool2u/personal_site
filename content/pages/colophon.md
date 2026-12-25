@@ -56,5 +56,6 @@ expect = "202"
 - Any page at the speed of a modem: add `?baud=2400` to the address. Also 9600, 14.4k, 28.8k and 56k.
 - Any page in green phosphor: add `?theme=2001`.
 - Any page run faster than it was built to run: add `?clock=1.5`. At `?clock=3` its processor reaches 90 °C and shuts down to cool, with a `503` and a `Retry-After`. Try that again with two fresh pellets of dry ice in the site. Six will get you to 7.10 GHz at `?clock=3.5`, and you can watch the clock step down as the ice goes.
+- While dry ice is holding the processor faster than dry air could, `/receipt?clock=3` gives you a signed record of it to keep: the speed, the temperature, the ice in the pot and the time. Anyone can check one with `ssh-keygen`, against [the key this site publishes](/.well-known/allowed-signers). Change one digit and the check fails.
 
 [![Best viewed with anything](/static/badges/anything.svg)](/all) [![Made with Rust nightly](/static/badges/rust.svg)](https://www.rust-lang.org) [![Agents welcome](/static/badges/agents.svg)](/llms.txt) [![curl friendly](/static/badges/curl.svg)](/index.txt)
