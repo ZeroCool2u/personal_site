@@ -1,10 +1,10 @@
 // Independent browser reference for the plain 4x128 TLM2 checkpoint.
 // One KV cache per visit. Classifier and decoder share the final normalized state.
-const D=128, F=240, H=32, MAX=64, V=512, C=132;
+const D=128, F=240, H=32, MAX=64, V=512, C=121;
 const f=Math.fround, vec=n=>new Float32Array(n);
 const check=(ok)=>{ if(!ok) throw Error('Invalid Relay weight file'); };
 function parse(bytes) {
-  check(bytes.byteLength===611616);
+  check(bytes.byteLength===610164);
   const r=new DataView(bytes);
   check(r.getUint32(0)===0x544c4d32 && r.getUint16(4,true)===D && r.getUint16(6,true)===F &&
         r.getUint16(8,true)===4 && r.getUint16(10,true)===4 && r.getUint32(12)===0x00010203);

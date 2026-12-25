@@ -99,7 +99,7 @@ export function makeInputs(vocab, aliases) {
 
   function validateVoices(table, synth) {
     const calls = table.utterances;
-    check(table.version === 2 && table.source_status === 'signed_off' && calls.length === 132, 'call table');
+    check(table.version === 2 && table.source_status === 'signed_off' && table.count === 121 && calls.length === table.count, 'call table');
     check(synth.version === 2 && synth.tokens.length === 512 &&
       synth.tokens.every((entry,id) => entry.token === words[id]), 'synthesis order');
     const meanings = new Set();

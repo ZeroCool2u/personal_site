@@ -27,7 +27,7 @@ const panel=`
     <div class="tune">
       <button class="prev" aria-label="Previous recording" title="Previous recording">−</button>
       <div class="rim" title="Drag up or down to tune. Use arrow keys for one line at a time.">
-        <div class="knob" role="slider" aria-label="Tune recording" aria-valuemin="1" aria-valuemax="132" aria-valuenow="5" tabindex="0"></div>
+        <div class="knob" role="slider" aria-label="Tune recording" aria-valuemin="1" aria-valuemax="121" aria-valuenow="5" tabindex="0"></div>
       </div>
       <button class="next" aria-label="Next recording" title="Next recording">+</button>
     </div>
@@ -46,12 +46,11 @@ const panel=`
   </div>
   <details>
     <summary>Inside the receiver</summary>
-    <p>Send and Next signal use the 121 recordings with the deep voice. The dial plays all 132 originals, including 11 calls that sound like a small radio. Free builds new calls from syllables of the deep voice.</p>
+    <p>Recorded chooses from the 121 calls on the dial. Free builds new calls from syllables of the same deep voice.</p>
     <p>Try a question of six to nine words. The model reads up to 24 tokens. Its scores show which reply it prefers, even when it guesses wrong.</p>
     <p>Questions stay in this tab. Playing a recording requests that clip. Free downloads one 721 KB sound bank on first play, the same for every question.</p>
-    <label class="range"><input type="checkbox" class="include-radio">Include the 11 radio calls in recorded replies</label>
     <p class="conditions"></p>
-    <p class="meta">591,488 parameters · 512 tokens · Runs on this device.</p>
+    <p class="meta">590,080 parameters · 512 tokens · Runs on this device.</p>
     <div class="choices"></div>
   </details>
 </div>`;
@@ -153,11 +152,6 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   const num=n=>String(n+1).padStart(3,'0');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const n=bank.lines.length;
-  const includeRadio=$('.include-radio');
-  // Exactly these two annotated groups have almost no power below 120 Hz.
-  // Keep all original scores, clips and their captions together.
-  const radio=line=>line.register==='tinny_radio'||line.register==='hybrid_drop';
-  let refreshRange=null;
   let cues=[],lit;
   // Derive cue spans only when the literal text matches, so contractions and
   // punctuation in signed captions never change during a fallback.
@@ -234,7 +228,6 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   }
   const other=$('.other');
   function forgetSignals(){
-    refreshRange=null;
     other.hidden=true;
     other.onclick=null;
     lineUp.replaceChildren();
@@ -268,19 +261,13 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     trace($('canvas'),Array.from(atob(line.wave),c=>c.charCodeAt(0)/255));
     if(manual){
       forgetSignals();
-      say(radio(line)?'Radio call · Original recording.':'Turn the dial to browse. Send a question to let the model choose.');
+      say('Turn the dial to browse. Send a question to let the model choose.');
     }
   }
-  function recordedReplies(ranked,warning){
-    // The first five may contain several radio calls. Filter the full
-    // ranking before taking five. No substituted recording or probability.
-    const rows=(includeRadio.checked?ranked:ranked.filter(r=>!radio(bank.lines[r.id]))).slice(0,5);
+  function recordedReplies(rows,warning){
     tune(rows[0].id,false);
     suggestions(rows,true,warning);
-    refreshRange=()=>recordedReplies(ranked,warning);
   }
-  // A range change retunes the last answer without starting playback.
-  includeRadio.onchange=()=>refreshRange?.();
   function suggestions(rows,recorded,warning=''){
     forgetSignals();
     const describeRank=k=>say('Signal '+(k+1)+' of '+rows.length+' · '+(rows[k].prob*100).toFixed(1)+'%'+warning);
@@ -298,7 +285,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     }
     const label=document.createElement('p');
     label.textContent=recorded
-      ? (includeRadio.checked?'Top five recordings.':'Top five deep recordings.')+' Scores are over all 132.'
+      ? 'Top five recordings. Scores are over all '+n+'.'
       : 'First token candidates before sampling.';
     lineUp.append(label);
     for(const [i,r] of rows.entries()){
@@ -330,7 +317,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       const unknown=prefix.filter(x=>x===6).length;
       const warning=(unknown?' · '+unknown+' unknown':'')+(bank.tokenize(question,25).length>24?' · Cut at 24 tokens':'');
       if(voice==='record'){
-        recordedReplies(engine.listen(prefix,n),warning);
+        recordedReplies(engine.listen(prefix,5),warning);
       }else{
         const {ids,trace:steps}=engine.compose(prefix);
         if(!ids.length) throw Error('Empty');

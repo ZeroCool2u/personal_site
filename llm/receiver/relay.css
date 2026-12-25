@@ -120,8 +120,6 @@ form{display:flex;gap:8px;background:#0e231f88;border-radius:10px;padding:6px;ma
 .samples{justify-content:center;flex-wrap:wrap;gap:0 16px;padding-block:16px 12px}
 .samples button{text-decoration:underline;text-underline-offset:.18em;min-height:36px;color:var(--accent,#ad3d1a)}
 summary{font:600 13px/1.5 var(--mono);padding:12px 0;cursor:pointer}
-.range{display:flex;align-items:center;gap:.6em;min-height:36px;margin:0 0 12px;cursor:pointer}
-.range input{flex:none;accent-color:var(--accent,#ad3d1a);width:16px;height:16px;margin:0}
 details{border-top:1px solid var(--rule,#d3ccbc)}
 p{margin:0 0 12px}
 .meta,.conditions,.choices{font:12px/1.5 var(--mono)}
