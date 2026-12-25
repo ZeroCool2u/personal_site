@@ -46,9 +46,9 @@ const panel=`
   </div>
   <details>
     <summary>Inside the receiver</summary>
-    <p>Recorded picks one of 132 clips. Free builds a sentence word by word and sounds it out. The dial lets you tune through the recordings by hand.</p>
+    <p>Recorded picks one of 132 clips. Free writes a sentence and plays it with syllables cut from the recordings. The words are in the caption. The dial lets you tune through the recordings by hand.</p>
     <p>Try a question of six to nine words. The model reads up to 24 tokens. Its scores show which reply it prefers, even when it guesses wrong.</p>
-    <p>Questions stay in this tab. Playing a recording requests that clip from the site.</p>
+    <p>Questions stay in this tab. Playing a recording requests that clip. Free downloads one 721 KB sound bank on first play, the same for every question.</p>
     <p class="conditions"></p>
     <p class="meta">591,488 parameters · 512 tokens · Runs on this device.</p>
     <div class="choices"></div>
@@ -210,6 +210,10 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       $('.time').textContent=audio.buffer.duration.toFixed(2)+' s';
       if(audio.kind!=='Recording') trace($('canvas'),fromBuffer(audio.buffer));
       mark.hidden=reduced.matches;
+      if(audio.kind==='Synth'||audio.kind==='Recording'){
+        if($('.note span').textContent.includes('unavailable. Playing')) say('Playing again.');
+      }
+      if(audio.kind==='Oscillator') say('Sound bank unavailable. Playing the local oscillator.');
       if(audio.kind==='Synth fallback') say('Recording unavailable. Playing its caption on the synth.');
     },(fraction,secs)=>{
       if(reduced.matches) {light(null);mark.hidden=true;return;}

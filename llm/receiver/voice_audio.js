@@ -1,306 +1,238 @@
-/**
- * voice_audio.js — Swappable Board-style Web Audio engine for tiny_lm.
- *
- * Zero copyrighted game files. Two interchangeable backends:
- *   1. Default public voice: 100% original procedural reversed-formant synthesis
- *      through a generated resonant metallic-chamber convolver + soft sub-hum.
- *   2. Optional local BYO-Pack: user drops their own local .wav/.ogg/.mp3 folder
- *      via <input type="file" webkitdirectory> (stays strictly in local browser
- *      memory via decodeAudioData; never uploaded or hosted).
- *
- * Safari / iOS note: call `await voice.unlock()` inside a click/touchend handler.
- */
+// The recording dial always plays a whole file. Free builds its own call
+// from syllables. The fixed instrument is independent of the question.
+import {reeds} from './reeds.js';
+import {fetchVerified} from './store.js';
+
+const clips=entry=>entry.clips.map(s=>Number(s.slice(1)));
+const endMark=/^[.,!?:/\n]$/;
+
+function score(tokens,ids){
+  const phrases=[];
+  let phrase=[];
+  for(const [i,id] of ids.entries()){
+    const entry=tokens[id];
+    if(id>=27) phrase.push({i,id,entry});
+    if(endMark.test(entry.token)||phrase.length===7||i===ids.length-1){
+      if(phrase.length) phrases.push({words:phrase,end:endMark.test(entry.token)?entry.token:'.'});
+      phrase=[];
+    }
+  }
+  if(!phrases.length) return [];
+  const notes=[];
+  let previous=-1,close=-1,clause=0;
+  // Common particles use several neighbouring vowels so "the … / the …"
+  // has a recognisable sound without replaying the same onset twice.
+  const alternatives={the:[20,9,3,14,12],is:[25,22,19,26,17],a:[12,21,10],in:[22,23,7],
+                      has:[27,24,11],on:[0,4,1],it:[16,18,23],of:[0,1,15]};
+  for(const {words,end} of phrases){
+    const n=words.length, interrogative=end==='?', stop=end==='!';
+    const seed=words.reduce((s,w)=>(s*31+w.id)>>>0,13+clause++);
+    for(const [index,{i,entry}] of words.entries()){
+      const slots=clips(entry);
+      const last=index===n-1;
+      const speed=1+(entry.pitch-1)*.42+(index/n-.5)*.025;
+      const weak=/^(a|the|of|to|is|at|in|on|for|it|an|has|was|and)$/.test(entry.token);
+      // A run has its own attack, a connected middle and a natural release.
+      // Small words borrow time from their vowel. The pulse stays low.
+      if(!last||n<=2||(n<=4&&slots.length>1)){
+        const variants=alternatives[entry.token];
+        let s=variants?variants[(seed+index)%variants.length]:slots[0];
+        if(previous===s) s=(s+5)%32;
+        const span=(n<=2?630:n<=4?560:432)+(weak?-78:2)+((seed>>>(index*3))%92);
+        const stress=((seed>>>(index*3))%4)/25;
+        const breakAfter=n>=4&&(index===1+(seed%2))&&((seed&4)||n>=6);
+        notes.push({i,s,speed:speed*(1.035-stress*.55),span,level:weak ? .70+stress : .96+stress,
+                    dip:breakAfter?37:0});
+        previous=s;
+      }
+      if(!last&&slots.length>1&&n<=3){
+        const s=slots[1]===previous?(previous+11)%32:slots[1];
+        notes.push({i,s,speed:speed*.995,span:443,level:.93});
+        previous=s;
+      }
+      if(last){
+        const base=stop?44:interrogative?40:32;
+        const count=base===32?8:4;
+        let s=base+((seed+slots.at(-1))%count);
+        if(s===close) s=base+((s-base+1)%count);
+        notes.push({i,s,speed:speed*(stop?1.04:interrogative?1.02:.984),
+                    level:1,gap:end===','?110:end==='/'?296:394});
+        previous=-1;close=s;
+      }
+    }
+  }
+  return notes;
+}
+
+// Find the closest in-phase join in a single bass cycle. Use one offset
+// for both ears. The two waveforms meet at the centre of a raised cosine.
+function align(left,right,at,next,overlap,ms){
+  let best=-Infinity,shift=0;
+  for(let d=-Math.round(ms*12);d<=ms*12;d+=Math.max(1,Math.round(ms*.55))){
+    let xy=0,xx=0;
+    for(let k=0;k<overlap;k+=Math.max(1,Math.round(ms*.75))){
+      const a=left[at+d+k]+right[at+d+k];
+      const b=next[0][k]+next[1][k];
+      xy+=a*b;
+      xx+=a*a;
+    }
+    const fit=xy/Math.sqrt(xx+.001);
+    if(fit>best){best=fit;shift=d;}
+  }
+  return at+shift;
+}
+
+function draw(note,kit,ms){
+  const [offset,length,stress,gain]=reeds.marks[note.s];
+  const closing=note.gap!==undefined;
+  const span=closing?length:Math.min(length,note.span*note.speed);
+  const crop=closing?0:Math.min(52,(length-span)*.22);
+  const n=Math.floor(span*ms/note.speed);
+  const out=[new Float32Array(n),new Float32Array(n)];
+  if(kit){
+    for(let c=0;c<2;c++){
+      const src=kit.getChannelData(c), dst=out[c];
+      for(let j=0;j<n;j++){
+        const p=(offset+crop)*ms+j*note.speed;
+        const t=p|0;
+        dst[j]=((1-(p-t))*src[t]+(p-t)*src[t+1])*gain;
+      }
+    }
+  }else oscillator(out,note,ms,stress);
+  return {out,n,release:Math.round(stress*ms/note.speed)};
+}
+
+function render(ctx,kit,notes,count){
+  if(!notes.length) throw Error('No voiced tokens');
+  const ms=ctx.sampleRate/1000;
+  const onset=new Array(count);
+  const capacity=Math.ceil(ms*(100+notes.reduce((v,n)=>v+(n.span||2250)+120,0)));
+  const dst=[new Float32Array(capacity),new Float32Array(capacity)];
+  let head=0,total=0,joined=false;
+  for(const note of notes){
+    const {out,n,release}=draw(note,kit,ms);
+    const overlap=Math.round(ms*109);
+    const start=joined?align(...dst,head-overlap,out,overlap,ms):head;
+    const fade=joined?head-start:Math.round(ms*19);
+    const fadeOut=Math.round(ms*(note.gap?45:note.dip?92:8));
+    onset[note.i]??=(start+fade/2)/ctx.sampleRate;
+    for(let j=0;j<n;j++){
+      const w=j<fade ? .5-.5*Math.cos(Math.PI*j/fade) : 1;
+      const level=note.level*w*Math.min(1,(n-1-j)/fadeOut);
+      const index=start+j;
+      for(let c=0;c<2;c++) dst[c][index]=(joined&&j<fade?1-w:1)*dst[c][index]+level*out[c][j];
+    }
+    total=Math.max(total,start+n);
+    joined=note.gap===undefined&&!note.dip;
+    head=note.gap?start+release+Math.round(ms*note.gap):start+n+Math.round(ms*(note.dip||0));
+  }
+  // Carry punctuation through the end of its syllable, never beyond the call.
+  let next=(total-Math.round(ms*80))/ctx.sampleRate;
+  for(let i=count-1;i>=0;i--){
+    if(onset[i]===undefined) onset[i]=next;
+    else next=onset[i];
+  }
+  const buffer=ctx.createBuffer(2,total,ctx.sampleRate);
+  let peak=0,power=0;
+  const bass=1-Math.exp(-2*Math.PI*172/ctx.sampleRate);
+  const air=1-Math.exp(-2*Math.PI*4650/ctx.sampleRate);
+  for(const samples of dst){
+    // Restore the resonant middle of the call, particularly on small speakers.
+    let low=0,top=0;
+    for(let i=0;i<total;i++){
+      low+=bass*(samples[i]-low);
+      top+=air*(samples[i]-top);
+      samples[i]=top-.216*low;
+      peak=Math.max(peak,Math.abs(samples[i]));
+      power+=samples[i]*samples[i];
+    }
+  }
+  if(!(peak>0&&peak<10)) throw Error('Silent or invalid instrument');
+  const trim=Math.min(.94/peak,.143/Math.sqrt(power/(2*total)));
+  for(let c=0;c<2;c++){
+    const dest=buffer.getChannelData(c);
+    for(let j=0;j<total;j++) dest[j]=dst[c][j]*trim;
+  }
+  return {buffer,onset};
+}
 
 export class BoardVoice {
-  constructor(voiceMap) {
-    this.voiceMap = voiceMap; // { slots: {v00..v31}, tokens: [{token, clips, pitch, pause_ms}] }
-    this.ctx = null;
-    this.master = null;
-    this.convolver = null;
-    this.dryGain = null;
-    this.wetGain = null;
-    this.droneOsc = null;
-    this.droneGain = null;
-    this.synthBuffers = new Map(); // slot -> AudioBuffer (procedural original grains)
-    this.customBuffers = new Map(); // slot -> AudioBuffer (optional local user clips)
-    this.muted = false;
+  constructor(map){this.tokens=map.tokens}
+  async unlock(){
+    if(!this.ctx) this.ctx=new (window.AudioContext||window.webkitAudioContext)();
+    if(this.ctx.state!=='running') await this.ctx.resume();
   }
-
-  /** Must be called from a user gesture (click / tap) so iPhone Safari unlocks audio. */
-  async unlock() {
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.65;
-
-      this.dryGain = this.ctx.createGain();
-      this.dryGain.gain.value = 0.55;
-
-      this.wetGain = this.ctx.createGain();
-      this.wetGain.gain.value = 0.55;
-
-      this.convolver = this.ctx.createConvolver();
-      this.convolver.buffer = this._makeChamberImpulse(1.35, 2.8);
-
-      this.dryGain.connect(this.master);
-      this.convolver.connect(this.wetGain);
-      this.wetGain.connect(this.master);
-      this.master.connect(this.ctx.destination);
-
-      this._prebakeProceduralBank();
-    }
-    if (this.ctx.state === "suspended") {
-      await this.ctx.resume();
-    }
+  async prepare(signal){
+    if(this.kit) return;
+    const bytes=await fetchVerified('../audio/'+reeds.file,reeds.sha256,signal);
+    if(signal.aborted) return;
+    const kit=await this.ctx.decodeAudioData(bytes);
+    if(kit.numberOfChannels!==2||Math.abs(kit.duration-reeds.ms*.001)>.06) throw Error('Wrong instrument');
+    if(!signal.aborted) this.kit=kit;
   }
-
-  setMuted(flag) {
-    this.muted = !!flag;
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.65, this.ctx.currentTime, 0.03);
-    }
+  compose(ids){
+    const notes=score(this.tokens,ids);
+    if(!notes.length) notes.push({i:0,s:46,speed:1,level:.86,gap:200});
+    return render(this.ctx,this.kit,notes,ids.length);
   }
+}
 
-  /**
-   * Load local user-supplied audio clips (never uploaded; decoded strictly client-side).
-   * Matches files named `v00.wav`..`v31.ogg` directly, or maps arbitrary clips round-robin
-   * across all 32 slots so any extracted clip folder works immediately without retraining.
-   */
-  async loadLocalFiles(fileList) {
-    await this.unlock();
-    const files = Array.from(fileList)
-      .filter((f) => /\.(wav|ogg|mp3|m4a|flac|webm)$/i.test(f.name))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    if (!files.length) return 0;
-
-    const named = new Map(), pool = [];
-    const slots = Object.keys(this.voiceMap.slots).sort();
-    let count = 0;
-    // Decode one file at a time. Retain only short grains, even with a large folder.
-    for (const file of files) {
-      const match = /^(v[0-9]{2})\./i.exec(file.name);
-      const slot = match && match[1].toLowerCase();
-      const direct = slot && slots.includes(slot);
-      if (!direct && pool.length >= slots.length) continue;
-      try {
-        const buf = await this.ctx.decodeAudioData(await file.arrayBuffer());
-        if (direct) named.set(slot, this._extractGrain(buf, 0));
-        else {
-          const n = Math.min(4, Math.max(1, Math.floor(buf.duration / 0.55)));
-          for (let j = 0; j < n && pool.length < slots.length; j++)
-            pool.push(this._extractGrain(buf, j, n));
+// A failed request, disabled AAC or an offline receiver still has a voice.
+// Two imperfectly coupled throats excite moving vowel resonances. No PCM,
+// speech API, remote synthesis, random seeds from the visitor or timing data.
+function oscillator(out,note,ms,stress){
+  const {s,speed}=note;
+  const rad=2*Math.PI/(1000*ms);
+  const n=out[0].length;
+  const air=s>=24&&s<=29;
+  const table=[[247,528,1510],[362,667,1230],[418,887,1320],[504,670,1507],
+               [340,1190,1830],[398,803,1640],[560,975,1930],[463,1105,2020]];
+  const start=table[(s*5+3)%8], end=table[(s*7+4)%8];
+  const core=note.gap?Math.floor(ms*stress/speed):n;
+  let seed;
+  function noise(){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/2147483648-1;
+  }
+  for(let c=0;c<2;c++){
+    const dst=out[c];
+    seed=1709+s*115;
+    let ph=.17*c, rough=0, breath=0,slow=0;
+    const poles=[69,92,154].map(hz=>({r:Math.exp(-hz*rad*.5),k:0,x:0,y:0}));
+    const a=40+(s%5)*1.35, b=(s%7)-3;
+    const tap=Math.round(ms*(c?73:57));
+    const length=Math.round(ms*(c?126:113));
+    for(let i=0;i<n;i++){
+      const pos=i/core,t=i/(1000*ms);
+      const u=Math.min(1,pos);
+      rough+=.003*(noise()-rough);
+      const freq=(a+b*(u-.5)+2.1*Math.sin(4.1*u+s)+1.6*Math.sin(t*26)+rough*25)*speed;
+      ph+=rad*freq*(c?1.003:1);
+      if(ph>=Math.PI*2) ph-=Math.PI*2;
+      const pulse=ph<.25?1-ph*4:0;
+      const hiss=noise();
+      breath+=.22*(hiss-breath);
+      slow+=.05*(breath-slow);
+      const rasp=(air?1:.32)*Math.max(0,1-4*u);
+      const shape=Math.min(1,Math.max(0,(1-u)*12),u*(s%3?15:5));
+      const drive=(pulse+.036*(hiss+breath)+.18*rasp*breath)*.168;
+      let x=.139*Math.sin(ph)+.072*Math.sin(2*ph+.8)+.047*Math.sin(3*ph+.6);
+      for(let j=0;j<3;j++){
+        const pole=poles[j];
+        if(!(i&63)){
+          const mix=.5-.5*Math.cos(Math.PI*u);
+          const hz=(start[j]*(1-mix)+end[j]*mix)*(1+.027*Math.sin(24*t)+c*.012);
+          pole.k=2*pole.r*Math.cos(rad*hz);
         }
-        count++;
-      } catch (_) { /* Skip unreadable files. */ }
-    }
-    // An explicit v01.wav changes only v01. Other slots retain the original
-    // synth or their earlier local override. Unnamed files form a new bank.
-    if (pool.length) {
-      this.customBuffers.clear();
-      slots.forEach((name, i) => this.customBuffers.set(name, pool[i % pool.length]));
-    }
-    for (const [slot, grain] of named) this.customBuffers.set(slot, grain);
-    return count;
-  }
-
-  /** Slice a clean ~180 ms energetic grain with 16 ms cosine fade-in/out from a longer clip. */
-  _extractGrain(buf, sliceIdx = 0, totalSlices = 1) {
-    if (buf.duration <= 0.45) return buf;
-    const sr = buf.sampleRate;
-    const ch0 = buf.getChannelData(0);
-    const grainLen = Math.min(buf.length, Math.floor(sr * (0.15 + (sliceIdx % 3) * 0.035)));
-    const regionStart = Math.floor((buf.length * sliceIdx) / Math.max(1, totalSlices));
-    const regionEnd = Math.min(buf.length - grainLen, Math.floor((buf.length * (sliceIdx + 1)) / Math.max(1, totalSlices)));
-
-    // Find highest-energy non-silent window in this slice
-    let bestPos = Math.min(regionStart, Math.max(0, buf.length - grainLen));
-    let bestE = -1;
-    const hop = Math.max(256, Math.floor(sr * 0.02));
-    for (let p = regionStart; p <= regionEnd; p += hop) {
-      let e = 0;
-      for (let i = 0; i < grainLen; i += 16) {
-        const v = ch0[p + i];
-        e += v * v;
+        const v=pole.k*pole.x-pole.r*pole.r*pole.y+drive;
+        x+=(v-pole.y)*(j===0 ? .043 : j===1 ? .050 : .044);
+        pole.y=pole.x;
+        pole.x=v;
       }
-      if (e > bestE) {
-        bestE = e;
-        bestPos = p;
-      }
+      x+=.20*slow+(.074+rasp*.57)*(breath-slow);
+      const room=(dst[i-tap]||0)*.32+(dst[i-length]||0)*.22;
+      const swell=.73+.20*Math.sin(t*(14+s%7)+s)+.07*Math.cos(t*44);
+      dst[i]=.77*Math.tanh(1.72*shape*x*swell+room*(u===1?1.62:1.05));
     }
-
-    const out = this.ctx.createBuffer(buf.numberOfChannels, grainLen, sr);
-    const fade = Math.min(Math.floor(grainLen / 4), Math.floor(sr * 0.016));
-    for (let c = 0; c < buf.numberOfChannels; c++) {
-      const src = buf.getChannelData(c);
-      const dst = out.getChannelData(c);
-      for (let i = 0; i < grainLen; i++) {
-        let gain = 1;
-        if (i < fade) gain = 0.5 - 0.5 * Math.cos((Math.PI * i) / fade);
-        else if (i > grainLen - fade) gain = 0.5 - 0.5 * Math.cos((Math.PI * (grainLen - i)) / fade);
-        dst[i] = src[bestPos + i] * gain;
-      }
-    }
-    return out;
-  }
-
-  clearLocalFiles() {
-    this.customBuffers.clear();
-  }
-
-  /** Speak one token ID and return how many milliseconds to wait before the next token. */
-  speakToken(tokenId) {
-    const entry = this.voiceMap.tokens[tokenId];
-    if (!entry) return 60;
-    const clips = entry.clips || [];
-    const pitch = entry.pitch || 1.0;
-    const pauseMs = entry.pause_ms ?? 55;
-
-    if (!this.ctx || this.muted || !clips.length) {
-      return Math.max(45, pauseMs + clips.length * 95);
-    }
-
-    let offset = 0;
-    const now = this.ctx.currentTime + 0.01;
-    for (const slot of clips) {
-      const buf = this.customBuffers.get(slot) || this.synthBuffers.get(slot);
-      if (!buf) continue;
-      const src = this.ctx.createBufferSource();
-      src.buffer = buf;
-      src.playbackRate.value = pitch * (0.97 + Math.random() * 0.06);
-
-      const g = this.ctx.createGain();
-      g.gain.value = slot === "v28" ? 0.45 : slot === "v31" ? 0.4 : 0.72;
-
-      src.connect(g);
-      g.connect(this.dryGain);
-      g.connect(this.convolver);
-      src.start(now + offset);
-
-      // Overlap slightly for eerie reversed Board cadence
-      const dur = Math.min(0.28, buf.duration / src.playbackRate.value);
-      offset += dur * 0.72;
-    }
-
-    return Math.round(offset * 1000 + pauseMs);
-  }
-
-  /** Subtle subterranean Board carrier hum during an active transmission. */
-  startHum() {
-    if (!this.ctx || this.muted || this.droneOsc) return;
-    const osc = this.ctx.createOscillator();
-    const sub = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = 58.27; // Bb1
-    sub.type = "triangle";
-    sub.frequency.value = 87.31; // F2 fifth
-    gain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.055, this.ctx.currentTime + 0.35);
-
-    const filt = this.ctx.createBiquadFilter();
-    filt.type = "lowpass";
-    filt.frequency.value = 180;
-
-    osc.connect(filt);
-    sub.connect(filt);
-    filt.connect(gain);
-    gain.connect(this.master);
-    osc.start();
-    sub.start();
-    this.droneOsc = [osc, sub];
-    this.droneGain = gain;
-  }
-
-  stopHum() {
-    if (!this.ctx || !this.droneOsc || !this.droneGain) return;
-    const t = this.ctx.currentTime;
-    this.droneGain.gain.cancelScheduledValues(t);
-    this.droneGain.gain.setTargetAtTime(0.0001, t, 0.14);
-    const oscs = this.droneOsc;
-    this.droneOsc = null;
-    this.droneGain = null;
-    setTimeout(() => oscs.forEach((o) => { try { o.stop(); } catch (_) {} }), 650);
-  }
-
-  /** Generate an inverted-cavity metallic hall impulse response (100% original). */
-  _makeChamberImpulse(seconds, decay) {
-    const sr = this.ctx.sampleRate;
-    const len = Math.floor(sr * seconds);
-    const buf = this.ctx.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = buf.getChannelData(ch);
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        const env = Math.pow(1 - t, decay);
-        // Subtle metallic ring modes at 210 Hz & 540 Hz blended with diffuse noise
-        const ring = 0.18 * Math.sin(2 * Math.PI * (210 + ch * 11) * (i / sr))
-                   + 0.10 * Math.sin(2 * Math.PI * 540 * (i / sr));
-        data[i] = ((Math.random() * 2 - 1) * 0.8 + ring) * env;
-      }
-    }
-    return buf;
-  }
-
-  /**
-   * Synthesize 32 original reversed-formant syllables into AudioBuffers.
-   * Reversing the envelope & pitch glide creates the signature inverted-speech uncanny timbre.
-   */
-  _prebakeProceduralBank() {
-    const sr = this.ctx.sampleRate;
-    const formants = {
-      low:  [[280, 680, 2100], [340, 760, 2200], [300, 620, 1950], [390, 820, 2300]],
-      mid:  [[520, 1180, 2450], [480, 1340, 2500], [600, 1120, 2380], [450, 1480, 2600]],
-      high: [[310, 2150, 2900], [420, 1920, 2750], [360, 2050, 2850], [500, 1780, 2650]],
-    };
-
-    const makeGrain = (dur, f0Start, f0End, fPair, noisy, reverse) => {
-      const n = Math.floor(sr * dur);
-      const buf = this.ctx.createBuffer(1, n, sr);
-      const out = buf.getChannelData(0);
-      let phase = 0;
-      const [f1, f2, f3] = fPair;
-      for (let i = 0; i < n; i++) {
-        const u = i / n;
-        const f0 = f0Start + (f0End - f0Start) * u;
-        phase += (2 * Math.PI * f0) / sr;
-        // Glottal-like harmonic pulse shaped by three formant resonances
-        const src = Math.sin(phase) * 0.45
-          + Math.sin(phase * 2) * 0.25
-          + Math.sin(2 * Math.PI * f1 * (i / sr)) * 0.35
-          + Math.sin(2 * Math.PI * f2 * (i / sr)) * 0.22
-          + Math.sin(2 * Math.PI * f3 * (i / sr)) * 0.08
-          + (noisy ? (Math.random() * 2 - 1) * 0.45 : (Math.random() * 2 - 1) * 0.06);
-        // Fast attack, exponential decay — then reversed so sound swells backward and snaps shut!
-        const env = Math.min(1, u * 18) * Math.pow(1 - u, 1.8);
-        const idx = reverse ? n - 1 - i : i;
-        out[idx] = Math.tanh(src * env * 1.15) * 0.65;
-      }
-      return buf;
-    };
-
-    for (let i = 0; i < 8; i++) {
-      this.synthBuffers.set(`v0${i}`, makeGrain(0.14 + (i % 3) * 0.03, 95 + i * 4, 72 + i * 2, formants.low[i % 4], false, true));
-    }
-    for (let i = 0; i < 8; i++) {
-      const id = `v${String(8 + i).padStart(2, "0")}`;
-      this.synthBuffers.set(id, makeGrain(0.12 + (i % 3) * 0.025, 130 + i * 5, 108 + i * 3, formants.mid[i % 4], false, true));
-    }
-    for (let i = 0; i < 8; i++) {
-      const id = `v${String(16 + i).padStart(2, "0")}`;
-      this.synthBuffers.set(id, makeGrain(0.10 + (i % 2) * 0.03, 175 + i * 6, 150 + i * 4, formants.high[i % 4], false, true));
-    }
-    for (let i = 0; i < 4; i++) {
-      const id = `v${24 + i}`;
-      this.synthBuffers.set(id, makeGrain(0.09 + i * 0.015, 160, 120, formants.high[i], true, true));
-    }
-    // v28: slash double-speak harmonic split click
-    this.synthBuffers.set("v28", makeGrain(0.08, 320, 190, [620, 1400, 2800], false, true));
-    // v29: phrase-end low cavern drop
-    this.synthBuffers.set("v29", makeGrain(0.22, 110, 58, [260, 580, 1600], false, false));
-    // v30: question upward hollow bend
-    this.synthBuffers.set("v30", makeGrain(0.19, 115, 185, [420, 1100, 2200], false, true));
-    // v31: opening Board resonant swell
-    this.synthBuffers.set("v31", makeGrain(0.26, 70, 92, [240, 520, 1200], false, true));
   }
 }

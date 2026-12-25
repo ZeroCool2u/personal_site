@@ -10,8 +10,7 @@
 pub const MARKER: &str = "{{live:relay}}";
 
 /// The receiver's mount, exactly as its authors ask for it.
-pub const MOUNT: &str =
-    "<div data-relay>Switch on JavaScript to use the receiver.</div>\n<script type=\"module\" src=\"/llm/receiver/mount.js\"></script>";
+pub const MOUNT: &str = "<div class=\"relay-slot\"><div data-relay>Switch on JavaScript to use the receiver.</div></div>\n<script type=\"module\" src=\"/llm/receiver/mount.js\"></script>";
 
 /// What stands in the receiver's place where nothing can run: what it is, and where a
 /// program can read the same things for itself.
@@ -39,7 +38,7 @@ mod tests {
 
     #[test]
     fn the_mount_is_what_its_authors_asked_for() {
-        assert!(MOUNT.contains("<div data-relay>") && MOUNT.contains("src=\"/llm/receiver/mount.js\""));
+        assert!(MOUNT.contains("<div class=\"relay-slot\"><div data-relay>") && MOUNT.contains("src=\"/llm/receiver/mount.js\""));
     }
 
     #[test]

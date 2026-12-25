@@ -131,12 +131,12 @@ export function initSound() {
   const host=document.querySelector(".bench > span:nth-child(2)") || document.querySelector(".bench");
   if (!host) return;
   enabled=saved();
-  button=document.createElement("button");
+  button=host.querySelector("button[data-sound]")||document.createElement("button");
   button.type="button";
   button.className="mist-hold";
-  button.setAttribute("aria-label","Sound");
+  button.disabled=false;
   update();
-  host.append(" ",button);
+  if(!button.parentNode) host.append(" ",button);
   button.addEventListener("click",()=>{
     enabled=!enabled;
     try { sessionStorage.setItem(STORE,enabled?"1":"0"); } catch {}

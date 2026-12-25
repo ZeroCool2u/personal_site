@@ -1,40 +1,6 @@
-// A public recording is one whole utterance. Missing audio uses the same
-// caption through the original 32-slot formant synthesizer.
+// Stereo playback. Only Play or an explicit Auto-play gesture unlocks audio.
 import {BoardVoice} from './voice_audio.js';
 import {fetchVerified} from './store.js';
-
-function render(ctx, bank, ids){
-  let cursor=0, end=0;
-  const parts=[], onset=[];
-  for(const id of ids){
-    const token=bank.voiceMap.tokens[id];
-    const rate=token.pitch || 1;
-    onset.push(cursor);
-    for(const slot of token.clips){
-      const data=bank.synthBuffers.get(slot).getChannelData(0);
-      const length=Math.floor(data.length/rate);
-      parts.push({data,rate,length,cursor});
-      end=Math.max(end,cursor+length);
-      cursor+=Math.round(length*.78);
-    }
-    cursor+=Math.floor(ctx.sampleRate*(token.pause_ms??55)/1000);
-  }
-  if(!parts.length) throw Error('No voiced tokens');
-  const buffer=ctx.createBuffer(1,end+Math.round(.19*ctx.sampleRate),ctx.sampleRate);
-  const dest=buffer.getChannelData(0);
-  for(const {data,rate,length,cursor} of parts){
-    for(let j=0;j<length;j++){
-      const p=j*rate, k=p|0, a=p-k;
-      dest[j+cursor]+=((1-a)*data[k]+a*(data[k+1]||0))*.68;
-    }
-  }
-  // Two short wall returns. Deterministic across plays, no continuous hum.
-  for(let i=0;i<dest.length;i++){
-    dest[i]=Math.tanh(dest[i]+.24*(dest[i-Math.round(ctx.sampleRate*.071)]||0)
-      +.12*(dest[i-Math.round(ctx.sampleRate*.113)]||0));
-  }
-  return {buffer,onset:onset.map(v=>v/ctx.sampleRate)};
-}
 
 export class Speaker {
   constructor(map){
@@ -84,9 +50,20 @@ export class Speaker {
         }finally{clearTimeout(timer)}
       }
       if(run!==this.run) return;
-      if(!audio) audio={...render(ctx,this.bank,item.ids),kind:item.line?'Synth fallback':'Synth'};
+      if(!audio){
+        if(!item.line&&!this.bank.kit){
+          const abort=this.abort=new AbortController();
+          const timer=this.timer=setTimeout(()=>abort.abort(),5200);
+          try{await this.bank.prepare(abort.signal)}
+          catch{/* A local oscillator can speak with no external audio. */}
+          finally{clearTimeout(timer)}
+        }
+        if(run!==this.run) return;
+        audio={...this.bank.compose(item.ids),kind:item.line?'Synth fallback':this.bank.kit?'Synth':'Oscillator'};
+      }
       if(document.hidden || ctx.state!=='running') throw Error('Paused');
-      item.audio=audio;
+      // A transient failure should retry the real instrument on the next play.
+      if(audio.kind==='Synth'||audio.kind==='Recording') item.audio=audio;
       const src=this.source=ctx.createBufferSource();
       const level=this.level=ctx.createGain();
       level.gain.value=audio.kind==='Recording' ? .79 : .78;

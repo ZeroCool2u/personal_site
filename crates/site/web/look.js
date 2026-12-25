@@ -47,7 +47,9 @@ foot.innerHTML=`<button type="button" class="fw-pass">${icon}<span></span></butt
 const pass=foot.querySelector("button");
 const form=document.querySelector('form.act[action="/plane"]');
 const main=document.querySelector(".wrap main");
-if (main) main.before(strip);
+const slot=document.querySelector(".flyway[data-crossing]");
+if(slot) slot.replaceWith(strip);
+else if (main) main.before(strip);
 else document.querySelector(".bench")?.after(strip);
 document.querySelector(".site-foot")?.prepend(foot);
 

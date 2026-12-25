@@ -127,6 +127,10 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a>",
         escape(&with("baud=14.4k"))
     );
+    // A place kept for the sound switch, so that nothing moves when its script arrives.
+    if SITE.sound {
+        o.push_str(" <button type=\"button\" class=\"mist-hold\" data-sound disabled>Sound: off</button>");
+    }
     o.push_str("</span>\n");
     o.push_str(&crate::clock::control(clock, &here));
     o.push_str("</header>\n");
@@ -148,6 +152,10 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         _ = writeln!(o, "<a href=\"/guestbook\"{here}>Guestbook</a>");
     }
     o.push_str("</nav>\n");
+    // And a place kept for the strip that shows who else is here.
+    if SITE.presence {
+        o.push_str("<div class=\"flyway\" data-crossing aria-hidden=\"true\"></div>\n");
+    }
     o
 }
 

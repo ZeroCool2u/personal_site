@@ -229,14 +229,6 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .fw-edge{position:fixed;top:0;left:0;bottom:0;width:12px;overflow:hidden;pointer-events:none;z-index:0}
 .fw-edge svg{width:12px;height:36px;position:absolute;left:0;top:0;color:var(--accent)}
 .flyway+main>h1:first-child{margin-top:1.12rem}
-/* Reserve the crossing during live.js's dynamic import. Skip pages without the
-   module and browsers with scripts disabled. Insertion breaks the + selector. */
-@media screen and (scripting:enabled){
- .wrap:has(+script[src^="/static/live/live.js"]) .site-nav+main::before{
-   content:"";display:block;height:calc(147px + 1.06rem)
- }
- .wrap:has(+script[src^="/static/live/live.js"]) .site-nav+main>h1:first-child{margin-top:1.12rem}
-}
 @container(max-width:21rem){
   .flyway .fw-count{font-size:.68rem}
   .flyway .fw-cast{font-size:.73rem}
@@ -245,7 +237,6 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
   .flyway .fw-cast svg{display:none}
 }
 @media(max-width:31rem){
- .wrap:has(+script[src^="/static/live/live.js"]) .site-nav+main::before{height:calc(147px + .76rem)}
  .flyway{font-size:.719rem;margin-top:.4rem}
  .flyway .fw-cast{font-size:.75rem;gap:.35em}
  .fw-controls{column-gap:.35rem}
@@ -303,4 +294,23 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
   .bench>span:nth-child(2){display:flex;width:100%;gap:.18rem;justify-content:space-between;align-items:center;flex-wrap:wrap}
   .bench>span:nth-child(2) a{padding-inline:0}
   .bench>span:first-child{font-size:clamp(.67rem,3.1vw,.75rem)}
+}
+/* Inline in the shared CSS. The three places live in the initial HTML.
+   Each can be emitted only when the corresponding feature is enabled. */
+.bench [data-sound]:disabled,.flyway[data-crossing]{display:none}
+@media screen and (scripting:enabled){
+  .bench [data-sound]:disabled{display:inline-block;visibility:hidden}
+  .bench [data-sound]{min-inline-size:calc(10ch + .9rem + 2px)}
+  .flyway[data-crossing]{display:block;height:calc(147px + .36rem)}
+  .relay-slot{container:relay-slot / inline-size}
+  .relay-slot>[data-relay]{
+    display:flow-root;
+    min-block-size:calc(492px + clamp(68px,17cqi,108px) + min(9.75cqi,62.5px));
+  }
+  @container relay-slot (max-width:590px){
+    .relay-slot>[data-relay]{min-block-size:calc(564px + clamp(68px,17cqi,108px))}
+  }
+  @container relay-slot (max-width:348px){
+    .relay-slot>[data-relay]{min-block-size:668px}
+  }
 }
