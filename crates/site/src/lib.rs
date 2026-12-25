@@ -373,9 +373,18 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         f => body.replacen("{{live:fog}}", &fog::control_text(&v.ctx.fog, &v.ctx.origin, &v.ctx.url("/fog", f), f == Format::Markdown), 1),
     };
     // And a page may carry the receiver for the small model, which its authors deliver whole.
+    // The entrance gets the small one, a question box; the Relay's own page gets all of it.
+    let entrance = page.id == world::ENTRANCE;
     let body = match v.format {
-        Format::Html => body.replacen("<p>{{live:relay}}</p>", site_core::relay::MOUNT, 1),
+        Format::Html => {
+            body.replacen("<p>{{live:relay}}</p>", if entrance { site_core::relay::MOUNT_HOME } else { site_core::relay::MOUNT }, 1)
+        }
         Format::Json => body,
+        f if entrance => body.replacen(
+            site_core::relay::MARKER,
+            &site_core::relay::says_home(&v.ctx.origin, &v.ctx.url("/relay", f), f == Format::Markdown),
+            1,
+        ),
         f => body.replacen(site_core::relay::MARKER, &site_core::relay::says(&v.ctx.origin, f == Format::Markdown), 1),
     };
     // The few facts that are only known now. They are numbers and addresses, so they are

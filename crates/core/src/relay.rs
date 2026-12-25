@@ -15,6 +15,10 @@ pub const MARKER: &str = "{{live:relay}}";
 /// The receiver's mount, exactly as its authors ask for it.
 pub const MOUNT: &str = "<div class=\"relay-slot\"><div data-relay>Switch on JavaScript to use the receiver.</div></div>\n<script type=\"module\" src=\"/llm/receiver/mount.js\"></script>";
 
+/// The small receiver the entrance carries, exactly as its authors ask for it. With a
+/// speech model staged, the same snippet names that model's files and their checksums.
+pub const MOUNT_HOME: &str = include_str!(concat!(env!("OUT_DIR"), "/relay_home_mount.html"));
+
 /// What stands in the receiver's place where nothing can run: what it is, and where a
 /// program can read the same things for itself.
 #[must_use]
@@ -35,9 +39,43 @@ pub fn says(origin: &str, markdown: bool) -> String {
     .join("\n")
 }
 
+/// The same for the entrance, where the receiver is only a question box: say so, and say
+/// where the rest of it is. `relay` is the Relay's own page in the format being read.
+#[must_use]
+pub fn says_home(origin: &str, relay: &str, markdown: bool) -> String {
+    let file = |path: &str, what: &str| {
+        let url = format!("{origin}/llm/receiver/{path}");
+        if markdown { format!("- [{what}]({url})") } else { format!("  * {what}\n      {url}") }
+    };
+    let page = if markdown { format!("[the Relay's own page]({relay})") } else { format!("the Relay's own page, {relay}") };
+    [
+        format!("In a browser there is a small receiver here. Ask it a question by typing or by speaking, and a very small language model picks one of {LINES} recordings and plays it in reply. The dial and its other voice are on {page}."),
+        String::new(),
+        "A program cannot ask it, but it can read what the receiver reads:".to_string(),
+        String::new(),
+        file("utterances.json", &format!("The {LINES} recordings and what each one means")),
+        file("vocab.json", "The model's vocabulary"),
+        file("relay.tlm2", "The model's weights"),
+    ]
+    .join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_entrance_gets_the_small_receiver_and_a_way_to_the_whole_one() {
+        assert!(MOUNT_HOME.starts_with("<div class=\"relay-slot\"><div data-relay=\"home\""), "{MOUNT_HOME}");
+        assert!(
+            MOUNT_HOME.contains("<a href=\"/relay\">The Relay</a>") && MOUNT_HOME.ends_with("src=\"/llm/receiver/mount.js\"></script>")
+        );
+        let md = says_home("https://example.test", "https://example.test/relay.md", true);
+        assert!(md.contains("on [the Relay's own page](https://example.test/relay.md)."));
+        assert!(md.contains("](https://example.test/llm/receiver/relay.tlm2)"));
+        let txt = says_home("https://example.test", "https://example.test/relay.txt", false);
+        assert!(txt.contains("the Relay's own page, https://example.test/relay.txt.") && !txt.contains("]("));
+    }
 
     #[test]
     fn the_mount_is_what_its_authors_asked_for() {

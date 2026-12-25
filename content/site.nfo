@@ -8,7 +8,7 @@
    Supplier ........: me
    Packager ........: several language models, supervised
    Platform ........: Rust {rustc} on a Cloudflare Worker
-   JavaScript ......: {js_bytes} bytes a page, none of it anyone else's
+   JavaScript ......: {js_bytes} bytes on every page, none of it anyone else's
    Pages ...........: {pages}, and a duck
    Size ............: {sqlite_bytes} bytes, as one SQLite file
    Built ...........: {built}

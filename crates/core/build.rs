@@ -34,6 +34,18 @@ fn main() {
     // The day the site was built, as the build script was told it. See scripts/build-rust.sh.
     println!("cargo:rerun-if-env-changed=SNAPSHOT_DATE");
     println!("cargo:rustc-env=SITE_BUILT={}", std::env::var("SNAPSHOT_DATE").unwrap_or_else(|_| "an unrecorded day".into()));
+    // The entrance carries a small receiver. Its mount is its authors' own snippet; when a
+    // speech model has been staged the build script passes the same snippet with that
+    // model's addresses and checksums bound into it (scripts/relay_home/speech_mount.py).
+    let delivered = manifest.join("../../scripts/relay_home/mount.html");
+    println!("cargo:rerun-if-changed={}", delivered.display());
+    println!("cargo:rerun-if-env-changed=SITE_RELAY_HOME_MOUNT");
+    let mount = std::env::var("SITE_RELAY_HOME_MOUNT")
+        .ok()
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(|| std::fs::read_to_string(&delivered).expect("scripts/relay_home/mount.html is part of the site"));
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    std::fs::write(out.join("relay_home_mount.html"), mount.trim()).unwrap();
     // The Relay's authors say how many recordings there are; the site repeats their number.
     let lines = manifest.join("../../llm/receiver/utterances.json");
     println!("cargo:rerun-if-changed={}", lines.display());

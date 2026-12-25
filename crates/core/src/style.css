@@ -341,3 +341,29 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
     .relay-slot>[data-relay]{min-block-size:668px}
   }
 }
+/* Reserve the compact Relay on the home page, even on a slow connection. */
+.relay-slot>[data-relay="home"]{display:block;margin-block-end:1.25rem}
+@media screen and (scripting:enabled){
+  .relay-slot>[data-relay="home"]{min-block-size:202px}
+  @container relay-slot (max-width:455px){
+    .relay-slot>[data-relay="home"]{min-block-size:266px}
+  }
+}
+
+/* Ice can finish initialising after the Relay. Reserve its two controls
+   on the home form until the live buttons replace them in the same frame. */
+@media screen and (scripting:enabled){
+  .fog:not(.live) ~ .wrap .relay-slot:has(>[data-relay="home"]) ~ .fog-line{
+    &::before,&::after{order:1;visibility:hidden;font:inherit;white-space:nowrap;
+      line-height:1.2;padding:.35rem .45rem;border:1px solid transparent}
+    &::before{content:"Add soap"}
+    @media(prefers-reduced-motion:no-preference){&::after{content:"Pause fog"}}
+    @media(min-width:315px) and (max-width:840px){
+      display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;
+      span{grid-column:1/-1}
+      button[type=submit],&::before{grid-column:2}
+      a{grid-column:3;text-align:center}
+    }
+    @media(max-width:22rem){&::before,&::after{padding-inline:.32rem}}
+  }
+}

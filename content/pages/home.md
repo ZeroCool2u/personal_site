@@ -7,6 +7,8 @@ order = 0
 +++
 Welcome to my corner of our internet.
 
+{{live:relay}}
+
 {{live:lamp}}
 
 {{live:fog}}

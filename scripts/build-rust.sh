@@ -47,6 +47,24 @@ if [ -f "$root/llm/MANIFEST.sha256" ]; then
     echo "relay: no recordings found; the receiver will speak every line in its own voice"
   fi
 fi
+# A speech model for the Relay, if one has been released: outside git, in its own folder
+# with its own manifest. Only the files that manifest names are staged, and the entrance's
+# mount is regenerated with their addresses and checksums bound in. Without LLM_SPEECH_DIR
+# the receiver falls back to what the browser itself offers.
+unset SITE_RELAY_HOME_MOUNT
+if [ -n "${LLM_SPEECH_DIR:-}" ]; then
+  [ -f "$LLM_SPEECH_DIR/MANIFEST.sha256" ] || { echo "speech: $LLM_SPEECH_DIR has no manifest" >&2; exit 1; }
+  (cd "$LLM_SPEECH_DIR" && shasum -a 256 -c MANIFEST.sha256 --quiet) || { echo "speech: the folder does not match its manifest" >&2; exit 1; }
+  mkdir -p "$root/public/llm/speech"
+  while read -r _ name; do
+    name="${name#\*}"; name="${name#./}"
+    case "$name" in */*|"") echo "speech: unexpected name in the manifest: $name" >&2; exit 1;; esac
+    cp "$LLM_SPEECH_DIR/$name" "$root/public/llm/speech/$name"
+  done < "$LLM_SPEECH_DIR/MANIFEST.sha256"
+  SITE_RELAY_HOME_MOUNT="$(python3 -I "$root/scripts/relay_home/speech_mount.py" "$LLM_SPEECH_DIR")"
+  export SITE_RELAY_HOME_MOUNT
+  echo "speech: $(ls "$root/public/llm/speech" | wc -l | tr -d ' ') files staged, as their manifest names them"
+fi
 # Small sounds a reader can turn on.
 mkdir -p "$root/public/static/sound"
 cp "$root/crates/site/web/sound.js" "$root/public/static/sound/sound.js"
