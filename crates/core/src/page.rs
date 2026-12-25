@@ -131,6 +131,15 @@ fn door(room: &Room) -> String {
     if room.number.is_empty() { String::new() } else { format!("Room {} · ", room.number) }
 }
 
+/// "once", "twice", "7 times".
+fn times(n: u64) -> String {
+    match n {
+        1 => "once".to_string(),
+        2 => "twice".to_string(),
+        n => format!("{n} times"),
+    }
+}
+
 fn footer_md(path: &str, ctx: &Ctx) -> String {
     let mut o = String::from("\n---\n\n");
     o.push_str(&format!(
@@ -141,7 +150,7 @@ fn footer_md(path: &str, ctx: &Ctx) -> String {
         ctx.url(path, Format::Json)
     ));
     if let Some(n) = ctx.visits {
-        o.push_str(&format!("This room has been requested {n} times.\n"));
+        o.push_str(&format!("This room has been requested {}.\n", times(n)));
     }
     o.push_str(&format!(
         "[Directory]({}) · [Take the whole place home]({}/theo.sqlite)\n",
@@ -201,7 +210,7 @@ pub fn text(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -> St
     }
     o.push_str(&format!("\n{}\nYou are at {}\n", "-".repeat(60), ctx.url(&room.path(), f)));
     if let Some(n) = ctx.visits {
-        o.push_str(&format!("This room has been requested {n} times.\n"));
+        o.push_str(&format!("This room has been requested {}.\n", times(n)));
     }
     o.push_str(&format!("Directory: {}\nThe whole place, to keep: {}/theo.sqlite\n", ctx.url("/directory", f), ctx.origin));
     o

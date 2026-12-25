@@ -59,7 +59,7 @@ fn robots(origin: &str) -> String {
          # and JSON (.json). The short map is {origin}/llms.txt . The whole building, to keep,\n\
          # is {origin}/theo.sqlite . Nothing here will try to tell you what to do.\n\
          #\n\
-         # Reading never changes anything. The two things that do are POST requests,\n\
+         # Reading never changes anything. The three things that do are POST requests,\n\
          # and they are listed at {origin}/desk .\n\
          \n\
          User-agent: *\n\
@@ -108,6 +108,10 @@ fn llms(origin: &str) -> String {
     o.push_str(&format!(
         "- [Study Hall]({origin}/study-hall.md): a short note on the wall, after answering a question about the building.\n"
     ));
+    o.push_str(&format!("- [The bell]({origin}/bell.md): a POST rings it and adds one to a public count. Nobody comes.\n\n"));
+    o.push_str("## Smaller things\n\n");
+    o.push_str(&format!("- [Fortune]({origin}/fortune.md): one of his shortest public remarks, word for word, with its source.\n"));
+    o.push_str(&format!("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n"));
     o
 }
 

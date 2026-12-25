@@ -29,7 +29,13 @@ pub async fn fill(body: &str, format: Format, v: &Visit, env: &Env) -> String {
     let mut values: HashMap<&'static str, (bool, String)> = HashMap::new();
 
     if body.contains("{{live:swimmer}}") {
-        values.insert("swimmer", (false, inline(live::swimmer_line(now), format)));
+        let board = live::scoreboard(now);
+        let shown = match format {
+            Format::Html => format!("<pre class=\"docket\"><code>{}</code></pre>", escape(&board)),
+            Format::Markdown => format!("```text\n{board}\n```"),
+            _ => board,
+        };
+        values.insert("swimmer", (true, shown));
     }
     if body.contains("{{live:wave}}") {
         let latest = state::waves(env, 1).await;

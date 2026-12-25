@@ -20,15 +20,30 @@ pub fn to_html_with_cards(markdown: &str) -> String {
     let mut out = String::new();
     let mut plain = String::new();
     let mut card: Option<(String, String)> = None;
+    // The class of the board currently open, if the last thing written was a card.
+    let mut board: Option<String> = None;
     for line in markdown.lines() {
         match (line.trim().strip_prefix(":::"), card.take()) {
             (Some(name), None) if !name.trim().is_empty() => {
-                out.push_str(&to_html(&plain));
+                // Cards separated only by blank lines are pinned to the same board.
+                if !plain.trim().is_empty() {
+                    if board.take().is_some() {
+                        out.push_str("</div>\n");
+                    }
+                    out.push_str(&to_html(&plain));
+                }
                 plain.clear();
                 card = Some((name.trim().to_string(), String::new()));
             }
             (Some(_), Some((name, body))) => {
                 let class: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+                if board.as_deref() != Some(class.as_str()) {
+                    if board.take().is_some() {
+                        out.push_str("</div>\n");
+                    }
+                    out.push_str(&format!("<div class=\"{class}-board\">\n"));
+                    board = Some(class.clone());
+                }
                 out.push_str(&format!("<aside class=\"{class}\">\n{}</aside>\n", to_html(&body)));
             }
             (_, Some((name, mut body))) => {
@@ -44,6 +59,9 @@ pub fn to_html_with_cards(markdown: &str) -> String {
     }
     if let Some((_, body)) = card {
         plain.push_str(&body);
+    }
+    if board.is_some() {
+        out.push_str("</div>\n");
     }
     out.push_str(&to_html(&plain));
     out
@@ -380,8 +398,13 @@ mod tests {
     fn cards_wrap_in_html_and_vanish_everywhere_else() {
         let md = "Before.\n\n:::notice\n**Corridors.** Skating is permitted.\n\n> gg no re\n>\n> [HN, 22 July 2017](https://example.test/1)\n:::\n\nAfter.\n";
         let h = to_html_with_cards(md);
-        assert!(h.contains("<p>Before.</p>\n<aside class=\"notice\">\n<p><strong>Corridors.</strong> Skating is permitted.</p>"), "{h}");
-        assert!(h.contains("<figure class=\"quote\">") && h.contains("</aside>\n<p>After.</p>"), "{h}");
+        assert!(h.contains("<p>Before.</p>\n<div class=\"notice-board\">\n<aside class=\"notice\">\n<p><strong>Corridors.</strong> Skating is permitted.</p>"), "{h}");
+        assert!(h.contains("<figure class=\"quote\">") && h.contains("</aside>\n</div>\n<p>After.</p>"), "{h}");
+        // Two cards in a row share one board; a paragraph between them starts a new one.
+        let two = to_html_with_cards(":::notice\nOne.\n:::\n\n:::notice\nTwo.\n:::\n\nBetween.\n\n:::notice\nThree.\n:::\n");
+        assert_eq!(two.matches("<div class=\"notice-board\">").count(), 2, "{two}");
+        assert_eq!(two.matches("</div>").count(), 2);
+        assert!(two.contains("</aside>\n<aside class=\"notice\">\n<p>Two.</p>"));
         let plain = without_cards(md);
         assert!(!plain.contains(":::") && plain.contains("**Corridors.**") && plain.contains("After."));
         assert_eq!(to_html_with_cards("No cards here."), to_html("No cards here."));

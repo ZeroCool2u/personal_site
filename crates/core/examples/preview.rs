@@ -29,5 +29,6 @@ fn main() {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("index.html"), page).unwrap();
     }
+    std::fs::write(out.join(html::style_path().trim_start_matches('/')), html::STYLE).unwrap();
     println!("wrote {} rooms to {}", world::ROOMS.len(), out.display());
 }

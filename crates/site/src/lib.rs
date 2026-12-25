@@ -68,7 +68,7 @@ pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<
     if v.format == Format::Html {
         h.set(
             "content-security-policy",
-            "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         )?;
     }
     Ok(res)
@@ -203,6 +203,18 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
     if matches!(method, Method::Get | Method::Head) {
         if raw_path == "/theo.sqlite" {
             return files::edition(req.headers().get("range")?.as_deref());
+        }
+        // The stylesheet. Its address carries a hash of its contents, so it is cached for a year.
+        if raw_path.starts_with("/style.") && raw_path.ends_with(".css") {
+            let mut res = Response::ok(html::STYLE)?;
+            let h = res.headers_mut();
+            h.set("content-type", "text/css; charset=utf-8")?;
+            h.set(
+                "cache-control",
+                if raw_path == html::style_path() { "public, max-age=31536000, immutable" } else { "public, max-age=300" },
+            )?;
+            h.set("x-content-type-options", "nosniff")?;
+            return Ok(res);
         }
         if let Some(res) = files::serve(&raw_path, &origin_of(&url))? {
             return Ok(res);

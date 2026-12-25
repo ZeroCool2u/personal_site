@@ -53,6 +53,20 @@ pub fn swimmer_line(now_ms: u64) -> String {
     }
 }
 
+/// The poolside scoreboard: the swimmer's position, pace and next turn, all from the clock.
+pub fn scoreboard(now_ms: u64) -> String {
+    let s = swimmer(now_ms);
+    let turn_ms = LAUNCH_MS + (s.length as f64 * LENGTH_MS) as u64;
+    let days = turn_ms.saturating_sub(now_ms).div_ceil(86_400_000);
+    let from = if s.outbound { "shallow" } else { "deep" };
+    let distance = if s.mm < 1000.0 { format!("{:.3} mm", s.mm) } else { format!("{:.4} m", s.mm / 1000.0) };
+    format!(
+        "LANE 4\n\nLength       {}\nDistance     {distance} from the {from} end\nPool         25 m\nPace         25 m every 10 years\nNext turn    {}\n             in {days} days",
+        s.length,
+        crate::guest::utc_stamp(turn_ms)
+    )
+}
+
 /// Replace every `{{live:name}}` marker using `value`. Unknown names are left visible,
 /// so a typo in the content shows up on the page instead of vanishing.
 pub fn fill(text: &str, value: impl Fn(&str) -> Option<String>) -> String {
@@ -109,6 +123,15 @@ mod tests {
         let just_after = swimmer(LAUNCH_MS + LENGTH_MS as u64 + 1000);
         assert_eq!((just_after.length, just_after.outbound), (2, false));
         assert!(swimmer_line(LAUNCH_MS + LENGTH_MS as u64 / 2).contains("12.5000 m from the shallow end"));
+    }
+
+    #[test]
+    fn the_scoreboard_counts_down_to_the_turn() {
+        let board = scoreboard(LAUNCH_MS + 86_400_000);
+        assert!(board.contains("Length       1") && board.contains("6.844 mm from the shallow end"), "{board}");
+        assert!(board.contains("in 3652 days"), "{board}");
+        assert!(board.contains("2036-12-25"), "{board}");
+        assert!(scoreboard(LAUNCH_MS + LENGTH_MS as u64 + 1000).contains("Length       2"));
     }
 
     #[test]

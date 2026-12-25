@@ -54,8 +54,6 @@
 @keyframes bm-twk{0%,100%{opacity:.95}50%{opacity:.35}}}
 .bmap .night{display:none}
 @media (prefers-color-scheme:dark){.bmap .night{display:inline}}
-.bmap *{animation-play-state:paused}
-.bmap:hover *,.bmap:focus-within *{animation-play-state:running}
 </style>
 <g class="night">
 <path d="M98 11a10 10 0 1 0 11 15 8 8 0 1 1-11-15Z" class="am"/>

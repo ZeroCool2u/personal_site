@@ -91,13 +91,6 @@ fn status(stops: &[Stop]) -> String {
     }
 }
 
-const SVG_STYLE: &str = "<style>.lift{font:400 11px ui-monospace,\"SF Mono\",Menlo,Consolas,monospace;max-width:100%;height:auto}\
-.lift .b{fill:var(--bg,#F6F3EC);stroke:var(--ink,#1D1B18);stroke-width:1.3}.lift .s{fill:var(--surface,#EDE8DC);stroke:var(--ink,#1D1B18);stroke-width:1}\
-.lift .t,.lift .sp,.lift .cn{fill:none;stroke:var(--ink,#1D1B18)}.lift .t,.lift .sp{stroke-width:1.5}.lift .sp{stroke-dasharray:3 2.5}.lift .cn{stroke-dasharray:2 2}\
-.lift .o,.lift .sq{fill:var(--bg,#F6F3EC);stroke:var(--ink,#1D1B18);stroke-width:1.4}.lift .sq{stroke-dasharray:2 1.5}\
-.lift .k{fill:var(--ink,#1D1B18)}.lift .kb{fill:var(--ink,#1D1B18);font-weight:700}.lift .m{fill:var(--muted,#5B554A);font-size:10px}\
-.lift .r{stroke:var(--border,#D4CCBC);stroke-width:1}</style>";
-
 /// The panel as drawn inside the car: one stop for every button, and nothing else.
 pub fn lift_panel_svg() -> String {
     let stops: Vec<Stop> = stops().into_iter().filter(|s| s.button.is_some()).collect();
@@ -105,8 +98,7 @@ pub fn lift_panel_svg() -> String {
     let h = 46 + rows * 30 + 14;
     let mut o = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 {h}\" width=\"320\" height=\"{h}\" role=\"img\" aria-labelledby=\"lp-t lp-d\" class=\"lift\">\n\
-         <title id=\"lp-t\">The lift panel</title>\n<desc id=\"lp-d\">A lift shaft with {rows} stops, one for each button on the panel. The car is at the ground floor.</desc>\n{SVG_STYLE}\n\
-         <rect x=\"1\" y=\"1\" width=\"318\" height=\"{}\" rx=\"3\" class=\"b\"/>\n<rect x=\"1\" y=\"1\" width=\"318\" height=\"26\" class=\"s\"/>\n\
+         <title id=\"lp-t\">The lift panel</title>\n<desc id=\"lp-d\">A lift shaft with {rows} stops, one for each button on the panel. The car is at the ground floor.</desc>\n         <rect x=\"1\" y=\"1\" width=\"318\" height=\"{}\" rx=\"3\" class=\"b\"/>\n<rect x=\"1\" y=\"1\" width=\"318\" height=\"26\" class=\"s\"/>\n\
          <text x=\"12\" y=\"18\" class=\"kb\">LIFT · CAR 01</text>\n<text x=\"308\" y=\"18\" text-anchor=\"end\" class=\"m\">PANEL · {rows} BUTTONS</text>\n",
         h - 2
     );
@@ -142,8 +134,7 @@ pub fn lift_log_svg() -> String {
     let h = table + 92;
     let mut o = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 {h}\" width=\"320\" height=\"{h}\" role=\"img\" aria-labelledby=\"ll-t ll-d\" class=\"lift\">\n\
-         <title id=\"ll-t\">The lift log</title>\n<desc id=\"ll-d\">The same shaft with every recorded origin marked. {buttons} buttons, {origins} origins. {}.</desc>\n{SVG_STYLE}\n\
-         <rect x=\"1\" y=\"1\" width=\"318\" height=\"{}\" rx=\"3\" class=\"b\"/>\n<rect x=\"1\" y=\"1\" width=\"318\" height=\"26\" class=\"s\"/>\n\
+         <title id=\"ll-t\">The lift log</title>\n<desc id=\"ll-d\">The same shaft with every recorded origin marked. {buttons} buttons, {origins} origins. {}.</desc>\n         <rect x=\"1\" y=\"1\" width=\"318\" height=\"{}\" rx=\"3\" class=\"b\"/>\n<rect x=\"1\" y=\"1\" width=\"318\" height=\"26\" class=\"s\"/>\n\
          <text x=\"12\" y=\"18\" class=\"kb\">LIFT · CAR 01</text>\n<text x=\"308\" y=\"18\" text-anchor=\"end\" class=\"m\">LOG · {origins} ORIGINS</text>\n",
         escape(&status(&stops).to_lowercase()),
         h - 2
@@ -267,7 +258,7 @@ pub fn value(name: &str, format: Format) -> Option<(bool, String)> {
         ("map", Format::Html) => (
             true,
             format!(
-                "<figure class=\"map\">\n{MAP_SVG}\n<figcaption>The building in cross-section. Every room is a link. Point at it and it wakes up.</figcaption>\n</figure>"
+                "<figure class=\"map\">\n{MAP_SVG}\n<figcaption>The building in cross-section. Every room is a link. <label class=\"pause\"><input type=\"checkbox\" class=\"still\"> Pause the building</label></figcaption>\n</figure>"
             ),
         ),
         ("sign", Format::Html) => (true, format!("<figure class=\"sign\">\n{SIGN_SVG}\n</figure>")),
@@ -332,8 +323,11 @@ mod tests {
                 assert!(is_keyframe_step || selector.split(',').all(|s| s.trim().starts_with(root)), "unscoped rule in a drawing: {line}");
             }
         }
-        // Nothing in the drawing moves until somebody points at it or tabs into it.
-        assert!(MAP_SVG.contains(".bmap *{animation-play-state:paused}"));
+        // Anything that moves for more than five seconds needs a way to stop it (WCAG 2.2.2).
+        let (_, figure) = value("map", Format::Html).unwrap();
+        assert!(figure.contains("class=\"still\"") && figure.contains("Pause the building"));
+        assert!(crate::html::STYLE.contains(".map:has(.still:checked) .bmap *{animation-play-state:paused}"));
+        assert!(MAP_SVG.contains("@media (prefers-reduced-motion:no-preference)"));
     }
 
     #[test]

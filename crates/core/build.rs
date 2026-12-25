@@ -16,6 +16,12 @@ fn main() {
             panic!("content/ has {} problem(s); see the warnings above", problems.len());
         }
     };
+    // The stylesheet is served as its own file and cached for a year, so its address has to
+    // change whenever its contents do. FNV-1a, because it is ten lines and needs no crate.
+    let css = std::fs::read(manifest.join("src/style.css")).unwrap();
+    println!("cargo:rerun-if-changed=src/style.css");
+    let hash = css.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0000_0100_0000_01b3));
+    println!("cargo:rustc-env=SITE_STYLE_HASH={:010x}", hash & 0xff_ffff_ffff);
     // The colophon states which compiler built the site, so ask the one doing it.
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
     let version =

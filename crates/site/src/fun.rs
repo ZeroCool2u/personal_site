@@ -36,7 +36,7 @@ pub fn fortune_page(v: &Visit) -> Result<Response> {
     doc = doc.para(format!("The building did not write the fortune and would not have dared. There are {count} slips in the bowl.")).links(
         vec![
             Link::new("Take another", "/fortune", "they are free"),
-            Link::new(format!("Where it was said: the {}", slip.room.title), slip.room.path(), slip.room.blurb),
+            Link::new(format!("Where it was said: {}", slip.room.title), slip.room.path(), slip.room.blurb),
             Link::new("Back to the front desk", "/desk", ""),
         ],
     );

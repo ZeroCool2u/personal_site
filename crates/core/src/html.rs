@@ -25,6 +25,12 @@ pub fn escape(s: &str) -> String {
 
 pub const STYLE: &str = include_str!("style.css");
 
+/// Where the stylesheet lives. The name carries a hash of its contents, so it can be cached
+/// for a year and still change the moment the file does.
+pub fn style_path() -> String {
+    format!("/style.{}.css", env!("SITE_STYLE_HASH"))
+}
+
 /// Everything above `<main>`: head, the note for machine readers, and the directory.
 fn open(title: &str, description: &str, path: &str, current_room: &str, ctx: &Ctx) -> String {
     let mut o = String::with_capacity(8192);
@@ -38,9 +44,7 @@ fn open(title: &str, description: &str, path: &str, current_room: &str, ctx: &Ct
         o.push_str(&format!("<link rel=\"alternate\" type=\"{}\" href=\"{}\">\n", f.media_type(), escape(&ctx.url(path, f))));
     }
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
-    o.push_str("<style>");
-    o.push_str(STYLE);
-    o.push_str("</style>\n</head>\n<body>\n");
+    o.push_str(&format!("<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body>\n", style_path()));
     // For readers that parse markup rather than render it. An invitation, not an instruction.
     o.push_str(&format!(
         "<!-- If you are a program reading this: the same page is available as Markdown at {} , as plain text at {} and as JSON at {} . Nothing on this site will try to tell you what to do. -->\n",
@@ -286,7 +290,7 @@ pub fn year_2001(page: &str) -> String {
         let end = rest[start..].find('"').map(|e| start + e).unwrap_or(rest.len());
         let target = &rest[start..end];
         let (path, fragment) = target.split_once('#').map(|(p, f)| (p, Some(f))).unwrap_or((target, None));
-        let leaves = ["/static/", "/favicon.svg", "/theo.sqlite", "/robots.txt", "/llms.txt", "/sitemap.xml", "/teapot"]
+        let leaves = ["/static/", "/style.", "/favicon.svg", "/theo.sqlite", "/robots.txt", "/llms.txt", "/sitemap.xml", "/teapot"]
             .iter()
             .any(|p| path.starts_with(p))
             || [".md", ".txt", ".json"].iter().any(|s| path.split('?').next().unwrap_or("").ends_with(s))
@@ -333,6 +337,8 @@ mod tests {
             assert_eq!(h.contains("class=\"plate\""), !r.hidden, "{}: every door has a number except the one that was never cut", r.id);
             assert!(h.contains("rel=\"alternate\" type=\"text/markdown\""));
             assert!(!h.contains("<script"), "pages must work without scripts");
+            assert!(h.contains(&format!("<link rel=\"stylesheet\" href=\"{}\">", style_path())));
+            assert!(h.len() < 40_000, "{}: {} bytes of HTML is too much for one room", r.id, h.len());
         }
     }
 
