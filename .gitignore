@@ -28,3 +28,19 @@ public/theo.sqlite
 
 # built by scripts/build-rust.sh from crates/fog
 public/static/fog/
+
+# source audio supplied by the owner for the model's authors; never committed
+llm/*.7z
+llm/*.zip
+llm/clips/
+llm/source/
+llm/**/*.wav
+llm/**/*.wem
+llm/**/*.ogg
+llm/**/*.mp3
+llm/**/*.flac
+# audio the site serves is uploaded at deploy time, not kept in git
+public/static/**/*.wav
+public/static/**/*.wem
+public/static/**/*.ogg
+public/static/**/*.mp3
