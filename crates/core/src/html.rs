@@ -157,11 +157,16 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         _ = writeln!(o, "<a href=\"/guestbook\"{here}>Guestbook</a>");
     }
     o.push_str("</nav>\n");
-    // And a place kept for the strip that shows who else is here.
-    if SITE.presence {
-        o.push_str("<div class=\"flyway\" data-crossing aria-hidden=\"true\"></div>\n");
-    }
     o
+}
+
+// Reserve the crossing in the same place it will be drawn. Only a content
+// file can set a location. A plain document always gets the footer position.
+const WIRE_MARKER: &str = "<p>{{live:wire}}</p>";
+const WIRE: &str = r#"<div class="flyway" data-crossing aria-hidden="true"></div>"#;
+
+fn wire() -> &'static str {
+    if SITE.presence { WIRE } else { "" }
 }
 
 fn close(updated: Option<&str>, ctx: &Ctx) -> String {
@@ -236,10 +241,20 @@ pub fn page(page: &'static Page, ctx: &Ctx) -> String {
         _ = writeln!(o, "<p class=\"lede\">{}</p>", escape(page.summary));
     }
     o.push_str("<div class=\"prose\">\n");
-    o.push_str(page.html);
+    let placement = page.html.split_once(WIRE_MARKER);
+    if let Some((above, below)) = placement {
+        o.push_str(above);
+        o.push_str(wire());
+        o.push_str(below);
+    } else {
+        o.push_str(page.html);
+    }
     o.push_str("</div>\n");
     o.push_str(&checks(page, ctx));
     o.push_str("</main>\n");
+    if placement.is_none() {
+        o.push_str(wire());
+    }
     o.push_str(&close(Some(page.updated), ctx));
     o
 }
@@ -250,6 +265,7 @@ pub fn plain_page(title: &str, description: &str, path: &str, body_html: &str, c
     let current = path.trim_matches('/');
     let mut o = open(&format!("{title} · {}", SITE.name), description, path, current, None, ctx);
     _ = writeln!(o, "<main id=\"main\">\n<h1>{}</h1>\n<div class=\"prose\">\n{body_html}</div>\n</main>", escape(title));
+    o.push_str(wire());
     o.push_str(&close(None, ctx));
     o
 }
@@ -338,6 +354,25 @@ mod tests {
             assert!(!h.contains("{{") || h.contains("{{live:"), "{}: an unknown marker survived", p.id);
             assert!(h.len() < 40_000, "{}: {} bytes of HTML is too much for one page", p.id, h.len());
             assert_eq!(h.matches(WEIGHT_SLOT).count(), 1);
+        }
+    }
+
+    #[test]
+    fn the_wire_holds_one_place_below_the_title() {
+        for p in world::PAGES {
+            let h = page(p, &ctx());
+            assert!(!h.contains(WIRE_MARKER));
+            assert_eq!(h.matches(WIRE).count(), usize::from(SITE.presence));
+            if let Some((above, below)) = h.split_once(WIRE) {
+                assert!(above.contains("</h1>"));
+                assert_eq!(below.contains("</main>"), p.html.contains(WIRE_MARKER));
+                assert!(below.contains("<footer"));
+            }
+        }
+        let plain = plain_page("A", "B", "/a", "<p>Hello</p>", &ctx());
+        assert_eq!(plain.matches(WIRE).count(), usize::from(SITE.presence));
+        if let Some((above, below)) = plain.split_once(WIRE) {
+            assert!(above.contains("</main>") && below.contains("<footer"));
         }
     }
 

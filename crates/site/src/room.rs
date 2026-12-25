@@ -249,6 +249,20 @@ impl DurableObject for Room {
                 };
                 Response::from_json(&json!({ "told": self.ask(g, now, None).await }))
             }
+            // Dry ice went in. If somebody was asking for some, that is so much less to ask
+            // for, and when it is enough the request is over: nobody new is told of it.
+            (Method::Post, "/fed") => {
+                let fed = asked("g").and_then(|g| g.parse::<f32>().ok()).filter(|g| g.is_finite() && *g > 0.0).unwrap_or(0.0);
+                if let Some(mut jump) = self.jump(now).await {
+                    jump.g -= fed;
+                    if jump.g > 0.0 {
+                        let _ = self.state.storage().put("jump", jump.to_text()).await;
+                    } else {
+                        let _ = self.state.storage().delete("jump").await;
+                    }
+                }
+                Response::ok("")
+            }
             (Method::Post, "/catch") => Response::from_json(&match self.land(now).await {
                 Some(plane) => json!({ "caught": true, "from": plane.from, "flew_ms": now.saturating_sub(plane.at) }),
                 None => json!({ "caught": false }),
@@ -425,6 +439,14 @@ pub async fn throw(v: &Visit, env: &Env) -> Result<Response> {
     respond_doc(&doc, status, v)
 }
 
+/// Tell the room that dry ice went in, so that a standing request for some is brought up
+/// to date. Nothing depends on the answer.
+pub async fn fed(env: &Env, grams: f64) {
+    if SITE.presence {
+        let _ = ask(env, Method::Post, &format!("/fed?g={grams:.1}")).await;
+    }
+}
+
 /// Ask for dry ice from outside any window: a script whose page has shut down, asking the
 /// people who have the site open. `clock` is the speed it wanted.
 pub async fn jump(v: &Visit, env: &Env, clock: Option<&str>) -> Result<Response> {
@@ -433,7 +455,8 @@ pub async fn jump(v: &Visit, env: &Env, clock: Option<&str>) -> Result<Response>
         return no;
     }
     let wanted = clock::parse(clock);
-    let have = v.ctx.fog.grams();
+    // Read afresh: a pellet somebody dropped a second ago may be what makes this unnecessary.
+    let have = crate::state::fog(env, true).await.grams();
     let short = match site_core::processor::short(wanted, have) {
         site_core::processor::Short::Never => {
             let doc = Doc::new("Not asked", "/jump").para(format!(

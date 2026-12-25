@@ -7,9 +7,19 @@ use worker::{Env, Method, Response, Result};
 
 use crate::state;
 
+thread_local! {
+    /// The key, once it has been read: deriving its public half is the slow part of signing.
+    static READ: std::cell::RefCell<Option<std::rc::Rc<receipt::Key>>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The key receipts are signed with, if this copy of the site has been given one.
-fn key(env: &Env) -> Option<receipt::Key> {
-    env.secret("RECEIPT_KEY").ok().and_then(|s| receipt::Key::from_hex(&s.to_string()))
+fn key(env: &Env) -> Option<std::rc::Rc<receipt::Key>> {
+    if let Some(key) = READ.with(|k| k.borrow().clone()) {
+        return Some(key);
+    }
+    let key = std::rc::Rc::new(env.secret("RECEIPT_KEY").ok().and_then(|s| receipt::Key::from_hex(&s.to_string()))?);
+    READ.with(|k| *k.borrow_mut() = Some(key.clone()));
+    Some(key)
 }
 
 /// A plain-text answer that nothing downstream rewrites: what is signed has to arrive as
@@ -62,18 +72,28 @@ pub async fn give(env: &Env, origin: &str, method: &Method, asked: Option<&str>)
     let Some(key) = key(env) else {
         return plain("Receipts are not being signed on this copy of the site.\n".to_string(), 503, "no-store");
     };
-    // The ice is read afresh, and the time on the receipt is the time it was read at.
-    let (pool, now) = state::fog_now(env).await;
+    // The ice is read afresh, and the time on the receipt is the time it was read at. If
+    // it cannot be read there is no receipt: nothing remembered from before is signed.
+    let Ok((pool, now)) = state::fog_now(env).await else {
+        return plain(
+            "The dry ice could not be reached just now, so there is nothing to sign. Try again in a minute.\n".to_string(),
+            503,
+            "no-store",
+        );
+    };
     let wanted = clock::parse(asked);
     let r = clock::read(wanted, pool.grams());
-    let have = (r.grams * 10.0).floor() / 10.0;
+    // The last of a pellet is less than a tenth of a gram for minutes, and it is not none.
+    let have = if r.grams > 0.0 && r.grams < 0.1 { "under 0.1".to_string() } else { format!("{:.1}", (r.grams * 10.0).floor() / 10.0) };
     let (status, body) = match receipt::earned(r) {
+        // A HEAD is owed the headers; signing is work nobody would see.
+        Ok(_) if *method == Method::Head => (200, String::new()),
         Ok(need) => (200, key.sign(&receipt::lines(origin, now, r, &pool, need, &key))),
         Err(receipt::Refusal::Tripped) => (
             503,
             match r.minimum_g() {
                 Some(need) => format!(
-                    "No receipt: the processor has shut down. {} needs {need} g of dry ice and there are {have:.1} g in the site.\nDrop some in ({origin}/fog) and ask again.\n",
+                    "No receipt: the processor has shut down. {} needs {need} g of dry ice and there are {have} g in the site.\nDrop some in ({origin}/fog) and ask again.\n",
                     clock::label(wanted)
                 ),
                 None => format!(
@@ -93,7 +113,7 @@ pub async fn give(env: &Env, origin: &str, method: &Method, asked: Option<&str>)
         Err(receipt::Refusal::SteppedDown { held }) => (
             409,
             format!(
-                "No receipt for {}: it needs {} g of dry ice and there are {have:.1} g, so the page is running at {}.{}\n",
+                "No receipt for {}: it needs {} g of dry ice and there are {have} g, so the page is running at {}.{}\n",
                 clock::label(wanted),
                 r.minimum_g().unwrap_or_default(),
                 clock::label(r.effective),

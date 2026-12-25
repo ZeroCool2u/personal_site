@@ -258,14 +258,102 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 }
 @media(max-width:30rem){.cpu-trip{column-gap:.58rem;padding-inline:.6rem}.cpu-trip .cpu-fan{width:2rem;height:2rem}}
 
-/* The wire, page top to page end. Scoped so it can follow the shared stylesheet. */
+/* The cut-out. The fan itself is the key. Its readout holds one line
+   for the wire and one for the real-time check, even before it connects. */
+.cpu-jump{display:grid;grid-template-columns:max-content 1fr auto;gap:.55rem .95rem;align-items:center}
+.cpu-jump .cpu-ask{
+ display:flex;align-items:center;text-align:left;gap:.48rem;border-radius:.42rem;
+ font:inherit;white-space:nowrap;padding:.26rem .7rem .26rem .26rem;
+ background:linear-gradient(135deg,#ffe4a0,#fdb452);color:#392313;
+ border:1px solid #381e0c;box-shadow:inset 0 1px #fff5c6,0 2px #190e0b}
+.cpu-ask span span{display:block;margin-top:.13rem}
+.cpu-jump .cpu-fan{opacity:1}
+.cpu-ask b{display:block;min-width:14ch;font-size:.82rem}
+.cpu-jump .cpu-spec b{font-size:.9rem}
+.cpu-jump .cpu-ask:hover:not(:disabled,[aria-disabled=true]){filter:brightness(1.1)}
+.cpu-jump .cpu-ask:active{box-shadow:inset 0 2px 2px #865131}
+.cpu-jump .cpu-ask:disabled{filter:grayscale(.84);cursor:default}
+.cpu-jump :focus-visible{outline-color:#fff}
+.cpu-jump .cpu-ask[aria-disabled=true]{cursor:progress}
+.cpu-wait{
+ grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:.5rem;
+ border-top:1px solid #ffffff38;padding-top:.47rem;color:#ffe4c5;line-height:1.45;min-height:1.62rem}
+.cpu-wait::before{content:"";flex:none;width:.48rem;height:.48rem;border-radius:50%;background:#ff835d;box-shadow:0 0 0 2px #241309}
+.cpu-tick{flex:none;color:#ffda79;margin-left:auto}
+.cpu-jump[data-jump=waiting] .cpu-wait::before{background:#ffc353;box-shadow:0 0 8px #ffba3e}
+.cpu-jump[data-jump=turn]{background:linear-gradient(105deg,#254941,#132923);border-color:#6be7ad;--signal:#aeffdb}
+.cpu-jump[data-jump=turn] .cpu-ask{background:#a0f4ca}
+.cpu-jump[data-jump=turn] .cpu-wait{color:#b6ffdc}
+.cpu-jump[data-jump=turn] .cpu-wait::before{background:#6fffbd;box-shadow:0 0 9px #3eff86}
+@media(prefers-reduced-motion:no-preference){
+ .cpu-jump[data-jump=turn] .rotor{animation:cooler 1.15s cubic-bezier(.58,0,.92,.6)}
+}
+@media(max-width:36rem){
+ .cpu-jump{grid-template-columns:auto 1fr;gap:.4rem .55rem}
+ .cpu-jump .cpu-spec{justify-self:end;text-align:right}
+ .cpu-jump .cpu-spec b{font-size:.8rem}
+ .cpu-jump .cpu-reset{grid-column:1/-1;padding-block:.32rem}
+ .cpu-jump .cpu-wait{min-height:2.75rem}
+}
+@media(max-width:22rem){
+ .cpu-jump{column-gap:.22rem;padding-inline:.42rem}
+ .cpu-jump .cpu-ask{gap:.24rem;padding-inline:.15rem .3rem}
+ .cpu-jump .cpu-spec b,.cpu-ask b{font-size:.75rem}
+}
+@media(scripting:none){
+ .cpu-jump .cpu-ask{background:none;border:0;box-shadow:none}
+ .cpu-ask>span,.cpu-wait{display:none}
+}
+.oc-trip .act[action="/fog"]{display:inline-block;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.oc-trip .act[action="/fog"] button{white-space:normal;line-height:1.4}
+
+/* A single lamp under the water tower. The button includes the sign,
+   the lit window and the space between them. */
+.flyway .fw-signal,.flyway .fw-help{
+ position:absolute;z-index:1;right:0;margin:0;border:0;font:600 .78rem/1.3 var(--mono)}
+.flyway .fw-signal{display:flex;align-items:center;justify-content:flex-end;top:62px;height:46px;
+ padding:0 47px 0 0;isolation:isolate;background:none;color:#ffdb87}
+.fw-signal span{position:relative;background:#2a2117;border:1px solid #ffbf4f;
+ border-radius:4px;padding:.31rem .46rem;box-shadow:0 2px 3px #281e1766;text-decoration:underline;text-underline-offset:2px}
+.fw-signal span::after{content:"";position:absolute;top:50%;left:100%;width:17px;height:10px;
+ border-top:2px solid #ffcb67;border-right:2px solid #ffcb67}
+.fw-signal i{position:absolute;right:15px;top:22px;width:18px;height:17px;
+ background:linear-gradient(#462b17,#462b17) center/2px 100% no-repeat,
+ linear-gradient(#462b17,#462b17) center/100% 2px no-repeat,#fff2a6;
+ border:2px solid #442719;box-shadow:0 0 2px 1px #fff1ac,0 0 8px 4px #ffac25,0 0 21px 9px #ff8a00c9}
+.fw-signal:hover span,.fw-signal:focus-visible span{background:#ffcd61;color:#251d11}
+.flyway .fw-help{
+ display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:3px 10px;top:4px;right:52px;
+ min-height:100px;max-width:calc(100% - 58px);padding:8px 11px;background:#282219;
+ color:#fff3df;border:1px solid #ffd373;box-shadow:0 2px 5px #241b1788,inset 3px 0 #ffbf4f;border-radius:5px}
+.fw-request,.fw-note{grid-column:1/3}
+.fw-request{color:#ffdd91}
+.fw-note{font-weight:400}
+.fw-seconds{color:#ffdb87}
+.flyway .fw-help button{padding:.3rem .65rem;min-height:34px;font:inherit;line-height:1.3}
+.flyway .fw-add{background:#ffce70;color:#291c12;border:1px solid #ffde95;white-space:nowrap}
+.flyway .fw-add[aria-disabled=true]{color:#ecdabc;background:#514739;cursor:default}
+.flyway .fw-close{grid-column:3;grid-row:1/3;color:#ffe9bf;background:transparent;border:1px solid #a39274;font-size:1rem}
+.flyway .fw-help button:hover:not([aria-disabled=true]){background:#fff3bc;color:#272119}
+.flyway .fw-help :focus-visible,.flyway .fw-signal:focus-visible{outline-color:#fff}
+.flyway .fw-signal[hidden],.flyway .fw-help[hidden],.fw-signal[aria-expanded=true] span{display:none}
+@container(max-width:26rem){
+ .flyway .fw-help{grid-template-columns:1fr auto auto;font-size:.74rem;padding:5px 8px;gap:2px 5px}
+ .fw-request,.fw-note{grid-column:1/-1}
+ .flyway .fw-close{grid-row:3;grid-column:3}
+}
+
+/* The wire occupies the heading break on home or the space before the footer. */
+main>h1:first-child{margin-top:1.12rem}
+.flyway+h2,.flyway+.site-foot{margin-top:0;border-top:0}
+.flyway+.site-foot{padding-top:1rem}
 .flyway {
   --air:#a4cedc; --sky:#fae4bf; --water:#739ba6; --sun:#fff7d5;
   --ridge:#bdaf9b; --haze:#e7c9ac; --brick:#826962; --roof:#32474b;
   --rivets:#d6975b; --cord:#243943; --feather:#16354b; --bib:#fff9e8;
   --wing:#3e6977; --light:#ffda78; --glint:#f9edd4; --shadow:#614036;
   --outline:#fbf6e3; --beam:#ffe198;
-  margin:.7rem 0 0;position:relative;isolation:isolate;container-type:inline-size;color:var(--ink);
+  margin:1.8rem 0 0;position:relative;isolation:isolate;container-type:inline-size;color:var(--ink);
   font:.78rem/1.3 var(--mono);font-variant-numeric:tabular-nums;
 }
 @media(prefers-color-scheme:dark){
@@ -294,9 +382,9 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .fw-sky .fw-post {--top:#fff9dc;--back:#ffce6a;--front:#f18b23;--fold:#aa441c;--edge:#5e341d}
 .fw-sky .fw-old {--top:#fff1c2;--back:#eeb066;--front:#cc703c;--fold:#8e4129;--edge:#562c21}
 .y2k .fw-sky .fw-red{--top:#ffffac;--back:#eeff35;--front:#c2e434;--fold:#749822;--edge:#163803}
-.fw-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.2rem .8rem;border-bottom:1px solid var(--rule);padding:.18rem 0}
+.fw-controls{display:flex;align-items:center;justify-content:space-between;gap:.2rem .8rem;border-bottom:1px solid var(--rule);padding:.18rem 0}
 .flyway .fw-cast,.fw-end .fw-pass{
- display:inline-flex;align-items:center;gap:.5em;min-height:38px;padding:.32rem .2rem;
+ flex:none;display:inline-flex;align-items:center;gap:.5em;min-height:38px;padding:.32rem .2rem;
  font:600 .82rem/1.35 var(--mono);color:var(--accent);border:none;border-radius:2px;
  background:transparent;touch-action:manipulation;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none
 }
@@ -308,7 +396,7 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .flyway .fw-cast[aria-disabled=true],.flyway .fw-cast[aria-disabled=true]::before,.fw-end .fw-pass[aria-disabled=true]{color:var(--muted);cursor:default}
 .flyway .fw-cast:hover:not([aria-disabled=true]),.fw-end .fw-pass:hover:not([aria-disabled=true]){color:var(--ink);text-decoration:underline}
 .fw-cast svg,.fw-pass svg{width:1.55em;height:1.35em;flex:none}
-.flyway .fw-count{flex:auto;text-align:right;color:var(--muted);padding:.42rem .04rem;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.flyway .fw-count{flex:auto;display:flex;align-items:center;justify-content:flex-end;min-height:38px;text-align:right;color:var(--muted);padding:.12rem .04rem;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
 .flyway .fw-count:hover{color:var(--accent);text-decoration-color:currentColor}
 .fw-receipt{font-size:.76rem;flex:1;color:var(--muted)}
 .fw-receipt:empty{display:none}
@@ -321,16 +409,16 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .fw-end[hidden],form.act[action="/plane"][hidden]{display:none}
 .fw-edge{position:fixed;top:0;left:0;bottom:0;width:12px;overflow:hidden;pointer-events:none;z-index:0}
 .fw-edge svg{width:12px;height:36px;position:absolute;left:0;top:0;color:var(--accent)}
-.flyway+main>h1:first-child{margin-top:1.12rem}
+
 @container(max-width:21rem){
   .flyway .fw-count{font-size:.68rem}
   .flyway .fw-cast{font-size:.73rem}
 }
-@container(max-width:18.5rem){
+@container(max-width:20rem){
   .flyway .fw-cast svg{display:none}
 }
 @media(max-width:31rem){
- .flyway{font-size:.719rem;margin-top:.4rem}
+ .flyway{font-size:.719rem;margin-top:1.35rem}
  .flyway .fw-cast{font-size:.75rem;gap:.35em}
  .fw-controls{column-gap:.35rem}
 }

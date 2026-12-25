@@ -128,6 +128,11 @@ fn all(v: &Visit) -> Result<Response> {
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
         Link::new("llms.txt", "/llms.txt", "a short map for programs"),
         Link::new("site.nfo", "/site.nfo", "a release card"),
+        Link::new(
+            "The key that signs receipts",
+            format!("{}/.well-known/allowed-signers", v.ctx.origin),
+            "for checking an overclock receipt with ssh-keygen",
+        ),
     ]);
     if world::SITE.draft {
         others.push(Link::new("What is waiting", "/todo", "passages that have not been confirmed yet"));
@@ -263,6 +268,10 @@ async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Resp
         }
     };
     v.ctx.fog = state::fog(env, true).await;
+    // If somebody's page had shut down and was asking for ice, this is some of it.
+    if dropped {
+        room::fed(env, site_core::fog::PELLET_G).await;
+    }
     if v.format == Format::Html {
         let mut res = Response::empty()?.with_status(303);
         // The way back carries a mark that says "look again", so the page they land on is current.
@@ -366,6 +375,8 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         Some((run, problem)) => latch::place(&body, v.format, run, problem.as_deref(), &here_path, |h| bit_url(&v.ctx, v.format, h)),
         None => body,
     };
+    // Where a browser draws the skyline, a reader of text gets nothing at all, not a gap.
+    let body = if v.format == Format::Html { body } else { body.replace("{{live:wire}}\n\n", "") };
     // A page may carry the line that says how much dry ice there is and lets a visitor add to it.
     let body = match v.format {
         Format::Html => body.replacen(
@@ -632,7 +643,11 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/fog" => fog_drop(v, env, fields.get("back").cloned()).await,
             "/plane" => room::throw(v, env).await,
             "/plane/catch" => room::catch(v, env).await,
-            "/jump" => room::jump(v, env, fields.get("clock").map(String::as_str)).await,
+            // The speed may be in the form or in the address; a script tends to use the address.
+            "/jump" => {
+                let clock = fields.get("clock").or_else(|| v.query.get("clock")).cloned();
+                room::jump(v, env, clock.as_deref()).await
+            }
             _ => {
                 let doc = Doc::new("Nothing to post here", v.path.clone())
                     .para("This address only answers GET. Five addresses on this site take a POST: /guestbook/sign, /fog, /plane, /plane/catch and /jump.");
@@ -710,6 +725,10 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 files::header_range(v.query.get("range").map_or("", String::as_str))?
             } else if op.path == "/teapot" {
                 extras::teapot()?
+            } else if op.path == "/receipt" {
+                receipt::give(env, origin, &Method::Get, v.query.get("clock").map(String::as_str)).await?
+            } else if op.path == "/.well-known/allowed-signers" {
+                receipt::signers(env, &Method::Get)?
             } else if let Some(file) = files::serve(&op.path, &v.ctx.origin)? {
                 file
             } else if op.post {
@@ -731,7 +750,9 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
             }
             // The processor's reading is read out only to a caller who asked for a clock; on
             // every other answer it would be noise whenever there is dry ice in the site.
-            if v.query.contains_key("clock") {
+            // A receipt is signed text. Nothing may be put in front of it, or it would no
+            // longer be what was signed.
+            if v.query.contains_key("clock") && op.path != "/receipt" {
                 for name in [
                     "retry-after",
                     "x-clock-requested",

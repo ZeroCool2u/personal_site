@@ -47,7 +47,9 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
         "built" => env!("SITE_BUILT").to_string(),
         "pages" => PAGES.iter().filter(|p| !p.unlisted).count().to_string(),
         // The playable circuit is put in by the page itself before anything else is filled in.
-        "latch" | "lamp" | "fog" | "relay" => String::new(),
+        // The wire is put in by the page's own rendering, and a reader of text is told who
+        // is here on a page of its own, so the marker leaves nothing behind.
+        "latch" | "lamp" | "fog" | "relay" | "wire" => String::new(),
         "waiting" => SITE.waiting.to_string(),
         "origin" => facts.origin.clone(),
         "sqlite_bytes" => facts.sqlite_bytes.map_or_else(|| "some number of".to_string(), crate::html::thousands),

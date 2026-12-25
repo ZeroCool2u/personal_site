@@ -193,22 +193,32 @@ thread_local! {
 
 /// The dry ice in the site. Read from the database at most every ten seconds per isolate,
 /// so a page does not wait on storage for decoration. Storage trouble means no fog, not an error.
-/// The dry ice read afresh, with the moment it was read at. For anything that puts a time
-/// beside an amount of ice and signs the two together.
-pub async fn fog_now(env: &Env) -> (site_core::fog::Pool, u64) {
-    let pool = fog(env, true).await;
-    // `fog` works the pool out at the moment it is called, before it waits on the
-    // database, and remembers the drops it read. The same drops are aged to one stated
-    // moment here, so the amount and the time on a receipt belong to each other.
+/// When each live pellet went in, read from the database now. Nothing is remembered and
+/// nothing remembered is used.
+async fn pellets(env: &Env) -> Result<Vec<u64>> {
+    let db = db(env).await?;
+    let since = number(now_ms().saturating_sub(site_core::fog::LIFETIME_MS));
+    let rows = query!(&db, "SELECT at FROM pellets WHERE at > ?1 ORDER BY at", since)?.all().await?.results::<At>()?;
+    Ok(rows.iter().map(|r| whole(r.at)).collect())
+}
+
+/// The dry ice read afresh, with the moment it was read at: for anything that puts a time
+/// beside an amount of ice and signs the two together. The moment is taken after the
+/// database has answered, and the pool is aged to exactly that moment.
+///
+/// # Errors
+///
+/// When the database cannot be read. What this copy of the site happens to remember from
+/// an earlier request is never used instead.
+pub async fn fog_now(env: &Env) -> Result<(site_core::fog::Pool, u64)> {
+    let dropped = pellets(env).await?;
     let now = now_ms();
-    match PELLETS.with(|p| p.borrow().clone()) {
-        Some((dropped, _)) => (site_core::fog::Pool::at(now, &dropped), now),
-        None => (pool, now),
-    }
+    PELLETS.with(|p| *p.borrow_mut() = Some((dropped.clone(), now)));
+    Ok((site_core::fog::Pool::at(now, &dropped), now))
 }
 
 pub async fn fog(env: &Env, fresh: bool) -> site_core::fog::Pool {
-    use site_core::fog::{LIFETIME_MS, Pool};
+    use site_core::fog::Pool;
     let now = now_ms();
     // Somebody who has just dropped a pellet is shown the truth, not what this copy of the
     // site happened to remember from a few seconds ago.
@@ -217,16 +227,8 @@ pub async fn fog(env: &Env, fresh: bool) -> site_core::fog::Pool {
     {
         return Pool::at(now, &dropped);
     }
-    let attempt = async {
-        let db = db(env).await?;
-        query!(&db, "SELECT at FROM pellets WHERE at > ?1 ORDER BY at", number(now.saturating_sub(LIFETIME_MS)))?
-            .all()
-            .await?
-            .results::<At>()
-    };
-    match attempt.await {
-        Ok(rows) => {
-            let dropped: Vec<u64> = rows.iter().map(|r| whole(r.at)).collect();
+    match pellets(env).await {
+        Ok(dropped) => {
             PELLETS.with(|p| *p.borrow_mut() = Some((dropped.clone(), now)));
             Pool::at(now, &dropped)
         }

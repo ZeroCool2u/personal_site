@@ -324,6 +324,17 @@ fn charge(r: Reading, pool: &Pool, here: &str) -> String {
 fn trip_panel(r: Reading, here: &str) -> String {
     let target = label(r.requested);
     let back = escape(here);
+    if let Some(g) = r.minimum_g().filter(|_| crate::world::SITE.presence) {
+        return format!(
+            r#"<div class="cpu cpu-trip cpu-jump" role="group" aria-label="Simulated page processor at shutdown" data-need="{g:.1}" data-target="{:.2}" data-retry="{COOL_S}">
+<button class="cpu-ask" type="button" disabled aria-describedby="cpu-report">{FAN}<span><b>Ask for a jump</b><span>{g:.1} g needed</span></span></button>
+<span class="cpu-spec"><b>CPU OFF · {target}</b><span>Trip at {TRIP_C:.0} °C</span></span>
+<a class="cpu-reset" href="{back}" rel="nofollow">Restart at stock</a>
+<div class="cpu-wait"><span id="cpu-report" role="status">You can add dry ice below.</span><span class="cpu-tick" aria-hidden="true"></span></div>
+</div>"#,
+            r.requested
+        );
+    }
     format!(
         r#"<div class="cpu cpu-trip" role="group" aria-label="Simulated page processor at shutdown">
 {FAN}<span class="cpu-spec"><b>CPU OFF</b><span>Thermal trip</span></span>
@@ -382,7 +393,14 @@ pub fn shutdown(r: Reading) -> [String; 2] {
             let _ = write!(what, " Even a full pot of dry ice cannot hold {target}.");
         }
     }
-    [what, format!("The page asks for {COOL_S} seconds to cool. Restart at stock to run it again.")]
+    let then = if r.needed_g.is_some() && crate::world::SITE.presence {
+        format!(
+            "Ask for a jump and the fan will check for ice every {COOL_S} seconds for a minute. You can also add a 10 g pellet yourself."
+        )
+    } else {
+        format!("The page asks for {COOL_S} seconds to cool. Restart at stock to run it again.")
+    };
+    [what, then]
 }
 
 #[cfg(test)]
@@ -514,12 +532,15 @@ mod tests {
     }
 
     #[test]
-    fn a_trip_stops_the_fan_and_offers_only_restart() {
+    fn a_trip_offers_a_jump_only_if_ice_can_help() {
         for r in [read(3.0, 0.0), read(4.5, 640.0)] {
             let s = control(r, &fresh(64), "/?h=Ss&theme=2001");
             assert!(s.contains("CPU OFF") && s.contains("90 °C"));
             assert!(s.contains("href=\"/?h=Ss&amp;theme=2001\""));
             assert!(!s.contains("cpu-up") && !s.contains("<form") && !s.contains("data-pot"));
+            let can_ask = crate::world::SITE.presence && r.minimum_g().is_some();
+            assert_eq!(s.contains("Ask for a jump"), can_ask);
+            assert_eq!(s.contains(r#"data-need="11.6" data-target="3.00" data-retry="20""#), can_ask);
             assert!(shutdown(r)[0].contains("90 °C"));
             assert_eq!(body_attrs(r), r#" class="oc-trip""#);
         }

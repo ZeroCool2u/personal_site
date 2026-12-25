@@ -13,6 +13,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256, Sha512};
+use zeroize::Zeroize as _;
 
 /// What the signature is for. A signature made for a receipt is good for nothing else.
 pub const NAMESPACE: &str = "overclock-receipt";
@@ -37,14 +38,17 @@ impl Key {
     #[must_use]
     pub fn from_hex(hex: &str) -> Option<Key> {
         let hex = hex.trim();
-        if hex.len() != 64 || !hex.is_ascii() {
+        // Sixty-four hex digits and nothing else. The standard parser would take a sign.
+        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         let mut seed = [0_u8; 32];
         for (i, byte) in seed.iter_mut().enumerate() {
             *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
         }
-        Some(Key(SigningKey::from_bytes(&seed)))
+        let key = Key(SigningKey::from_bytes(&seed));
+        seed.zeroize();
+        Some(key)
     }
 
     /// The public half as SSH writes it.
@@ -130,6 +134,10 @@ pub fn earned(r: Reading) -> Result<f64, Refusal> {
 /// millisecond at which what is left is no longer more than that.
 #[must_use]
 pub fn holds_ms(pool: &Pool, need: f64) -> u64 {
+    // A speed that needs no ice is not being held by any.
+    if need <= 0.0 {
+        return 0;
+    }
     let (mut lo, mut hi) = (0, pool.gone_in_ms());
     while lo < hi {
         let mid = lo.midpoint(hi);
@@ -245,6 +253,7 @@ A05/n2irM+Jhu9v8Ek4/8u0FFWo6kpDq11DP5RAQ==\n\
     fn a_key_is_sixty_four_hex_characters_or_nothing() {
         assert!(Key::from_hex(&format!("  {SEED}\n")).is_some(), "the secret may carry a newline");
         assert!(Key::from_hex("").is_none() && Key::from_hex(&SEED[2..]).is_none() && Key::from_hex(&SEED.replace('0', "g")).is_none());
+        assert!(Key::from_hex(&format!("+a{}", &SEED[2..])).is_none(), "a sign is not a hex digit, whatever the parser thinks");
     }
 
     #[test]
@@ -260,5 +269,6 @@ A05/n2irM+Jhu9v8Ek4/8u0FFWo6kpDq11DP5RAQ==\n\
         let fresh = Pool { ages_ms: vec![0; 6] };
         assert_eq!(holds_ms(&fresh, clock::needed_g(3.5).unwrap()), 113_693);
         assert_eq!(holds_ms(&Pool::default(), 11.6), 0);
+        assert_eq!(holds_ms(&fresh, 0.0), 0, "a speed that needs no ice is not held by it");
     }
 }

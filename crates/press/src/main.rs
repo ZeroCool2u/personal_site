@@ -22,8 +22,10 @@ CREATE VIRTUAL TABLE search USING fts5(page UNINDEXED, title, body, tokenize = '
 /// The offline copy has no clock and no visitors, so the few passages that are computed
 /// per request are replaced with a plain note saying what stands there on the site.
 fn offline(text: &str) -> String {
+    // The skyline is a drawing; in the offline copy there is nothing to say in its place.
+    let text = &text.replace("{{live:wire}}\n\n", "");
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+    let mut rest = text.as_str();
     while let Some(start) = rest.find("{{live:") {
         out.push_str(&rest[..start]);
         if let Some(end) = rest[start..].find("}}") {

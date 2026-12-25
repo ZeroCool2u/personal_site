@@ -28,18 +28,29 @@ strip.innerHTML=`
     <path class="fw-trail" fill="none" stroke="var(--outline)" stroke-width="1.55" stroke-linecap="round" stroke-dasharray="2 6"/>
     <g class="fw-paper"></g>
   </svg>
+  <button class="fw-signal" type="button" hidden aria-controls="fw-help" aria-expanded="false">
+    <span>Jump needed</span><i aria-hidden="true"></i>
+  </button>
+  <div class="fw-help" id="fw-help" role="group" aria-labelledby="fw-request" hidden>
+    <b class="fw-request" id="fw-request"></b>
+    <span class="fw-note" role="status"></span>
+    <span class="fw-seconds" aria-hidden="true"></span>
+    <button type="button" class="fw-add">Add 10 g</button>
+    <button type="button" class="fw-close" aria-label="Close jump request">×</button>
+  </div>
+  <span class="fw-alert fw-sr" role="status"></span>
   <div class="fw-controls">
     <button class="fw-cast" type="button" aria-disabled="true" title="Click to throw. Hold for a harder throw.">${icon}<span>Throw a plane</span></button>
     <span class="fw-receipt" aria-hidden="true"></span>
     <a class="fw-count" href="/here">Who is here?</a>
   </div>
-  <span class="fw-sr" role="status" aria-atomic="true"></span>
+  <span class="fw-sr fw-flight" role="status" aria-atomic="true"></span>
   <span class="fw-sr fw-positions"></span>`;
 const q = sel=>strip.querySelector(sel);
 const sky=q(".fw-sky"), city=q(".fw-city"), line=q(".fw-line"), ticks=q(".fw-ticks");
 const flock=q(".fw-birds"), sheet=q(".fw-paper"), trail=q(".fw-trail");
 const cast=q(".fw-cast"), caption=q(".fw-cast span"), receipt=q(".fw-receipt");
-const who=q(".fw-count"), announce=q('[role="status"]'), positions=q(".fw-positions");
+const who=q(".fw-count"), announce=q(".fw-flight"), positions=q(".fw-positions");
 const foot=document.createElement("div");
 foot.className="fw-end";
 foot.hidden=true;
@@ -49,8 +60,7 @@ const form=document.querySelector('form.act[action="/plane"]');
 const main=document.querySelector(".wrap main");
 const slot=document.querySelector(".flyway[data-crossing]");
 if(slot) slot.replaceWith(strip);
-else if (main) main.before(strip);
-else document.querySelector(".bench")?.after(strip);
+else main?.after(strip);
 document.querySelector(".site-foot")?.prepend(foot);
 
 // An ink skyline on two banks. Only real windows elsewhere light the little panes.
@@ -534,3 +544,184 @@ else reduce.addListener(motion);
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(fit).observe(strip);
 else window.addEventListener("resize",fit);
 fit();updateControls();
+
+
+// A jump is one minute on the wire, never a name or a destination.
+// The offer stays on the far bank, clear of the throw on the left.
+const signal=q(".fw-signal"), pane=q(".fw-help"), add=q(".fw-add");
+const request=q(".fw-request"), note=q(".fw-note"), remaining=q(".fw-seconds");
+let expires=0, expiryTimer, need=0, posting=false;
+function unfold(show){
+  pane.hidden=!show;
+  signal.setAttribute("aria-expanded",String(show));
+  if(show)add.focus({preventScroll:true});
+  else signal.focus({preventScroll:true});
+}
+function extinguish(){
+  clearTimeout(expiryTimer);
+  const focused=signal===document.activeElement||pane.contains(document.activeElement);
+  signal.hidden=pane.hidden=true;
+  q(".fw-alert").textContent="";
+  signal.setAttribute("aria-expanded","false");
+  expires=need=0;
+  if(focused)who.focus({preventScroll:true});
+}
+function countdown(){
+  clearTimeout(expiryTimer);
+  const left=Math.ceil((expires-Date.now())/1000);
+  if(left<=0){extinguish();return;}
+  remaining.textContent=left+" s";
+  expiryTimer=setTimeout(countdown,Math.min(1000,expires-Date.now()));
+}
+document.addEventListener("live:jump",({detail})=>{
+  const {g,left_s:seconds}=detail||{};
+  if(!Number.isFinite(g)||g<=0||g>640||!Number.isFinite(seconds)||seconds<0||seconds>60)return;
+  if(!seconds){extinguish();return;}
+  if(signal.hidden||g!==need||seconds*1000>expires-Date.now()+1500){
+    need=g;
+    const amount=g.toFixed(1)+" g";
+    request.textContent="Someone needs "+amount+" of dry ice.";
+    note.textContent="Their CPU shut down.";
+    signal.setAttribute("aria-label","Jump needed. "+request.textContent);
+    q(".fw-alert").textContent=request.textContent;
+    add.setAttribute("aria-disabled",String(posting));
+  }
+  signal.hidden=false;
+  expires=Date.now()+seconds*1000;
+  countdown();
+});
+signal.addEventListener("click",()=>unfold(pane.hidden));
+q(".fw-close").addEventListener("click",()=>unfold(false));
+strip.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&!pane.hidden){e.preventDefault();unfold(false);}
+});
+add.addEventListener("click",async()=>{
+  if(posting||Date.now()>=expires||add.getAttribute("aria-disabled")==="true")return;
+  posting=true;
+  add.setAttribute("aria-disabled","true");
+  note.textContent="Dropping one pellet…";
+  // Keep the reader's place, unsent text and Relay session. One press,
+  // one ordinary pellet. Never retry a write on a lost response.
+  const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),8000);
+  let done=false;
+  try{
+    const res=await fetch("/fog",{method:"POST",headers:{Accept:"application/json"},
+      body:new URLSearchParams(),signal:abort.signal,redirect:"error"});
+    if(res.status===429){note.textContent="Ice limit reached.";done=true;return;}
+    if(res.status===409){note.textContent="The pot is full.";done=true;return;}
+    if(!res.ok)throw Error();
+    const {dropped,dry_ice:ice}=await res.json();
+    if(!dropped||!Number.isFinite(ice?.grams))throw Error();
+    done=ice.full;
+    note.textContent="Pellet in · "+ice.grams.toFixed(1)+" g in pot"+(ice.full?" · Full":"");
+  }catch{
+    note.textContent="Couldn’t confirm drop.";
+  }finally{
+    posting=false;
+    clearTimeout(timer);
+    add.setAttribute("aria-disabled",String(done));
+  }
+});
+document.addEventListener("visibilitychange",()=>{if(expires)countdown();});
+window.addEventListener("pagehide",extinguish);
+
+// On the dead page only. A single explicitly requested minute. A 200
+// can still mean a step down, so check the speed before starting the fan.
+function jumper(cpu){
+  const key=cpu.querySelector(".cpu-ask"), label=key.querySelector("b");
+  const report=cpu.querySelector("#cpu-report"), tick=cpu.querySelector(".cpu-tick");
+  const spec=cpu.querySelector(".cpu-spec"), off=spec.cloneNode(true);
+  const amount=key.querySelector("span span"), required=amount.textContent;
+  const g=Number(cpu.dataset.need), clock=Number(cpu.dataset.target), period=1000*Number(cpu.dataset.retry);
+  let deadline=0, next=0, timer, probe, result="";
+  function ready(){
+    if(deadline)return;
+    key.disabled=!online;
+    label.textContent=result?"Ask again":"Ask for a jump";
+    report.textContent=online?(result||"Light a window for one minute."):"Wire offline. Add ice below.";
+  }
+  function stop(){
+    clearTimeout(timer);
+    probe?.abort();probe=null;
+    deadline=0;
+    if(cpu.dataset.jump==="turn"){
+      spec.replaceChildren(...off.cloneNode(true).childNodes);
+      amount.textContent=required;
+    }
+    delete cpu.dataset.jump;
+    key.removeAttribute("aria-disabled");
+    tick.textContent="";
+    ready();
+  }
+  function turn(grams){
+    cpu.dataset.jump="turn";
+    label.textContent="Starting up";
+    const target=clock.toFixed(2).replace(/0$/,"")+"×";
+    amount.textContent=Number.isFinite(grams)?grams.toFixed(1)+" g in pot":"Ice in pot";
+    spec.querySelector("b").textContent="CPU ON · "+target;
+    spec.querySelector("span").textContent="Below cutoff";
+    report.textContent="Enough ice. Restarting at "+target+".";
+    tick.textContent="";
+    timer=setTimeout(()=>location.reload(),reduce.matches?250:1100);
+  }
+  async function check(){
+    tick.textContent="Checking…";
+    const controller=new AbortController();
+    probe=controller;
+    const timeout=setTimeout(()=>controller.abort(),7000);
+    let message="Couldn’t check the pot.";
+    try{
+      const res=await fetch(location.href,{method:"HEAD",cache:"no-store",redirect:"error",
+        headers:{Accept:"text/html"},signal:controller.signal});
+      if(probe!==controller)return;
+      const value=name=>res.headers.get("x-"+name);
+      const grams=Number(value("ice-grams")||NaN);
+      if(res.status===200&&Number(value("clock-effective"))===clock){
+        turn(grams);return;
+      }
+      if(res.status===503||value("clock-state")==="step-down"){
+        if(Number.isFinite(grams))message=grams.toFixed(1)+" g in pot. Still short.";
+      }
+    }catch{
+      if(probe!==controller)return;
+    }finally{
+      clearTimeout(timeout);
+      if(probe===controller)probe=null;
+    }
+    if(!deadline)return;
+    if(next>=deadline||Date.now()>=deadline){
+      result="Minute up. "+message;
+      stop();return;
+    }
+    report.textContent=message;
+    next=Math.min(next+period,deadline);
+    schedule();
+  }
+  function schedule(){
+    const now=Date.now();
+    if(now>=next){
+      // Tabs can sleep through two checks. Do not replay missed polls.
+      next=Math.min(deadline,next+Math.floor((now-next)/period)*period);
+      check();return;
+    }
+    tick.textContent="Check in "+Math.ceil((next-now)/1000)+" s";
+    timer=setTimeout(schedule,Math.min(1000,next-now));
+  }
+  key.addEventListener("click",()=>{
+    if(!online||deadline)return;
+    const now=Date.now();
+    deadline=now+60000;next=now+period;
+    cpu.dataset.jump="waiting";
+    key.setAttribute("aria-disabled","true");
+    label.textContent="Jump requested";
+    report.textContent="Watching the pot.";
+    document.dispatchEvent(new CustomEvent("live:ask",{detail:{g}}));
+    schedule();
+  });
+  document.addEventListener("live:here",()=>{if(key.disabled)ready();});
+  document.addEventListener("live:disconnect",ready);
+  window.addEventListener("offline",ready);
+  window.addEventListener("pagehide",stop);
+}
+const stalled=document.querySelector(".cpu-jump");
+if(stalled)jumper(stalled);

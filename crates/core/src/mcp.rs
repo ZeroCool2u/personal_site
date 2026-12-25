@@ -335,7 +335,9 @@ pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
         clippy::case_sensitive_file_extension_comparisons,
         reason = "part of a URL path, which is case-sensitive, not the name of a file on disk"
     )]
-    let is_file = matches!(path, "robots.txt" | "llms.txt" | "sitemap.xml" | "site.nfo" | "feed.xml") || path.ends_with(".src");
+    let is_file =
+        matches!(path, "robots.txt" | "llms.txt" | "sitemap.xml" | "site.nfo" | "feed.xml" | "receipt" | ".well-known/allowed-signers")
+            || path.ends_with(".src");
     let path = if is_file { path } else { [".md", ".txt", ".json", ".html"].iter().find_map(|s| path.strip_suffix(s)).unwrap_or(path) };
     let path = if path.is_empty() || path == "index" || path == world::ENTRANCE { "/".to_string() } else { format!("/{path}") };
     if path.contains("..") || path.contains(char::is_whitespace) {
@@ -350,7 +352,11 @@ pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
     let fields = query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
-        .filter(|(k, _)| *k == "ticket" || (*k == "h" && remembers(&path)) || (*k == "clock" && crate::world::resolve(&path).is_some()))
+        .filter(|(k, _)| {
+            *k == "ticket"
+                || (*k == "h" && remembers(&path))
+                || (*k == "clock" && (path == "/receipt" || crate::world::resolve(&path).is_some()))
+        })
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
     Some(Op { post: false, path, fields })
@@ -637,6 +643,11 @@ mod tests {
         ] {
             assert_eq!(run("read", json!({ "page": given })).path, path, "{given}");
         }
+        // A receipt and the key that signs it are files, read as they are; a receipt is
+        // for a speed, so the clock rides along with it.
+        let receipt = run("read", json!({ "page": "/receipt?clock=3&h=Ss" }));
+        assert_eq!((receipt.path.as_str(), receipt.fields.clone()), ("/receipt", vec![("clock".to_string(), "3".to_string())]));
+        assert_eq!(run("read", json!({ "page": "/.well-known/allowed-signers" })).path, "/.well-known/allowed-signers");
         let ticketed = run("read", json!({ "page": "duck?ticket=206&baud=2400" }));
         assert_eq!(ticketed.path, "/duck");
         assert_eq!(ticketed.fields, vec![("ticket".to_string(), "206".to_string())], "only the ticket rides along");

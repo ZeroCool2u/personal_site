@@ -72,7 +72,7 @@ pub fn short(wanted: f32, have: f64) -> Short {
     match clock::needed_g(wanted) {
         None => Short::Never,
         Some(need) if need <= 0.0 || have > need => Short::Runs,
-        Some(need) => Short::By(((need - have) * 10.0).floor() / 10.0 + 0.1),
+        Some(need) => Short::By((((need - have) * 10.0).floor() + 1.0) / 10.0),
     }
 }
 
@@ -137,6 +137,9 @@ mod tests {
         assert!((g - 11.6).abs() < 1e-9, "{g}");
         let Short::By(g) = short(3.0, 10.0) else { panic!("one pellet is short at 3") };
         assert!((g - 1.6).abs() < 1e-9, "{g}");
+        // And it is a tenth of a gram exactly, not a sum of two floats.
+        assert_eq!(short(3.0, 11.3), Short::By(0.3));
+        assert_eq!(short(3.0, 0.3), Short::By(11.3));
         // What is asked for is always enough: with it added, the speed runs.
         assert_eq!(short(3.0, 10.0 + g), Short::Runs);
     }

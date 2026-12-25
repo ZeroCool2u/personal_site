@@ -29,6 +29,8 @@ While the line between my work and play is often blurred, in my free time I enjo
 
 Enjoy your time here and feel free to contact me via the links at the bottom of the page if you have questions about my work, consulting, or just to say hi!
 
+{{live:wire}}
+
 ## Portfolio
 
 Here are a few fun examples on my GitHub for you to check out!
