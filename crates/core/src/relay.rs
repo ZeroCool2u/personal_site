@@ -9,6 +9,11 @@
 /// How many recordings the receiver has, as its authors' own index says.
 pub const LINES: &str = env!("SITE_RELAY_LINES");
 
+/// The file that holds the model's weights, and the engine that runs them if the delivery
+/// has one. Both are whatever their authors delivered.
+pub const WEIGHTS: &str = env!("SITE_RELAY_WEIGHTS");
+pub const ENGINE: &str = env!("SITE_RELAY_ENGINE");
+
 /// The marker a page carries where the receiver goes.
 pub const MARKER: &str = "{{live:relay}}";
 
@@ -34,8 +39,11 @@ pub fn says(origin: &str, markdown: bool) -> String {
         String::new(),
         file("utterances.json", &format!("The {LINES} recordings and what each one means")),
         file("vocab.json", "The model's vocabulary"),
-        file("relay.tlm2", "The model's weights"),
+        file(WEIGHTS, "The model's weights"),
     ]
+    .into_iter()
+    .chain((!ENGINE.is_empty()).then(|| file(ENGINE, "The engine that runs them, as WebAssembly")))
+    .collect::<Vec<_>>()
     .join("\n")
 }
 
@@ -55,8 +63,11 @@ pub fn says_home(origin: &str, relay: &str, markdown: bool) -> String {
         String::new(),
         file("utterances.json", &format!("The {LINES} recordings and what each one means")),
         file("vocab.json", "The model's vocabulary"),
-        file("relay.tlm2", "The model's weights"),
+        file(WEIGHTS, "The model's weights"),
     ]
+    .into_iter()
+    .chain((!ENGINE.is_empty()).then(|| file(ENGINE, "The engine that runs them, as WebAssembly")))
+    .collect::<Vec<_>>()
     .join("\n")
 }
 
@@ -72,7 +83,7 @@ mod tests {
         );
         let md = says_home("https://example.test", "https://example.test/relay.md", true);
         assert!(md.contains("on [the Relay's own page](https://example.test/relay.md)."));
-        assert!(md.contains("](https://example.test/llm/receiver/relay.tlm2)"));
+        assert!(md.contains(&format!("](https://example.test/llm/receiver/{WEIGHTS})")));
         let txt = says_home("https://example.test", "https://example.test/relay.txt", false);
         assert!(txt.contains("the Relay's own page, https://example.test/relay.txt.") && !txt.contains("]("));
     }
@@ -89,7 +100,7 @@ mod tests {
             md.contains(&format!("- [The {LINES} recordings and what each one means](https://example.test/llm/receiver/utterances.json)"))
         );
         let txt = says("https://example.test", false);
-        assert!(txt.contains("  * The model's weights\n      https://example.test/llm/receiver/relay.tlm2"));
+        assert!(txt.contains(&format!("  * The model's weights\n      https://example.test/llm/receiver/{WEIGHTS}")));
         assert!(!txt.contains("]("), "plain text has no Markdown in it");
     }
 }

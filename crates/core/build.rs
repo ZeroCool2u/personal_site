@@ -58,6 +58,18 @@ fn main() {
         })
         .unwrap_or_else(|| "some".into());
     println!("cargo:rustc-env=SITE_RELAY_LINES={count}");
+    // And which files hold the model's weights and, once it has one, its engine. Their
+    // names change with their format, so the site reads them off the delivery.
+    let receiver = manifest.join("../../llm/receiver");
+    println!("cargo:rerun-if-changed={}", receiver.display());
+    let delivered: Vec<String> = std::fs::read_dir(&receiver)
+        .map(|d| d.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    let named = |starts: &str, ends: &str| {
+        delivered.iter().filter(|n| n.starts_with(starts) && n.ends_with(ends)).max().cloned().unwrap_or_default()
+    };
+    println!("cargo:rustc-env=SITE_RELAY_WEIGHTS={}", named("relay.tlm", ""));
+    println!("cargo:rustc-env=SITE_RELAY_ENGINE={}", named("", ".wasm"));
     // The fog's script and module are fetched at an address that carries their checksum.
     println!("cargo:rerun-if-env-changed=SITE_JS_BYTES");
     println!("cargo:rustc-env=SITE_JS_BYTES={}", std::env::var("SITE_JS_BYTES").unwrap_or_else(|_| "0".into()));

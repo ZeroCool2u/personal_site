@@ -9,6 +9,12 @@
 /llm/receiver/*.tlm2
   Content-Type: application/octet-stream
 
+/llm/receiver/*.tlm3
+  Content-Type: application/octet-stream
+
+/llm/receiver/*.wasm
+  Content-Type: application/wasm
+
 # An on-demand speech model, if one is staged. Its files carry their checksum in their
 # names, so a browser that has one never needs to ask again.
 /llm/speech/*.wasm
