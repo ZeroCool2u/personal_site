@@ -24,7 +24,7 @@ run = "curl -s -r 0-14 {origin}/theo.sqlite"
 expect = "SQLite format 3"
 
 [[checks]]
-claim = "A page carries two script tags: one for who else is here and paper planes, one for sound, which stays silent until it is turned on. While somebody's dry ice is in the site it carries a third, for the fog."
+claim = "A page carries two script tags: one for who else is here and paper planes, one for sound, which stays silent until it is turned on. While somebody's dry ice is in the site it carries one more, for the fog, and the Relay's page always carries one more, for its receiver."
 label = "Count the script tags"
 run = "curl -s -H 'Accept: text/html' {origin}/colophon | grep -c '<script'"
 expect = "2 when the site is clear, 3 while there is dry ice in it"
