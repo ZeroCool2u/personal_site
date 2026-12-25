@@ -41,6 +41,22 @@ document.addEventListener("live:throw", (e) => {
   const { y = 0.5, v = 1 } = e.detail || {};
   if (open()) socket.send(JSON.stringify({ t: "plane", y, v }));
 });
+// The page that says who is here was written before this window was counted, so it reads
+// itself again once it has been, and again whenever somebody comes or goes.
+if (location.pathname === "/here") {
+  let seen = -1;
+  document.addEventListener("live:here", async (e) => {
+    if (e.detail.site === seen) return;
+    seen = e.detail.site;
+    try {
+      const reply = await fetch("/here", { headers: { accept: "text/html" } });
+      const fresh = new DOMParser().parseFromString(await reply.text(), "text/html");
+      const says = (doc) => [...doc.querySelectorAll("main p")].find((p) => p.textContent.startsWith("This site is "));
+      const now = says(fresh), old = says(document);
+      if (now && old) old.textContent = now.textContent;
+    } catch {}
+  });
+}
 // The look is loaded first, so that it is listening before the room says anything.
 const look = new URL("look.js" + new URL(import.meta.url).search, import.meta.url);
 import(look).catch(() => {}).finally(connect);
