@@ -5,8 +5,8 @@ floor = "basement"
 number = "B 02"
 hanger = "Dial up available on request."
 order = 2
-blurb = "The network closet. Five gigabits, and a handle from 1995."
-does = "Explains where the name on the door came from, and how this site is served."
+blurb = "The network closet. Five gigabits, and the name on the door."
+does = "Says what is known about the name on the door, and how this site is served."
 updated = "2026-12-25"
 
 [[doors]]
@@ -64,7 +64,8 @@ The connection, and the thing it is measured against.
 >
 > [Hacker News, 26 August 2026](https://news.ycombinator.com/item?id=49451560)
 
-The handle is from a film about teenagers and a modem. Twenty-six years later a security company
+There is a character called Zero Cool in a 1995 film about teenagers and a modem. Twenty-six years
+later a security company
 published a takedown of a forensics vendor, and he reviewed it in one sentence.
 
 > The video made my inner child feel truly vindicated with my choice of username.

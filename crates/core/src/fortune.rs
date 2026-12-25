@@ -1,6 +1,6 @@
 //! The bowl of fortune cookies on the front desk.
 //!
-//! Nothing in the bowl is written for the bowl. Each slip is one of the shortest quotations
+//! Nothing in the bowl is written for the bowl. Each slip is one of the short quotations
 //! already printed somewhere in the building, with the same dated link, so a fortune can
 //! never say something he did not say. The lucky number is the number of the comment.
 

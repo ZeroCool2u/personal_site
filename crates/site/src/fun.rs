@@ -24,8 +24,8 @@ pub fn fortune_page(v: &Visit) -> Result<Response> {
     };
     let count = fortune::bowl().len();
     let mut doc = Doc::new("Fortune cookie", "/fortune");
-    doc.description = "One of the shortest things he has said in public, on a slip of paper.".into();
-    doc = doc.para("One cookie. Inside it, one of the shortest things he has ever published, and the date he published it.").quote(
+    doc.description = "One line of his, on a slip of paper, with the date he said it.".into();
+    doc = doc.para("One cookie. Inside it, one line of his and the date he said it. Some slips are a whole comment and some are one sentence lifted out of a long one, which is traditional.").quote(
         &slip.text,
         &slip.label,
         &slip.url,
@@ -172,8 +172,10 @@ pub async fn year_2001(mut res: Response) -> Result<Response> {
 }
 
 /// Present the bill. Only for pages that were simply fetched, and never for JSON.
-pub async fn night_audit(mut res: Response, format: Format) -> Result<Response> {
-    if res.status_code() != 200 || format == Format::Json {
+pub async fn night_audit(mut res: Response, format: Format, path: &str) -> Result<Response> {
+    // In HTML the bill is a comment in the source of every page, for whoever looks. In the
+    // text formats it would be read aloud on every page, so it is presented once, at the desk.
+    if res.status_code() != 200 || format == Format::Json || (format != Format::Html && path != "/desk") {
         return Ok(res);
     }
     let headers = res.headers().clone();

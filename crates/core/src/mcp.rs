@@ -187,7 +187,7 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "fortune",
         title: "Open a fortune cookie",
-        description: "Returns a short remark by Theo, word for word, with its date and source. The bowl remains full.",
+        description: "Returns one line of Theo's, word for word, with its date and source. The bowl remains full.",
         read_only: true,
         schema: no_args,
         op: |_| Ok(get("/fortune")),

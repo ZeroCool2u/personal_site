@@ -16,7 +16,7 @@ pub const MAP_TEXT: &str = include_str!("map.txt");
 /// The sign over the door: a vertical hotel blade sign that says THEO, with one tired letter.
 pub const SIGN_SVG: &str = include_str!("sign.svg");
 /// The same sign for a terminal.
-pub const SIGN_TEXT: &str = "  .-----.\n  |  T  |\n  |  H  |\n  |  E  |   (the E flickers)\n  |  O  |\n  '-----'";
+pub const SIGN_TEXT: &str = "  .-----.\n  |  T  |\n  |  H  |\n  |  E  |\n  |  O  |\n  '-----'";
 
 pub const LIFT: &str = "lift";
 

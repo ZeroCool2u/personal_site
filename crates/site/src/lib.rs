@@ -257,7 +257,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
                     fun::at_modem_speed(res, baud, v.format, &v.path).await
                 }
                 // Every other page that is simply fetched comes with its bill.
-                _ => fun::night_audit(res, v.format).await,
+                _ => fun::night_audit(res, v.format, &v.path).await,
             }
         }
         Method::Post => {

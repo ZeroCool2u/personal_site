@@ -92,7 +92,7 @@ A GET never signs the wall or sends a wave. Drafts travel in the address, so any
 
 A brass bell. [Ring it](/bell). The count goes up. Nothing else does.
 
-A bowl of fortune cookies. [Take one](/fortune). Inside it, one of the shortest things he has ever published, and the date he published it. The building did not write the fortune and would not have dared.
+A bowl of fortune cookies. [Take one](/fortune). Inside it, one line of his and the date he said it. The building did not write the fortune and would not have dared.
 
 ## The building
 

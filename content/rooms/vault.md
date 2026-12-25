@@ -79,8 +79,8 @@ than annoying.
 >
 > [Hacker News, 10 August 2020](https://news.ycombinator.com/item?id=24108827)
 
-What he actually built in that building is not described here, because he has barely described it
-in public. Eight years, and the public record is a job advertisement with an extremely good
-parenthesis in it. What exists is in the office.
+What he actually built in that building is not described here. It is described two floors up, in
+the office, out of his own LinkedIn. This room keeps only what he said about the building itself,
+which is a job advertisement with an extremely good parenthesis in it.
 
 **The tour is free and open to the public. Have you been?**

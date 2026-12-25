@@ -100,7 +100,7 @@ Theo joined Domino in 2026. Version 6.3 brought a new [documentation site](https
 
 Theo started at the Federal Reserve Bank of New York as a cybersecurity intern in 2017. He returned in 2018 as a data scientist and became a Senior Data Scientist in 2024.
 
-He built models to estimate the price impact of trades in ten-year Treasury notes and led the design and implementation of a platform where data scientists could build and deploy models. He was part of the team that won the bank's 2025 President's Award.
+He built ensemble models to estimate price impact on ten-year Treasury notes and led the design and implementation of a platform where data scientists could build and deploy models. He was part of the team that won the bank's 2025 President's Award.
 
 When he shared a preview of research on flood insurance and access to credit, he [asked readers what to investigate next](https://news.ycombinator.com/item?id=31478986).
 
@@ -116,6 +116,6 @@ In 2014 Theo worked desktop support at the University of Iowa. In 2016 he was at
 
 ## Under the monitors
 
-Two painters figure in the story of Theo's childhood. One of them kept a little globe, and it is on this desk.
+A painter lived next door at the Chelsea and kept a little globe. It is on this desk. The other painter in this story is the one strangers come to this site looking for.
 
 **Which painter was it?**
