@@ -41,26 +41,11 @@ impl Kind {
     }
 }
 
-/// Model families an agent may name. Anything else is recorded as "other": no free text.
-pub const FAMILIES: [&str; 12] =
-    ["claude", "gpt", "gemini", "llama", "mistral", "qwen", "deepseek", "glm", "kimi", "grok", "gemma", "other"];
-
+/// "an agent", "a person". The book does not ask which model an agent is: a list of
+/// vendors on somebody's home page is a scoreboard, and this is a guestbook.
 #[must_use]
-pub fn family(s: &str) -> &'static str {
-    let s = s.trim().to_ascii_lowercase();
-    if s.is_empty() {
-        return "";
-    }
-    FAMILIES.iter().copied().find(|f| s.contains(f)).unwrap_or("other")
-}
-
-/// "an agent (claude)", "a person"
-#[must_use]
-pub fn who(kind: Kind, family: &str) -> String {
-    match (kind, family) {
-        (Kind::Agent, f) if !f.is_empty() => format!("{} ({f})", kind.noun()),
-        _ => kind.noun().to_string(),
-    }
+pub fn who(kind: Kind) -> String {
+    kind.noun().to_string()
 }
 
 pub const ENTRY_MAX_CHARS: usize = 280;
@@ -140,12 +125,12 @@ pub fn name_text(raw: &str) -> Result<String, &'static str> {
     entry_text(&name).map_err(|why| if why.starts_with("no links") { "no links in the name" } else { why })
 }
 
-/// How an entry is signed: "Ada, a person", "an agent (claude)", "a visitor".
+/// How an entry is signed: "Ada, a person", "an agent", "a visitor".
 #[must_use]
-pub fn signature(name: &str, kind: Kind, family: &str) -> String {
+pub fn signature(name: &str, kind: Kind) -> String {
     let what = match kind {
         Kind::Unsure => "a visitor".to_string(),
-        _ => who(kind, family),
+        _ => who(kind),
     };
     if name.is_empty() { what } else { format!("{name}, {what}") }
 }
@@ -194,16 +179,13 @@ mod tests {
     }
 
     #[test]
-    fn kinds_and_families_are_closed_lists() {
+    fn kinds_are_a_closed_list_and_nobody_is_asked_their_make() {
         assert_eq!(Kind::parse("AI"), Some(Kind::Agent));
         assert_eq!(Kind::parse(""), Some(Kind::Unsure));
         assert_eq!(Kind::parse("a toaster"), None);
-        assert_eq!(family("Claude Something 9"), "claude");
-        assert_eq!(family("my own model"), "other");
-        assert_eq!(family(""), "");
-        assert_eq!(signature("", Kind::Agent, "claude"), "an agent (claude)");
-        assert_eq!(signature("Ada", Kind::Human, ""), "Ada, a person");
-        assert_eq!(signature("", Kind::Unsure, ""), "a visitor");
+        assert_eq!(signature("", Kind::Agent), "an agent");
+        assert_eq!(signature("Ada", Kind::Human), "Ada, a person");
+        assert_eq!(signature("", Kind::Unsure), "a visitor");
     }
 
     #[test]

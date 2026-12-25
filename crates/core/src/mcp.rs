@@ -9,7 +9,6 @@
 //! is answered statelessly under revision 2026-07-28. A client that opens with
 //! `initialize` is answered under the revision it asked for.
 
-use crate::guest::FAMILIES;
 use crate::world::{self, SITE};
 use serde_json::{Value, json};
 
@@ -218,7 +217,6 @@ pub static TOOLS: &[Tool] = &[
                 "text": { "type": "string", "maxLength": 280, "description": "What you want to say." },
                 "name": { "type": "string", "maxLength": 40, "description": "A name to sign with. Optional." },
                 "as": { "type": "string", "enum": ["agent", "human", "unsure"], "description": "What you are. Optional." },
-                "model": { "type": "string", "enum": FAMILIES, "description": "If you are an agent, your model family. Optional. Only the family is kept." },
             }, "required": ["text"], "additionalProperties": false })
         },
         op: |a| {
@@ -229,7 +227,6 @@ pub static TOOLS: &[Tool] = &[
                     ("text".into(), a.get("text").and_then(Value::as_str).unwrap_or("").into()),
                     ("name".into(), arg(a, "name").into()),
                     ("as".into(), arg(a, "as").into()),
-                    ("model".into(), arg(a, "model").into()),
                 ],
             })
         },
@@ -656,7 +653,7 @@ mod tests {
         );
         assert_eq!(run("source", json!({})), get("/index.src"));
         assert_eq!(run("search", json!({ "q": "fed" })).fields, vec![("q".to_string(), "fed".to_string())]);
-        let sign = run("sign_guestbook", json!({ "text": "hello", "as": "agent", "model": "claude" }));
+        let sign = run("sign_guestbook", json!({ "text": "hello", "as": "agent" }));
         assert!(sign.post && sign.path == "/guestbook/sign" && sign.fields.contains(&("text".to_string(), "hello".to_string())));
         assert!(run("drop_dry_ice", json!({})).post && run("drop_dry_ice", json!({})).path == "/fog");
         assert_eq!(run("dry_ice", json!({})), get("/fog"));

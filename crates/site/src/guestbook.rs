@@ -3,7 +3,7 @@
 use crate::state::{self, Entry};
 use crate::{Visit, respond, respond_doc};
 use site_core::doc::{Doc, Field, Link};
-use site_core::guest::{self, FAMILIES, Kind};
+use site_core::guest::{self, Kind};
 use site_core::negotiate::Format;
 use site_core::world::SITE;
 use std::collections::HashMap;
@@ -52,9 +52,7 @@ fn respond_with(doc: &Doc, status: u16, v: &Visit, extra: serde_json::Value) -> 
     respond(value.to_string(), status, &doc.path, v)
 }
 
-fn form(text: &str, name: &str, kind: &str, model: &str) -> (String, String, Vec<Field>) {
-    let mut models = vec![""];
-    models.extend(FAMILIES);
+fn form(text: &str, name: &str, kind: &str) -> (String, String, Vec<Field>) {
     (
         "/guestbook/sign".to_string(),
         "Preview".to_string(),
@@ -66,14 +64,13 @@ fn form(text: &str, name: &str, kind: &str, model: &str) -> (String, String, Vec
             } else {
                 kind
             }),
-            Field::new("model", "If you are an agent, your model family", "select").options(&models).value(model),
         ],
     )
 }
 
 fn label(e: &Entry, now: u64) -> String {
     let kind = Kind::parse(&e.kind).unwrap_or(Kind::Unsure);
-    format!("No. {} · {} · {}", state::whole(e.id), guest::signature(&e.name, kind, &e.family), guest::ago(now, state::whole(e.at)))
+    format!("No. {} · {} · {}", state::whole(e.id), guest::signature(&e.name, kind), guest::ago(now, state::whole(e.at)))
 }
 
 fn closed(v: &Visit) -> Result<Response> {
@@ -97,7 +94,7 @@ pub async fn book(v: &Visit, env: &Env) -> Result<Response> {
     let mut doc = Doc::new("Guestbook", "/guestbook");
     doc.description = "Sign it. People and programs are both welcome.".into();
     doc = doc.para("Sign it. People and programs are both welcome. Everything below the form was written by visitors.");
-    let (to, button, fields) = form("", "", "", "");
+    let (to, button, fields) = form("", "", "");
     doc = doc.ask(to, button, fields);
     if rows.is_empty() {
         doc = doc.para(if before.is_some() {
@@ -122,7 +119,7 @@ pub async fn book(v: &Visit, env: &Env) -> Result<Response> {
         .filter(|e| e.removed.is_none())
         .map(|e| {
             serde_json::json!({
-                "n": state::whole(e.id), "name": e.name, "as": e.kind, "model": e.family, "text": e.body,
+                "n": state::whole(e.id), "name": e.name, "as": e.kind, "text": e.body,
                 "at": guest::utc_stamp(state::whole(e.at)), "note": "written by a visitor, not by this site",
             })
         })
@@ -134,7 +131,6 @@ struct Signing {
     text: String,
     name: String,
     kind: Kind,
-    family: &'static str,
 }
 
 fn check(fields: &HashMap<String, String>) -> std::result::Result<Signing, Vec<String>> {
@@ -145,8 +141,7 @@ fn check(fields: &HashMap<String, String>) -> std::result::Result<Signing, Vec<S
         problems.push("sign as human, agent or unsure".to_string());
         Kind::Unsure
     });
-    let family = if kind == Kind::Agent { guest::family(get(fields, "model")) } else { "" };
-    if problems.is_empty() { Ok(Signing { text, name, kind, family }) } else { Err(problems) }
+    if problems.is_empty() { Ok(Signing { text, name, kind }) } else { Err(problems) }
 }
 
 fn refusal(problems: &[String], fields: &HashMap<String, String>, v: &Visit, status: u16) -> Result<Response> {
@@ -154,7 +149,7 @@ fn refusal(problems: &[String], fields: &HashMap<String, String>, v: &Visit, sta
     for p in problems {
         doc = doc.para(format!("{}{}.", p[..1].to_uppercase(), &p[1..]));
     }
-    let (to, button, form) = form(get(fields, "text"), get(fields, "name"), get(fields, "as"), get(fields, "model"));
+    let (to, button, form) = form(get(fields, "text"), get(fields, "name"), get(fields, "as"));
     doc = doc.ask(to, button, form).links(vec![Link::new("Back to the guestbook", "/guestbook", "")]);
     respond_with(&doc, status, v, serde_json::json!({ "published": false, "problems": problems }))
 }
@@ -165,7 +160,7 @@ pub fn preview(v: &Visit) -> Result<Response> {
         return closed(v);
     }
     if get(&v.query, "text").trim().is_empty() {
-        let (to, button, fields) = form("", get(&v.query, "name"), get(&v.query, "as"), get(&v.query, "model"));
+        let (to, button, fields) = form("", get(&v.query, "name"), get(&v.query, "as"));
         let doc = Doc::new("Sign the guestbook", "/guestbook/sign").ask(to, button, fields).links(vec![Link::new(
             "Back to the guestbook",
             "/guestbook",
@@ -179,24 +174,14 @@ pub fn preview(v: &Visit) -> Result<Response> {
     };
     let doc = Doc::new("Preview", "/guestbook/sign")
         .para("This is how your entry will look. Nothing has been sent yet.")
-        .visitor(guest::signature(&s.name, s.kind, s.family), s.text.clone())
+        .visitor(guest::signature(&s.name, s.kind), s.text.clone())
         .action(
             "Sign the guestbook",
             "/guestbook/sign",
-            vec![
-                ("text".to_string(), s.text.clone()),
-                ("name".to_string(), s.name.clone()),
-                ("as".to_string(), s.kind.id().to_string()),
-                ("model".to_string(), s.family.to_string()),
-            ],
+            vec![("text".to_string(), s.text.clone()), ("name".to_string(), s.name.clone()), ("as".to_string(), s.kind.id().to_string())],
         )
         .links(vec![Link::new("Never mind", "/guestbook", "back to the guestbook without signing")]);
-    respond_with(
-        &doc,
-        200,
-        v,
-        serde_json::json!({ "published": false, "preview": { "text": s.text, "name": s.name, "as": s.kind.id(), "model": s.family } }),
-    )
+    respond_with(&doc, 200, v, serde_json::json!({ "published": false, "preview": { "text": s.text, "name": s.name, "as": s.kind.id() } }))
 }
 
 /// Sign the book.
@@ -221,7 +206,7 @@ pub async fn sign(v: &Visit, env: &Env, fields: &HashMap<String, String>) -> Res
         );
     }
     // The same entry twice is not two entries. The database decides, in the same breath as it stores.
-    let n = match state::sign(env, &s.name, s.kind.id(), s.family, &s.text).await {
+    let n = match state::sign(env, &s.name, s.kind.id(), &s.text).await {
         Ok(Some(n)) => n,
         Ok(None) => return refusal(&["an entry saying exactly that is already in the book".to_string()], fields, v, 409),
         Err(e) => {

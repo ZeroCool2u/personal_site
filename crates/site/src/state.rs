@@ -103,7 +103,6 @@ pub struct Entry {
     pub id: f64,
     pub name: String,
     pub kind: String,
-    pub family: String,
     pub body: String,
     pub at: f64,
     pub removed: Option<String>,
@@ -114,15 +113,10 @@ pub async fn entries(env: &Env, before: Option<u64>, limit: u32) -> Option<Vec<E
     let attempt = async {
         let db = db(env).await?;
         let before = before.map_or(9.0e15, number);
-        query!(
-            &db,
-            "SELECT id, name, kind, family, body, at, removed FROM guestbook WHERE id < ?1 ORDER BY id DESC LIMIT ?2",
-            before,
-            limit
-        )?
-        .all()
-        .await?
-        .results::<Entry>()
+        query!(&db, "SELECT id, name, kind, body, at, removed FROM guestbook WHERE id < ?1 ORDER BY id DESC LIMIT ?2", before, limit)?
+            .all()
+            .await?
+            .results::<Entry>()
     };
     match attempt.await {
         Ok(rows) => Some(rows),
@@ -136,16 +130,15 @@ pub async fn entries(env: &Env, before: Option<u64>, limit: u32) -> Option<Vec<E
 /// Add an entry and return its number, or `None` if the same text is already among the
 /// fifty most recent entries still standing. The check and the insert are one statement,
 /// so two identical entries arriving together cannot both get in.
-pub async fn sign(env: &Env, name: &str, kind: &str, family: &str, body: &str) -> Result<Option<u64>> {
+pub async fn sign(env: &Env, name: &str, kind: &str, body: &str) -> Result<Option<u64>> {
     let db = db(env).await?;
     let row = query!(
         &db,
-        "INSERT INTO guestbook (name, kind, family, body, at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (
-           SELECT 1 FROM (SELECT body FROM guestbook WHERE removed IS NULL ORDER BY id DESC LIMIT 50) WHERE body = ?4
+        "INSERT INTO guestbook (name, kind, family, body, at) SELECT ?1, ?2, '', ?3, ?4 WHERE NOT EXISTS (
+           SELECT 1 FROM (SELECT body FROM guestbook WHERE removed IS NULL ORDER BY id DESC LIMIT 50) WHERE body = ?3
          ) RETURNING id AS n",
         name,
         kind,
-        family,
         body,
         number(now_ms())
     )?
