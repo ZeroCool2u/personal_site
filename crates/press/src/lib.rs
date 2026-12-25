@@ -14,9 +14,9 @@ use std::path::Path;
 pub fn build(content: &Path) -> Result<model::World, Vec<String>> {
     let world = load::load(content).map_err(|e| vec![e.to_string()])?;
     let problems = check::check(&world);
-    if problems.is_empty() {
-        Ok(world)
-    } else {
-        Err(problems)
-    }
+    if problems.is_empty() { Ok(world) } else { Err(problems) }
 }
+
+/// The offline edition's `user_version`: the bytes `DUCK`, big-endian, at offset 60 of the file.
+/// The Worker's hunt (`core::hunt`) expects exactly this and a test there says so.
+pub const DUCK: u32 = u32::from_be_bytes(*b"DUCK");

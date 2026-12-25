@@ -1,0 +1,62 @@
+# Questions for Study Hall. Answering one is the price of leaving a note on the wall.
+# The build fails if none of a question's answers can be read in the room it names.
+
+[[questions]]
+id = "claim-check"
+ask = "What was found in the lift, still wet?"
+answers = ["goggles"]
+room = "lobby"
+
+[[questions]]
+id = "lunchtime"
+ask = "Which neighborhood did the data science team claim to know especially well at lunchtime?"
+answers = ["China Town", "Chinatown"]
+room = "work"
+
+[[questions]]
+id = "namesake"
+ask = "The Studio calls one Theo the painter. What does it call the other?"
+answers = ["engineer"]
+room = "painter"
+
+[[questions]]
+id = "somewhere"
+ask = "According to the nudge in Study Hall, what has been somewhere it will not take you?"
+answers = ["lift", "elevator"]
+room = "study-hall"
+
+[[questions]]
+id = "desk-object"
+ask = "What little object sits under Theo's monitors?"
+answers = ["globe"]
+room = "work"
+
+[[questions]]
+id = "first-address"
+ask = "Which Manhattan hotel does the Studio name as the engineer's birthplace?"
+answers = ["Chelsea"]
+room = "painter"
+
+[[questions]]
+id = "takeaway"
+ask = "What is the full filename of the building you can take home?"
+answers = ["theo.sqlite"]
+room = "desk"
+
+[[questions]]
+id = "before-the-job"
+ask = "In 2025, what was Theo to the company whose manual he later helped overhaul?"
+answers = ["customer"]
+room = "lobby"
+
+[[questions]]
+id = "projectionist"
+ask = "Which site hosts the film about the painter?"
+answers = ["YouTube"]
+room = "painter"
+
+[[questions]]
+id = "bookmark"
+ask = "Which section of the manual did Theo link to for the reader at a small firm?"
+answers = ["Get code snippets", "code snippets"]
+room = "work"

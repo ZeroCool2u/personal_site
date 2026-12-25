@@ -50,6 +50,25 @@ pub struct Front {
     pub things: Vec<ThingFront>,
     #[serde(default)]
     pub sources: Vec<Source>,
+    /// The number on the brass plate, in hotel style. The room with no way in has none.
+    #[serde(default)]
+    pub number: String,
+    /// What the card on the door handle says. Six words at most.
+    #[serde(default)]
+    pub hanger: String,
+    /// Things this room used to say and no longer does. They are printed, struck through,
+    /// under the room. Nothing is quietly fixed.
+    #[serde(default)]
+    pub corrections: Vec<Correction>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Correction {
+    pub date: String,
+    /// What was said. Shown struck through.
+    pub was: String,
+    /// What is true.
+    pub now: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -95,6 +114,24 @@ pub struct Item {
     pub date: String,
 }
 
+/// A question whose answer is somewhere in the building. Answering one is the price of
+/// leaving a note in Study Hall. Lives in `content/questions.toml`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Question {
+    pub id: String,
+    pub ask: String,
+    /// Any of these, found anywhere in the visitor's answer, counts.
+    pub answers: Vec<String>,
+    /// The room where the answer can be read.
+    pub room: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct Questions {
+    #[serde(default)]
+    pub questions: Vec<Question>,
+}
+
 /// A room after rendering.
 #[derive(Debug, Clone)]
 pub struct Room {
@@ -119,6 +156,7 @@ pub struct World {
     pub site: Site,
     pub rooms: Vec<Room>,
     pub lists: Vec<List>,
+    pub questions: Vec<Question>,
 }
 
 impl World {

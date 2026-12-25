@@ -24,8 +24,12 @@ id = "roof"
 name = "Roof"
 
 [[floors]]
-id = "upstairs"
-name = "Upstairs"
+id = "third"
+name = "Third floor"
+
+[[floors]]
+id = "second"
+name = "Second floor"
 
 [[floors]]
 id = "ground"

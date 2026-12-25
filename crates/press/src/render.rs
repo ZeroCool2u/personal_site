@@ -10,6 +10,87 @@ fn options() -> Options {
 pub fn to_html(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len() * 3 / 2);
     html::push_html(&mut out, Parser::new_ext(markdown, options()));
+    quote_figures(&out)
+}
+
+/// A passage wrapped in `:::name` and `:::` lines is a card: in HTML it becomes
+/// `<aside class="name">`, so the stylesheet can pin it to a board. The other formats have
+/// no boards, so [`without_cards`] simply removes the two marker lines.
+pub fn to_html_with_cards(markdown: &str) -> String {
+    let mut out = String::new();
+    let mut plain = String::new();
+    let mut card: Option<(String, String)> = None;
+    for line in markdown.lines() {
+        match (line.trim().strip_prefix(":::"), card.take()) {
+            (Some(name), None) if !name.trim().is_empty() => {
+                out.push_str(&to_html(&plain));
+                plain.clear();
+                card = Some((name.trim().to_string(), String::new()));
+            }
+            (Some(_), Some((name, body))) => {
+                let class: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+                out.push_str(&format!("<aside class=\"{class}\">\n{}</aside>\n", to_html(&body)));
+            }
+            (_, Some((name, mut body))) => {
+                body.push_str(line);
+                body.push('\n');
+                card = Some((name, body));
+            }
+            (_, None) => {
+                plain.push_str(line);
+                plain.push('\n');
+            }
+        }
+    }
+    if let Some((_, body)) = card {
+        plain.push_str(&body);
+    }
+    out.push_str(&to_html(&plain));
+    out
+}
+
+/// The same Markdown with the card markers taken out.
+pub fn without_cards(markdown: &str) -> String {
+    let mut out = String::with_capacity(markdown.len());
+    for line in markdown.lines() {
+        if !line.trim().starts_with(":::") {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Turn each sourced quotation into a figure: his words in the blockquote, the dated
+/// link to where he said them in the caption. A quotation without a source line is left
+/// as it is, and the voice check refuses it before this ever matters.
+fn quote_figures(html: &str) -> String {
+    let (open, close) = ("<blockquote>", "</blockquote>");
+    let mut out = String::with_capacity(html.len() + 256);
+    let mut rest = html;
+    while let Some(start) = rest.find(open) {
+        out.push_str(&rest[..start]);
+        let Some(len) = rest[start..].find(close) else { break };
+        let inner = &rest[start + open.len()..start + len];
+        rest = &rest[start + len + close.len()..];
+        let trimmed = inner.trim_end();
+        match trimmed.rfind("<p>") {
+            Some(at) if trimmed[at..].starts_with("<p><a href=") && trimmed.ends_with("</p>") => {
+                let caption = trimmed[at + 3..trimmed.len() - 4].replacen("<a href=", "<a class=\"src\" href=", 1);
+                out.push_str("<figure class=\"quote\">\n<blockquote>");
+                out.push_str(trimmed[..at].trim_end());
+                out.push_str("\n</blockquote>\n<figcaption>");
+                out.push_str(&caption);
+                out.push_str("</figcaption>\n</figure>");
+            }
+            _ => {
+                out.push_str(open);
+                out.push_str(inner);
+                out.push_str(close);
+            }
+        }
+    }
+    out.push_str(rest);
     out
 }
 
@@ -73,10 +154,7 @@ impl TextWriter {
         match self.pending_item_prefix.take() {
             Some(bullet) => {
                 let hang = " ".repeat(bullet.chars().count());
-                (
-                    format!("{quote}{indent}{bullet}"),
-                    format!("{quote}{indent}{hang}"),
-                )
+                (format!("{quote}{indent}{bullet}"), format!("{quote}{indent}{hang}"))
             }
             None if !self.lists.is_empty() => {
                 let p = format!("{quote}{indent}  ");
@@ -95,11 +173,7 @@ impl TextWriter {
         // Hard breaks inside a paragraph are kept as line breaks.
         let lines: Vec<&str> = text.split('\u{2028}').collect();
         for (i, l) in lines.iter().enumerate() {
-            let f = if i == 0 {
-                first.as_str()
-            } else {
-                rest.as_str()
-            };
+            let f = if i == 0 { first.as_str() } else { rest.as_str() };
             self.out.push_str(&wrap(l, f, &rest));
             self.out.push('\n');
         }
@@ -148,6 +222,7 @@ pub fn to_text(markdown: &str) -> String {
                     w.pending_item_prefix = Some(bullet);
                 }
                 Tag::Link { dest_url, .. } => w.link_urls.push(dest_url.to_string()),
+                Tag::Strikethrough => w.buf.push_str("[struck out: "),
                 Tag::Image { .. } => w.buf.push_str("[image: "),
                 Tag::Table(_) => w.blank_line(),
                 Tag::TableHead => w.in_table_head = true,
@@ -162,14 +237,12 @@ pub fn to_text(markdown: &str) -> String {
                         HeadingLevel::H1 => {
                             w.out.push_str(&title.to_uppercase());
                             w.out.push('\n');
-                            w.out
-                                .push_str(&"=".repeat(title.chars().count().min(WIDTH)));
+                            w.out.push_str(&"=".repeat(title.chars().count().min(WIDTH)));
                         }
                         HeadingLevel::H2 => {
                             w.out.push_str(title);
                             w.out.push('\n');
-                            w.out
-                                .push_str(&"-".repeat(title.chars().count().min(WIDTH)));
+                            w.out.push_str(&"-".repeat(title.chars().count().min(WIDTH)));
                         }
                         _ => {
                             w.out.push_str(title);
@@ -205,6 +278,7 @@ pub fn to_text(markdown: &str) -> String {
                     }
                 }
                 TagEnd::Image => w.buf.push(']'),
+                TagEnd::Strikethrough => w.buf.push(']'),
                 TagEnd::TableHead => {
                     let row = std::mem::take(&mut w.table_row);
                     let line = row.join(" | ");
@@ -270,19 +344,12 @@ mod tests {
         let t = to_text(
             "> The meme machine cannot be stopped. It's really not that much, but this has the nice side effect of I simply don't need to worry about it.\n> second paragraph line",
         );
-        assert!(
-            t.lines()
-                .filter(|l| !l.is_empty())
-                .all(|l| l.starts_with("> ")),
-            "{t}"
-        );
+        assert!(t.lines().filter(|l| !l.is_empty()).all(|l| l.starts_with("> ")), "{t}");
     }
 
     #[test]
     fn lists_and_headings() {
-        let t = to_text(
-            "# Title\n\nIntro.\n\n- one\n- two with some words\n\n1. first\n2. second\n\n## Next\n\ndone",
-        );
+        let t = to_text("# Title\n\nIntro.\n\n- one\n- two with some words\n\n1. first\n2. second\n\n## Next\n\ndone");
         assert!(t.starts_with("TITLE\n====="), "{t}");
         assert!(t.contains("- one\n- two with some words"), "{t}");
         assert!(t.contains("1. first\n2. second"), "{t}");
@@ -292,10 +359,39 @@ mod tests {
     #[test]
     fn code_blocks_are_indented_and_not_wrapped() {
         let t = to_text("```sql\nSELECT id FROM rooms\nEXCEPT\nSELECT destination FROM doors\n```");
-        assert_eq!(
-            t,
-            "    SELECT id FROM rooms\n    EXCEPT\n    SELECT destination FROM doors\n"
+        assert_eq!(t, "    SELECT id FROM rooms\n    EXCEPT\n    SELECT destination FROM doors\n");
+    }
+
+    #[test]
+    fn a_sourced_quotation_becomes_a_figure_with_a_caption() {
+        let h = to_html("> gg no re\n>\n> [Hacker News, 22 July 2017](https://example.test/1) · complete\n\nAfter.");
+        assert!(h.contains("<figure class=\"quote\">\n<blockquote>\n<p>gg no re</p>\n</blockquote>"), "{h}");
+        assert!(
+            h.contains(
+                "<figcaption><a class=\"src\" href=\"https://example.test/1\">Hacker News, 22 July 2017</a> · complete</figcaption>"
+            ),
+            "{h}"
         );
+        assert!(h.contains("<p>After.</p>"));
+        assert!(to_html("> no source here").contains("<blockquote>"));
+    }
+
+    #[test]
+    fn cards_wrap_in_html_and_vanish_everywhere_else() {
+        let md = "Before.\n\n:::notice\n**Corridors.** Skating is permitted.\n\n> gg no re\n>\n> [HN, 22 July 2017](https://example.test/1)\n:::\n\nAfter.\n";
+        let h = to_html_with_cards(md);
+        assert!(h.contains("<p>Before.</p>\n<aside class=\"notice\">\n<p><strong>Corridors.</strong> Skating is permitted.</p>"), "{h}");
+        assert!(h.contains("<figure class=\"quote\">") && h.contains("</aside>\n<p>After.</p>"), "{h}");
+        let plain = without_cards(md);
+        assert!(!plain.contains(":::") && plain.contains("**Corridors.**") && plain.contains("After."));
+        assert_eq!(to_html_with_cards("No cards here."), to_html("No cards here."));
+    }
+
+    #[test]
+    fn struck_text_stays_legible_in_plain_text() {
+        let t = to_text("- 2026-12-25. ~~He works at the bank.~~ He left in 2026.");
+        assert_eq!(t, "- 2026-12-25. [struck out: He works at the bank.] He left in 2026.\n");
+        assert!(to_html("~~old~~ new").contains("<del>old</del>"));
     }
 
     #[test]

@@ -35,10 +35,7 @@ const TELLS: &[&str] = &[
     "journey",
 ];
 
-const FIRST_PERSON: &[&str] = &[
-    "i", "i'm", "i've", "i'd", "i'll", "my", "me", "mine", "myself", "we", "we're", "we've", "our",
-    "us",
-];
+const FIRST_PERSON: &[&str] = &["i", "i'm", "i've", "i'd", "i'll", "my", "me", "mine", "myself", "we", "we're", "we've", "our", "us"];
 
 /// Remove the parts of a line where other voices are allowed: "quoted speech" and `code`.
 fn strip_spans(line: &str) -> String {
@@ -57,34 +54,30 @@ fn strip_spans(line: &str) -> String {
 }
 
 fn is_source_line(quote_line: &str) -> bool {
-    // "> [Hacker News, 6 July 2021](https://news.ycombinator.com/item?id=27744240)"
     let t = quote_line.trim_start_matches('>').trim();
-    t.starts_with('[')
-        && t.ends_with(')')
-        && t.contains("](https://")
-        && t.chars().any(|c| c.is_ascii_digit())
+    // A source line is a dated link, optionally followed by a short editorial note after a
+    // middle dot, such as " · a name is removed". The note is the building's, so it is plain.
+    let link = match t.split_once(") · ") {
+        Some((head, note)) if !note.is_empty() && !note.contains('[') => format!("{head})"),
+        _ => t.to_string(),
+    };
+    link.starts_with('[') && link.ends_with(')') && link.contains("](https://") && link.chars().any(|c| c.is_ascii_digit())
 }
 
-/// Check one piece of Markdown. `whence` names it in the error messages.
 pub fn check(markdown: &str, whence: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let mut in_fence = false;
     let mut quote: Vec<&str> = Vec::new();
     let lines: Vec<&str> = markdown.lines().collect();
 
-    let mut close_quote = |quote: &mut Vec<&str>, problems: &mut Vec<String>| {
+    let close_quote = |quote: &mut Vec<&str>, problems: &mut Vec<String>| {
         if quote.is_empty() {
             return;
         }
-        let last = quote
-            .iter()
-            .rev()
-            .find(|l| !l.trim_start_matches('>').trim().is_empty());
+        let last = quote.iter().rev().find(|l| !l.trim_start_matches('>').trim().is_empty());
         if !last.is_some_and(|l| is_source_line(l)) {
             let start: String = quote[0].chars().take(60).collect();
-            problems.push(format!(
-                "{whence}: a quotation does not end with a dated source link: {start:?}"
-            ));
+            problems.push(format!("{whence}: a quotation does not end with a dated source link: {start:?}"));
         }
         quote.clear();
     };
@@ -129,10 +122,7 @@ pub fn check(markdown: &str, whence: &str) -> Vec<String> {
         }
         for tell in TELLS {
             if lower.contains(tell) {
-                problems.push(format!(
-                    "{whence}: filler phrase {tell:?}: {:?}",
-                    line.chars().take(70).collect::<String>()
-                ));
+                problems.push(format!("{whence}: filler phrase {tell:?}: {:?}", line.chars().take(70).collect::<String>()));
             }
         }
     }
@@ -151,56 +141,36 @@ mod tests {
     }
 
     #[test]
+    fn a_source_line_may_carry_an_editorial_note() {
+        let md = "> hello […]\n>\n> [Hacker News, 1 May 2020](https://example.test/1) · a name is removed\n";
+        assert!(check(md, "t").is_empty(), "{:?}", check(md, "t"));
+        let bad = "> hello\n>\n> [Hacker News](https://example.test/x) · [more](https://example.test/y)\n";
+        assert!(!check(bad, "t").is_empty());
+    }
+
+    #[test]
     fn an_unsourced_quotation_fails() {
         let md = "> I grew up on flight sims thanks to my Dad.\n\nNext.";
-        assert!(
-            check(md, "t")
-                .iter()
-                .any(|p| p.contains("dated source link"))
-        );
+        assert!(check(md, "t").iter().any(|p| p.contains("dated source link")));
     }
 
     #[test]
     fn the_building_never_says_i() {
-        assert!(
-            check("I built this in Rust.", "t")
-                .iter()
-                .any(|p| p.contains("first person"))
-        );
-        assert!(
-            check("This is our lobby.", "t")
-                .iter()
-                .any(|p| p.contains("first person"))
-        );
+        assert!(check("I built this in Rust.", "t").iter().any(|p| p.contains("first person")));
+        assert!(check("This is our lobby.", "t").iter().any(|p| p.contains("first person")));
         // ...but it may report his words inline, in quotation marks, and show code.
-        assert_eq!(
-            check(
-                "His whole reply was \"Same.\" and then \"I use it with plotly and it's great.\"",
-                "t"
-            ),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            check("Run `SELECT me FROM us` if you like.", "t"),
-            Vec::<String>::new()
-        );
+        assert_eq!(check("His whole reply was \"Same.\" and then \"I use it with plotly and it's great.\"", "t"), Vec::<String>::new());
+        assert_eq!(check("Run `SELECT me FROM us` if you like.", "t"), Vec::<String>::new());
     }
 
     #[test]
     fn dashes_and_filler_fail() {
-        assert!(
-            check("A room \u{2014} with a view.", "t")
-                .iter()
-                .any(|p| p.contains("dash"))
-        );
+        assert!(check("A room \u{2014} with a view.", "t").iter().any(|p| p.contains("dash")));
         assert!(check("Let us delve into the tapestry.", "t").len() >= 2);
     }
 
     #[test]
     fn code_fences_are_left_alone() {
-        assert_eq!(
-            check("```\nSELECT my FROM i \u{2014} me\n```", "t"),
-            Vec::<String>::new()
-        );
+        assert_eq!(check("```\nSELECT my FROM i \u{2014} me\n```", "t"), Vec::<String>::new());
     }
 }
