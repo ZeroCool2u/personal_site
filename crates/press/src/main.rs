@@ -26,15 +26,12 @@ fn offline(text: &str) -> String {
     let mut rest = text;
     while let Some(start) = rest.find("{{live:") {
         out.push_str(&rest[..start]);
-        match rest[start..].find("}}") {
-            Some(end) => {
-                out.push_str("(worked out when the page is requested)");
-                rest = &rest[start + end + 2..];
-            }
-            None => {
-                out.push_str(&rest[start..]);
-                rest = "";
-            }
+        if let Some(end) = rest[start..].find("}}") {
+            out.push_str("(worked out when the page is requested)");
+            rest = &rest[start + end + 2..];
+        } else {
+            out.push_str(&rest[start..]);
+            rest = "";
         }
     }
     out.push_str(rest);
@@ -47,7 +44,7 @@ fn verify(path: &Path, world: &World) -> Result<(), String> {
     let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
     let count = |sql: &str| -> Result<i64, String> { db.query_row(sql, [], |r| r.get(0)).map_err(|e| format!("{sql}: {e}")) };
     let pages = count("SELECT count(*) FROM pages")?;
-    if pages != world.pages.len() as i64 {
+    if usize::try_from(pages).ok() != Some(world.pages.len()) {
         return Err(format!("the file has {pages} pages and the site has {}", world.pages.len()));
     }
     for p in &world.pages {
@@ -98,7 +95,7 @@ Pages are in `pages`, the links I keep in `items`, and `search` is a full-text i
         let url = if f.id == press::check::ENTRANCE { format!("{base}/") } else { format!("{base}/{}", f.id) };
         tx.execute(
             "INSERT INTO pages (id, title, summary, updated, position, listed, url, body, plain, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![f.id, f.title, f.summary, f.updated, i as i64, !f.unlisted, url, offline(&p.markdown), offline(&p.text), p.source],
+            params![f.id, f.title, f.summary, f.updated, position(i), !f.unlisted, url, offline(&p.markdown), offline(&p.text), p.source],
         )?;
         for c in &f.checks {
             tx.execute(
@@ -113,7 +110,7 @@ Pages are in `pages`, the links I keep in `items`, and `search` is a full-text i
         for (i, it) in l.items.iter().enumerate() {
             tx.execute(
                 "INSERT INTO items (list, position, name, note, url, date) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![l.id, i as i64, it.name, it.note, it.url, it.date],
+                params![l.id, position(i), it.name, it.note, it.url, it.date],
             )?;
         }
     }
@@ -142,15 +139,18 @@ fn todo(world: &World) {
     println!("\nWhile any are left, `draft = true` has to stay in content/site.toml, and the site says it is a draft.");
 }
 
+/// Where something sits in its list, as SQLite stores a whole number.
+fn position(i: usize) -> i64 {
+    i64::try_from(i).unwrap_or(i64::MAX)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (cmd, content) = match args.as_slice() {
-        [cmd, content, ..] => (cmd.as_str(), Path::new(content)),
-        _ => {
-            eprintln!("usage: press check <content> | press todo <content> | press export <content> <out_dir>");
-            return ExitCode::from(2);
-        }
+    let [cmd, content, ..] = args.as_slice() else {
+        eprintln!("usage: press check <content> | press todo <content> | press export <content> <out_dir>");
+        return ExitCode::from(2);
     };
+    let (cmd, content) = (cmd.as_str(), Path::new(content));
     let world = match press::build(content) {
         Ok(w) => w,
         Err(problems) => {
@@ -185,7 +185,7 @@ fn main() -> ExitCode {
                     let _ = std::fs::remove_file(&path);
                     return ExitCode::FAILURE;
                 }
-                let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
                 println!("wrote {} ({bytes} bytes), reopened it read-only and checked it against the site", path.display());
             }
             Err(e) => {
