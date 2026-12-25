@@ -141,6 +141,7 @@ co-author trailers. One change per commit where that is practical.
 - Nothing has been checked in Safari on an iPhone.
 - The log is empty; its entries are the author's to write.
 - The Relay's model, voice and engine are still being worked on by their authors.
-- Two things an audit still lists on every page: the Sound button's accessible name does
-  not match its visible label, and the page shifts as the strip under the navigation
-  arrives (cumulative layout shift about 0.14). Both are in their designer's files.
+- Speech has been checked with recorded clips and a simulated microphone, never with a
+  real one, and its accuracy was measured on clean recordings only.
+- A check that counts windows or throws planes assumes nobody else has the draft open.
+  When somebody does, it fails for that reason and its planes land in their windows.
