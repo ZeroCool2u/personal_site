@@ -684,9 +684,13 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
             {
                 notes.push(format!("link: {related}"));
             }
-            for name in ["x-clock-requested", "x-clock-effective", "x-cpu-temp-c", "x-ice-grams", "x-ice-needed-g", "x-clock-state"] {
-                if let Some(value) = res.headers().get(name)? {
-                    notes.push(format!("{name}: {value}"));
+            // The processor's reading is read out only to a caller who asked for a clock; on
+            // every other answer it would be noise whenever there is dry ice in the site.
+            if v.query.contains_key("clock") {
+                for name in ["x-clock-requested", "x-clock-effective", "x-cpu-temp-c", "x-ice-grams", "x-ice-needed-g", "x-clock-state"] {
+                    if let Some(value) = res.headers().get(name)? {
+                        notes.push(format!("{name}: {value}"));
+                    }
                 }
             }
             let mut text = res.text().await.unwrap_or_default();
