@@ -1,8 +1,11 @@
 # theolinnemann.com
 
 A small personal site: a handful of pages written in the first person, served by a Rust
-(nightly) program compiled to WebAssembly and run on a Cloudflare Worker. No JavaScript
-reaches the browser.
+(nightly) program compiled to WebAssembly and run on a Cloudflare Worker. A page carries two
+small scripts (who else is here, and sounds that stay off until asked for) and a third only
+while somebody's dry ice is in the site.
+
+If you are an agent about to change something here, read `AGENTS.md` first.
 
 ## Changing what it says
 
@@ -10,7 +13,7 @@ Every word a visitor reads is in `content/`.
 
 - `content/pages/*.md` — one file per page: a few lines of settings between `+++` lines, then Markdown. The home page is the 2019 site's text, brought up to date.
 - `content/lists/log.toml` — the log. An entry is a date and a note; it can also carry a link, pictures (with alt text), a series name and a correction. The newest three show on the home page, every entry goes in the feed, and entries that share a series also get a page of their own, oldest first. The file's comments show each form.
-- `content/site.toml` — name, tagline, the links in the footer, and the switches (`draft`, `guestbook`).
+- `content/site.toml` — name, tagline, the links in the footer, and the switches (`draft`, `guestbook`, `presence`, `sound`).
 - `content/site.nfo` — the release card at `/site.nfo`.
 
 A paragraph that begins with `[THEO]` or `[THEO: a note]` was drafted by somebody else and is
@@ -45,6 +48,8 @@ so nothing is stored and an address is a bit.
 - `crates/core` — everything about the site that is not I/O: renderers, content negotiation, MCP, the guestbook's rules, the arithmetic of a page that states its own weight. Plain Rust; `cargo test` runs it on a laptop.
 - `crates/site` — the Worker: routing, D1 (hit counts, the guestbook and the dry ice), headers.
 - `crates/fog` — the dry-ice fog: a small heavy-gas simulation compiled to WebAssembly for the browser. Anyone can drop a pellet into the site (`POST /fog`); while there is any, fog pours down every page for every visitor.
+- `crates/site/web`, `crates/fog/web` — the modules that run in the browser: presence and paper planes, sound, the fog's renderer and its soap.
+- `llm/` — the Relay: a small language model and its receiver, delivered whole by their authors and checked against their manifest at every build. Its recordings are not in git.
 - `legacy/` — the 2019 site, kept for reference.
 
 ## Building and deploying

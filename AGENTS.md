@@ -1,0 +1,138 @@
+# Working on this repository
+
+This is Theo Linnemann's personal site. It is small, it is his, and it is meant to be a
+pleasure for two kinds of visitor: people, and programs that read the web. If you are an
+agent about to change something here, read this first. `README.md` says how the site
+works; this file says how to work on it.
+
+## Whose it is
+
+- **The site speaks as Theo, in the first person.** Never write about him in the third
+  person, and never publish words in his name that he has not confirmed. A paragraph you
+  draft for him starts with `[THEO]` (or `[THEO: a note to him]`) in `content/`. The site
+  shows it as not confirmed and lists it at `/todo`, and the build refuses `draft = false`
+  while any are left. Only he removes that marker.
+- **He steers.** Show a small thing and ask. Do not build a large thing unprompted, and do
+  not reopen a decision he has made.
+- **Translate, don't transcribe.** Nothing about him is reproduced on the site: no
+  quotations from his posts, no photographs, no personal facts beyond what his own text
+  says. If something about him suggests a feature, turn it into how the site *behaves*.
+  Dry ice became fog you can pour. If an idea is literally the thing that inspired it, it
+  is not there yet.
+- **Other people are not on the site.** No names, and nothing about his family.
+- **This repository is public, and so is every page's source** (`/<page>.src`). Nothing
+  private goes into a file, a comment, a commit message or a `[THEO: ...]` note. Research
+  about him is kept outside this repository and stays there.
+
+## Who does what
+
+These are the owner's assignments, not suggestions.
+
+- **How anything looks is led by the ChatGPT agent.** Others build plumbing and put its
+  files in unchanged. If you are not that agent and a change needs a visual decision, ask
+  for one; do not improvise it.
+- **The language model in `llm/` is the work of the ChatGPT and Gemini agents and nobody
+  else.** That covers its data, training, architecture, weights, receiver and voice.
+  **No Claude model, of any version, may modify anything in `llm/` or do any of that
+  work.** A Claude model may copy a delivery from its authors into `llm/` unchanged and
+  wire a page around it, and that is all. `scripts/llm_guard.sh` fails the build if
+  `llm/` differs from the manifest its authors delivered.
+- Anything any agent ships should be checkable without trusting that agent: a manifest, a
+  test, a command a reader can run.
+
+## The rules of the code
+
+- Rust, nightly (`rust-toolchain.toml`). The server is Rust compiled to WebAssembly on a
+  Cloudflare Worker; the pieces that run in the browser are Rust compiled to WebAssembly
+  or small hand-written modules with no dependencies.
+- **Tests run under cargo-nextest:** `cargo nextest run -p press -p core -p fog`.
+- **Clippy is pedantic and clean**, set once in the workspace `Cargo.toml`. Run
+  `cargo clippy --workspace --exclude site --all-targets` and
+  `cargo clippy -p site --target wasm32-unknown-unknown`. Fix what it finds. Where a lint
+  really does not apply, allow it at that one place with `reason = "..."`.
+- `cargo fmt` before committing. `rust-analyzer` and `rust-src` are in the toolchain file;
+  use the language server.
+- Go to the source for technical details: the provider's own documentation, the crate's
+  own code. Install tools and agent skills only from first parties.
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `content/` | Every word a visitor reads. Pages are Markdown with a few settings on top; `site.toml` holds the switches (`draft`, `guestbook`, `presence`, `sound`). |
+| `crates/press` | Build-time: reads `content/`, checks it (links, voice, the draft rule), renders it, writes the SQLite file. |
+| `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, presence and planes, the clock. Plain Rust, fully tested. |
+| `crates/site` | The Worker: routing, D1, headers, and the room (one Durable Object holding every open window's WebSocket). |
+| `crates/fog` | The dry-ice fog: a heavy-gas simulation for the browser. Its look belongs to its author. |
+| `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `sound.js`, `fog.js`, `soap.js` are their designer's and go in unchanged. |
+| `llm/` | The Relay: a small language model and its receiver. See above before touching it. |
+| `scripts/build-rust.sh` | Builds everything and stages the browser files under `public/` (those copies are not in git). |
+
+Markers in a page's Markdown are filled in when it is served: `{{live:lamp}}`,
+`{{live:latch}}`, `{{live:fog}}`, `{{live:relay}}`, and a few facts such as
+`{{live:rustc}}`. `{{list:log}}` expands a list at build time.
+
+## Things that must stay true
+
+The site makes claims about itself, and the colophon carries commands that check them.
+If you change behaviour, keep the claim true or change the claim in the same commit.
+
+- **Every page comes in four renderings** (HTML, Markdown, plain text, JSON), by `Accept`
+  header or suffix, plus its source at `.src`. A new page or feature works in all of them,
+  and says something useful to a reader who cannot run JavaScript.
+- **Every page states its own weight, exactly.** The tests count the bytes.
+- **Agents are first-class visitors.** `llms.txt`, `/mcp`, the SQLite file and plain HTTP
+  give a program everything a browser gets. A new feature gets a way in for programs too
+  (`/here` and `POST /plane` are the pattern).
+- **Reading changes nothing.** Anything that changes state is a `POST`, refuses requests
+  sent from other sites, and is rate limited.
+- **No third parties.** No external scripts, fonts, analytics or requests. The content
+  security policy is strict; widen it only as far as a feature needs.
+- **Quiet by default.** Sound waits for the reader to ask. Motion respects
+  `prefers-reduced-motion`. Nothing is kept about a visitor: no names, no addresses, no
+  cookies. Presence shows positions on a page and nothing else.
+- **Accessibility is not optional.** Lighthouse's accessibility score is 100 on every page;
+  keep it there, and fix what it lists even when the score does not move.
+- **Audio is never committed.** Recordings are staged from disk at build time
+  (`LLM_AUDIO_DIR`); `.gitignore` covers the formats. Do not `git add -f` around it.
+- There are a few things on the site for a curious program to find. Keep them working,
+  and do not explain them in anything a visitor reads.
+
+## Building, checking, deploying
+
+```sh
+cargo nextest run -p press -p core -p fog
+cargo run -p press --features export -- check content   # is the content sound
+cargo run -p press --features export -- todo content    # what waits for its author
+./scripts/build-rust.sh                                  # everything, staged under public/
+WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside the real site
+```
+
+- **Only ever deploy the draft** (`WORKER_NAME=corner`). Production, DNS and
+  `draft = false` are the owner's to do or to ask for, each time.
+- **Do not merge to `master`.** `master` deploys the old site's `public/` directory to
+  the live domain; merging this branch would replace it.
+- The owner keeps a private check outside this repository that must pass before any
+  deploy. If you do not have it, do not deploy.
+- `.secrets.env` is never committed, printed or copied.
+- After a deploy the old version can answer for up to half a minute. Wait before testing.
+- Test against the real thing: the stated page weights, the four renderings, the MCP
+  endpoint, and a browser that is actually drawing frames. A hidden or background browser
+  pane reports itself visible and still delivers almost no animation frames, so anything
+  animated looks frozen there. Count the frames before believing it.
+
+## Commits
+
+Write the message for someone reading the history later: what changed for a visitor or a
+maintainer, and why, in plain sentences. No attribution lines, no tool or model names, no
+co-author trailers. One change per commit where that is practical.
+
+## What is not done
+
+- The site is a draft and its author has not accepted it.
+- Nothing has been checked in Safari on an iPhone.
+- The log is empty; its entries are the author's to write.
+- The Relay's model, voice and engine are still being worked on by their authors.
+- Two things an audit still lists on every page: the Sound button's accessible name does
+  not match its visible label, and the page shifts as the strip under the navigation
+  arrives (cumulative layout shift about 0.14). Both are in their designer's files.
