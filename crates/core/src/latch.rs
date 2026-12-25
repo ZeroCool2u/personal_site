@@ -370,6 +370,62 @@ pub fn json(run: &Run, url: impl Fn(&str) -> String) -> Value {
 /// The id of the page the circuit lives on, and the marker that says where.
 pub const PAGE: &str = "bit";
 const MARKER: &str = "{{live:latch}}";
+/// A page may also carry just the lamp: the same circuit, one line tall. Each of its two
+/// buttons is a whole press, down and up again, so the switches always spring back.
+pub const LAMP_MARKER: &str = "{{live:lamp}}";
+
+/// The lamp's two buttons: what each says and the history it leads to. Empty when the
+/// switches are not both up (somebody typed a history by hand) or the address is full.
+fn presses(run: &Run) -> Vec<(&'static str, String)> {
+    let room = run.history.chars().count() + 2 <= MAX_HISTORY;
+    if run.latch.set || run.latch.reset || !room {
+        return Vec::new();
+    }
+    vec![("Set", format!("{}Ss", run.history)), ("Reset", format!("{}Rr", run.history))]
+}
+
+fn lamp_says(l: &Latch) -> &'static str {
+    match l.q {
+        Level::Hi => "The lamp is on.",
+        Level::Lo => "The lamp is off.",
+        Level::X => "Nobody has set it yet, so nobody knows what it holds.",
+    }
+}
+
+/// The lamp as HTML. `here` is the page it sits on and `circuit` is the page with the gates.
+pub fn lamp_html(run: &Run, here: &str, circuit: &str) -> String {
+    let l = &run.latch;
+    let class = match l.q {
+        Level::Hi => "lamp on",
+        Level::Lo => "lamp",
+        Level::X => "lamp unknown",
+    };
+    let mut o = format!(
+        "<p class=\"lamp-line\"><svg class=\"lampette\" viewBox=\"0 0 28 28\" aria-hidden=\"true\" focusable=\"false\"><circle class=\"{class}\" cx=\"14\" cy=\"14\" r=\"10\"/></svg> <span>This page has one bit of memory. {}</span> ",
+        lamp_says(l)
+    );
+    for (label, history) in presses(run) {
+        o.push_str(&format!("<a class=\"move\" href=\"{}\" rel=\"nofollow\">{label}</a> ", escape(&link(here, &history))));
+    }
+    if !run.history.is_empty() {
+        o.push_str(&format!("<a class=\"move quiet\" href=\"{}\">Start again</a> ", escape(here)));
+    }
+    o.push_str(&format!("<a class=\"move quiet\" href=\"{}\">How</a></p>", escape(&link(circuit, &run.history))));
+    o
+}
+
+/// The lamp for readers of text. `here` and `circuit` build the address of a history on
+/// this page and on the page with the gates.
+pub fn lamp_text(run: &Run, here: impl Fn(&str) -> String, circuit: impl Fn(&str) -> String, markdown: bool) -> String {
+    let mut links: Vec<(String, String)> = presses(run).into_iter().map(|(label, history)| (label.to_string(), here(&history))).collect();
+    if !run.history.is_empty() {
+        links.push(("Start again".to_string(), here("")));
+    }
+    links.push(("How".to_string(), circuit(&run.history)));
+    let links: Vec<String> =
+        links.into_iter().map(|(label, to)| if markdown { format!("[{label}]({to})") } else { format!("{label} <{to}>") }).collect();
+    format!("This page has one bit of memory. {} {}", lamp_says(&run.latch), links.join(if markdown { " · " } else { ", " }))
+}
 
 /// What a history came to: the circuit, or why that history cannot have happened.
 pub fn play(history: &str) -> (Run, Option<String>) {
@@ -401,6 +457,26 @@ pub fn place(
         Format::Html => body.replacen(&format!("<p>{MARKER}</p>"), &format!("{}{}", sorry(false), html(run, path)), 1),
         Format::Markdown => body.replacen(MARKER, &format!("{}{}", sorry(true), text(run, url, true).trim_end()), 1),
         Format::Text => body.replacen(MARKER, &format!("{}{}", sorry(true), text(run, url, false).trim_end()), 1),
+        Format::Json => body.to_string(),
+    }
+}
+
+/// Put the lamp where a page's lamp marker is. `here` and `circuit` build addresses for a
+/// history on this page and on the page with the gates, in the page's own format; in HTML
+/// they are given the bare paths.
+pub fn place_lamp(
+    body: &str,
+    format: crate::negotiate::Format,
+    run: &Run,
+    path: &str,
+    here: impl Fn(&str) -> String,
+    circuit: impl Fn(&str) -> String,
+) -> String {
+    use crate::negotiate::Format;
+    match format {
+        Format::Html => body.replacen(&format!("<p>{LAMP_MARKER}</p>"), &lamp_html(run, path, &format!("/{PAGE}")), 1),
+        Format::Markdown => body.replacen(LAMP_MARKER, &lamp_text(run, here, circuit, true), 1),
+        Format::Text => body.replacen(LAMP_MARKER, &lamp_text(run, here, circuit, false), 1),
         Format::Json => body.to_string(),
     }
 }
@@ -526,6 +602,39 @@ mod tests {
         assert_eq!((j["q"].as_str(), j["lamp"].as_str(), j["moves"].as_array().map(Vec::len)), (Some("1"), Some("on"), Some(2)));
         assert!(html(&run("").unwrap(), "/bit").contains("lamp unknown") && !html(&run("").unwrap(), "/bit").contains("Start again"));
         assert!(diagram(&r.latch).lines().all(|l| l.chars().count() <= 72));
+    }
+
+    #[test]
+    fn the_lamp_is_the_same_circuit_one_line_tall() {
+        use crate::negotiate::Format;
+        let fresh = run("").unwrap();
+        let h = lamp_html(&fresh, "/", "/bit");
+        assert!(
+            h.contains("href=\"/?h=Ss\"") && h.contains("href=\"/?h=Rr\"") && h.contains("href=\"/bit\">How") && h.contains("lamp unknown")
+        );
+        assert!(!h.contains("Start again"));
+        // A whole press each time: the switches spring back and the lamp remembers.
+        let set = run("Ss").unwrap();
+        let h = lamp_html(&set, "/", "/bit");
+        assert!(
+            h.contains("The lamp is on.")
+                && h.contains("href=\"/?h=SsRr\"")
+                && h.contains("href=\"/bit?h=Ss\">How")
+                && h.contains("Start again")
+        );
+        assert!(lamp_html(&run("SsRr").unwrap(), "/", "/bit").contains("The lamp is off."));
+        // A history typed by hand that leaves a switch down gets no buttons, only the way out.
+        assert!(!lamp_html(&run("S").unwrap(), "/", "/bit").contains(">Set<"));
+        // And a full address offers only a fresh start.
+        assert!(presses(&run(&"Ss".repeat(32)).unwrap()).is_empty() && presses(&run(&"Ss".repeat(31)).unwrap()).len() == 2);
+        let md =
+            place_lamp("Hello.\n\n{{live:lamp}}\n\nBye.", Format::Markdown, &set, "/", |h| format!("home?h={h}"), |h| format!("bit?h={h}"));
+        assert_eq!(
+            md,
+            "Hello.\n\nThis page has one bit of memory. The lamp is on. [Set](home?h=SsSs) · [Reset](home?h=SsRr) · [Start again](home?h=) · [How](bit?h=Ss)\n\nBye."
+        );
+        let page = place_lamp("<p>{{live:lamp}}</p>", Format::Html, &set, "/", |h| h.to_string(), |h| h.to_string());
+        assert!(page.starts_with("<p class=\"lamp-line\">") && !page.contains("{{live:lamp}}"));
     }
 
     #[test]

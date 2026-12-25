@@ -50,7 +50,7 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
         "built" => env!("SITE_BUILT").to_string(),
         "pages" => PAGES.iter().filter(|p| !p.unlisted).count().to_string(),
         // The playable circuit is put in by the page itself before anything else is filled in.
-        "latch" => String::new(),
+        "latch" | "lamp" => String::new(),
         "waiting" => SITE.waiting.to_string(),
         "origin" => facts.origin.clone(),
         "sqlite_bytes" => facts.sqlite_bytes.map(crate::html::thousands).unwrap_or_else(|| "some number of".to_string()),

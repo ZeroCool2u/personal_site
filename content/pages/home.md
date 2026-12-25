@@ -7,6 +7,8 @@ order = 0
 +++
 Welcome to my corner of our internet.
 
+{{live:lamp}}
+
 I'm a product manager at [Domino Data Lab](https://domino.ai). Before that I spent eight years at the Federal Reserve Bank of New York, where I started as a cybersecurity intern on the Counter Threat Automation team and left as a senior data scientist.
 
 I'm American-Dutch. I was born in New York City, and I also spent much of my childhood in Iowa City, Santa Barbara and Amsterdam.

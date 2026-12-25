@@ -27,6 +27,8 @@ Some of what I did there:
 - Designed and built a real-time global sentiment monitor on BigQuery.
 - Led the design and implementation of a cloud platform for developing data science work and deploying models.
 
+[THEO: A public piece with your byline that this page was missing. Keep or cut.] In 2022 I co-wrote a post for the New York Fed's blog, Liberty Street Economics, on [what "mandatory" flood insurance does to access to credit](https://libertystreeteconomics.newyorkfed.org/2022/05/the-adverse-effect-of-mandatory-flood-insurance-on-access-to-credit/).
+
 I played a small part on the team that won the New York Fed's 2025 President's Award, and I was selected for the Economic Club of New York's 2026 class of Fellows.
 
 Due to the proprietary and confidential nature of a lot of my work, it often can't be made public. I know this is sort of a bummer. If you're interested in learning more about it, feel free to reach out.

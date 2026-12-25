@@ -31,6 +31,9 @@ h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:-.01em;line-hei
 h1{font-size:clamp(1.9rem,6vw,2.6rem);margin:2rem 0 .6rem}
 h2{font-size:1.25rem;margin:2rem 0 .6rem;padding-top:.9rem;border-top:1px solid var(--rule)}
 h3{font-size:1.05rem;margin:1.3rem 0 .35rem}
+/* A link that leaves the site says so. */
+.prose a[href^="http"]::after{content:"\2197";font-size:.7em;margin-left:.1em;text-decoration:none;display:inline-block;color:var(--muted)}
+.prose a[href^="http"]:has(img)::after{content:none}
 .anchor{color:var(--muted);text-decoration:none;opacity:0;margin-left:.25rem;font-family:var(--mono);font-size:.8em}
 h2:hover .anchor,h3:hover .anchor,.anchor:focus-visible{opacity:1}
 p{margin:0 0 1rem}
@@ -83,6 +86,13 @@ img[src^="/static/badges/"]{width:88px;height:31px;vertical-align:middle}
 .latch .lamp{fill:var(--bg);stroke:var(--ink);stroke-width:2}
 .latch .lamp.on{fill:var(--accent);stroke:var(--accent);filter:drop-shadow(0 0 8px var(--accent))}
 .latch .lamp.unknown{stroke-dasharray:3 5}
+.lamp-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.6rem .75rem;background:var(--surface);border:1px solid var(--rule);font:.8125rem/1.5 var(--mono)}
+.lamp-line span{flex:1 1 14rem}
+.lampette{width:1.75rem;height:1.75rem;flex:none}
+.lampette .lamp{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.lampette .lamp.on{fill:var(--accent);stroke:var(--accent);filter:drop-shadow(0 0 5px var(--accent))}
+.lampette .lamp.unknown{stroke-dasharray:3 4}
+.lamp-line .move{padding:.5rem .75rem}
 .bit-state{font:.8125rem/1.5 var(--mono);color:var(--muted)}
 .moves{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
 .move{font:.875rem/1 var(--mono);padding:.7rem 1rem;color:var(--bg);background:var(--ink);border-radius:3px;text-decoration:none}

@@ -208,12 +208,15 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     if v.method == Method::Get {
         v.ctx.visits = state::hit(env, ctx, page.id).await;
     }
-    // One page has a circuit on it. Its state is the history in the address and nothing else.
-    let played = (page.id == latch::PAGE).then(|| latch::play(v.query.get("h").map(String::as_str).unwrap_or("")));
-    let bit_url = |ctx: &Ctx, format: Format, history: &str| {
-        let base = ctx.url(&format!("/{}", latch::PAGE), format);
+    // One page has a circuit on it, and any page may carry its lamp. The state is the history
+    // in the address and nothing else.
+    let has_lamp = page.markdown.contains(latch::LAMP_MARKER);
+    let played = (page.id == latch::PAGE || has_lamp).then(|| latch::play(v.query.get("h").map(String::as_str).unwrap_or("")));
+    let at = |ctx: &Ctx, path: &str, format: Format, history: &str| {
+        let base = ctx.url(path, format);
         if history.is_empty() { base } else { format!("{base}?h={history}") }
     };
+    let bit_url = |ctx: &Ctx, format: Format, history: &str| at(ctx, &format!("/{}", latch::PAGE), format, history);
     let body = match v.format {
         Format::Html => html::page(page, &v.ctx),
         Format::Markdown => page::markdown(page, &v.ctx),
@@ -222,19 +225,34 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
             let mut value = page::json(page, &v.ctx);
             if let Some((run, problem)) = &played {
                 value["bit"] = latch::json(run, |h| bit_url(&v.ctx, Format::Json, h));
-                value["bit"]["problem"] = serde_json::json!(problem);
                 if let Some(md) = value["markdown"].as_str().map(str::to_string) {
-                    value["markdown"] = serde_json::json!(latch::place(&md, Format::Markdown, run, problem.as_deref(), "", |h| bit_url(
-                        &v.ctx,
-                        Format::Markdown,
-                        h
-                    )));
+                    value["markdown"] = serde_json::json!(if has_lamp {
+                        latch::place_lamp(
+                            &md,
+                            Format::Markdown,
+                            run,
+                            "",
+                            |h| at(&v.ctx, &page.path(), Format::Markdown, h),
+                            |h| bit_url(&v.ctx, Format::Markdown, h),
+                        )
+                    } else {
+                        value["bit"]["problem"] = serde_json::json!(problem);
+                        latch::place(&md, Format::Markdown, run, problem.as_deref(), "", |h| bit_url(&v.ctx, Format::Markdown, h))
+                    });
                 }
             }
             value.to_string()
         }
     };
     let body = match &played {
+        Some((run, _)) if has_lamp => latch::place_lamp(
+            &body,
+            v.format,
+            run,
+            &page.path(),
+            |h| at(&v.ctx, &page.path(), v.format, h),
+            |h| bit_url(&v.ctx, v.format, h),
+        ),
         Some((run, problem)) => latch::place(&body, v.format, run, problem.as_deref(), &page.path(), |h| bit_url(&v.ctx, v.format, h)),
         None => body,
     };
@@ -243,7 +261,8 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     let facts = files::facts(&v.ctx.origin);
     let body = live::fill(&body, |name| live::value(name, &facts));
     // A history that cannot have happened is the visitor's mistake, and the status says so.
-    let status = if played.as_ref().is_some_and(|(_, problem)| problem.is_some()) { 422 } else { page.status };
+    // On a page that only carries the lamp it is not worth an error: the lamp just starts over.
+    let status = if !has_lamp && played.as_ref().is_some_and(|(_, problem)| problem.is_some()) { 422 } else { page.status };
     let mut res = respond(body, status, &page.path(), v)?;
     if page.id == world::ENTRANCE {
         // The first thing a visitor with `curl -i` sees that a visitor with a browser does not.
