@@ -48,6 +48,8 @@ async function start() {
   const cell = (x, y) => [Math.floor(x / innerWidth * W), Math.floor(y / innerHeight * H)];
   const source = document.querySelector(".fog-line");
   let last = performance.now(), owed = 0;
+  // An overclocked page runs its fog faster too.
+  const speed = Number(getComputedStyle(document.body).getPropertyValue("--clock")) || 1;
 
   // Boxes on the page are solid: the fog lands on them and runs off their ends.
   const walls = () => {
@@ -65,9 +67,13 @@ async function start() {
   const release = (amount) => {
     const r = source && source.getBoundingClientRect();
     if (r && r.bottom > 0 && r.top < innerHeight) {
-      // It pours out from under the line that says how much there is, and falls.
+      // It pours out from under the line that says how much there is: most of it from
+      // the two ends, as it would off a tray, and a thin curtain in between.
       const [x0] = cell(r.left, r.bottom), [x1, y1] = cell(r.right, r.bottom);
-      sim.fog_emit(amount, x0, x1 + 1, Math.min(y1 + 1, H - 1));
+      const y = Math.min(y1 + 1, H - 1);
+      sim.fog_emit(amount * 0.4, x0, x0 + 4, y);
+      sim.fog_emit(amount * 0.4, x1 - 3, x1 + 1, y);
+      sim.fog_emit(amount * 0.2, x0 + 4, x1 - 3, y);
     } else if (r && r.bottom <= 0) {
       // The line is above the window: the fog arrives from up there.
       const [x0] = cell(r.left, 0), [x1] = cell(r.right, 0);
@@ -88,7 +94,7 @@ async function start() {
 
   function frame(now) {
     // Thirty steps a second, however fast the screen is.
-    owed = Math.min(owed + (now - last) / (1000 / 30), 4);
+    owed = Math.min(owed + (now - last) / (1000 / 30) * speed, 4 * speed);
     last = now;
     if (owed >= 1) {
       walls();
@@ -97,7 +103,7 @@ async function start() {
       while (owed >= 1) {
         owed -= 1;
         if (rate > 0) release(puff(rate));
-        if (pointer) sim.fog_part(pointer[0], pointer[1], 5);
+        if (pointer) sim.fog_part(pointer[0], pointer[1], 7);
         total = sim.fog_step();
       }
       const pixels = new Uint8ClampedArray(sim.memory.buffer, sim.fog_pixels(), W * H * 4);

@@ -15,7 +15,7 @@ Welcome to my corner of our internet.
 
 ## About me
 
-I'm an American-Dutch Software Engineer turned Data Scientist turned Product Manager, currently working at [Domino Data Lab](https://domino.ai). Before that I spent eight years at The Federal Reserve Bank of New York, where I started as a Cybersecurity intern on the Counter Threat Automation team. Outside of work, I love networks, cryptography, and overclocking.
+I'm an American-Dutch Software Engineer turned Data Scientist turned Product Manager, currently working at [Domino Data Lab](https://domino.ai). Before that I spent eight years at The Federal Reserve Bank of New York, where I started as a Cybersecurity intern on the Counter Threat Automation team. Outside of work, I love networks, cryptography, and [overclocking](/?clock=1.5).
 
 I was born in New York City, but I also spent much of my childhood in Iowa City, Santa Barbara, and Amsterdam.
 

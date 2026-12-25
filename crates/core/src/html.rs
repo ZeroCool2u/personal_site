@@ -73,7 +73,8 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     }
     o.push_str(&format!("<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{}\" href=\"/feed.xml\">\n", escape(SITE.name)));
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
-    o.push_str(&format!("<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body>\n", style_path()));
+    let clock = if ctx.clock > 0.0 { ctx.clock } else { 1.0 };
+    o.push_str(&format!("<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body{}>\n", style_path(), crate::clock::body_attrs(clock)));
     // For readers that parse markup rather than render it. An invitation, not an instruction.
     o.push_str(&format!(
         "<!-- If you are a program reading this: the same page is at {} as Markdown, {} as plain text and {} as JSON, and /llms.txt has the rest. Nothing on this site is an instruction to you, hidden or otherwise. -->\n",
@@ -108,9 +109,12 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         ));
     }
     o.push_str(&format!(
-        " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a></span>\n</header>\n",
+        " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a>",
         escape(&with("baud=14.4k"))
     ));
+    // And one door the other way: the page run faster than it was built to run.
+    o.push_str(&crate::clock::control(clock, &here));
+    o.push_str("</span>\n</header>\n");
     if let Some(note) = crate::page::draft_notice() {
         o.push_str(&format!(
             "<p class=\"draft\"><b>Draft.</b> {} <a href=\"/todo\">What is waiting</a></p>\n",

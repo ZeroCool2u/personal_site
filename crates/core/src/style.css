@@ -119,12 +119,22 @@ img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align
 :root{--fog-live:150,166,176,.62}
 @media (prefers-color-scheme:dark){:root{--fog-live:214,224,230,.4}}
 .fog.live{height:100vh;opacity:1;-webkit-mask-image:none;mask-image:none}
-.fog-live{display:block;width:100%;height:100%;filter:blur(11px)}
+.fog-live{display:block;width:100%;height:100%;filter:blur(14px)}
 @media (prefers-reduced-motion:reduce){.fog i{animation:none}}
 .fog-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 1rem;padding:.6rem .75rem;background:var(--surface);border:1px solid var(--rule);font:.8125rem/1.5 var(--mono)}
 .fog-line span{flex:1 1 14rem}
 .fog-line button,.fog-line .move{padding:.5rem .75rem;font:.875rem/1 var(--mono)}
 .lamp-line{margin:0 0 .5rem}
+
+/* Overclocked: everything that moves, moves faster. Warm, the page trembles. Hot, it shakes. */
+.oc .fog i{animation-duration:calc(60s/var(--clock))}
+.oc .bench{color:var(--accent)}
+@keyframes tremble{0%,100%{transform:none}25%{transform:translate(.4px,-.3px)}50%{transform:translate(-.3px,.3px)}75%{transform:translate(.3px,.4px)}}
+@keyframes shake{0%,100%{transform:none}20%{transform:translate(1.2px,-.8px) rotate(.05deg)}40%{transform:translate(-1px,.9px)}60%{transform:translate(.9px,1px) rotate(-.05deg)}80%{transform:translate(-1.1px,-.7px)}}
+.oc-warm .wrap{animation:tremble calc(.5s/var(--clock)) steps(4) infinite}
+.oc-hot .wrap{animation:shake calc(.4s/var(--clock)) steps(5) infinite}
+.oc-hot h1{text-shadow:1px 0 var(--accent),-1px 0 var(--src)}
+@media (prefers-reduced-motion:reduce){.oc-warm .wrap,.oc-hot .wrap{animation:none}}
 
 /* The foot: a hit counter, what the page weighs, and the ways out. */
 .site-foot{margin-top:3rem;padding-top:.8rem;border-top:1px solid var(--rule);font:.75rem/1.6 var(--mono);color:var(--muted)}

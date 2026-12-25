@@ -4,7 +4,7 @@
 use site_core::doc::{Doc, Link};
 use site_core::negotiate::{self, Format};
 use site_core::page::{self, Ctx};
-use site_core::{audit, fog, html, latch, live, mcp, search, world};
+use site_core::{audit, clock, fog, html, latch, live, mcp, search, world};
 use std::collections::HashMap;
 use worker::*;
 
@@ -437,13 +437,34 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         format: choice.format,
         reason: choice.reason.as_str(),
         path: choice.path.to_string(),
-        ctx: Ctx { origin, visits: None, fog: state::fog(&env).await, query: kept(&query) },
+        ctx: Ctx {
+            origin,
+            visits: None,
+            clock: clock::parse(query.get("clock").map(String::as_str)),
+            fog: state::fog(&env).await,
+            query: kept(&query),
+        },
         query,
         method: method.clone(),
         sent_from: req.headers().get("origin")?,
     };
 
     match method {
+        // A page pushed past its limit shuts down to cool, whatever page it is.
+        Method::Get | Method::Head if clock::throttled(v.ctx.clock) => {
+            let pushed = v.ctx.clock;
+            v.ctx.clock = 1.0;
+            let [what, then] = clock::shutdown(pushed);
+            let doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then).links(vec![Link::new(
+                "Cool it down",
+                v.path.clone(),
+                "back to stock speed",
+            )]);
+            let mut res = respond_doc(&doc, 503, &v)?;
+            res.headers_mut().set("retry-after", &clock::COOL_S.to_string())?;
+            res.headers_mut().set("x-clock", &format!("{pushed:.1}x, {} C, shut down", clock::celsius(pushed)))?;
+            Ok(res)
+        }
         Method::Get | Method::Head => {
             let res = dispatch(&mut v, None, &env, &ctx).await?;
             if method == Method::Get { finish(res, &v).await } else { Ok(res) }
@@ -556,7 +577,7 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 format: Format::Markdown,
                 reason: "asked for through MCP",
                 path: op.path.clone(),
-                ctx: Ctx { origin: origin.to_string(), visits: None, fog: state::fog(env).await, query: kept(&query) },
+                ctx: Ctx { origin: origin.to_string(), visits: None, clock: 1.0, fog: state::fog(env).await, query: kept(&query) },
                 query,
                 method: if op.post { Method::Post } else { Method::Get },
                 sent_from: None,

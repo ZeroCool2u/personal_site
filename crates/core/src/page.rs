@@ -15,6 +15,8 @@ pub struct Ctx {
     pub origin: String,
     /// How many times this page has been requested, if the counter could be read.
     pub visits: Option<u64>,
+    /// How fast the visitor asked for the page to be run. 0 means they did not say. See `clock`.
+    pub clock: f32,
     /// The dry ice in the site at the moment of the request. See `fog`.
     pub fog: crate::fog::Pool,
     /// The part of the visitor's query that makes this page what it is (a search, a ticket, a

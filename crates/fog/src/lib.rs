@@ -125,7 +125,15 @@ impl Sim {
                     continue;
                 }
                 if y + 1 < H {
-                    self.pour(i, i + W, 1.0);
+                    // Cold gas comes down lazily and never quite straight: now and then
+                    // some of it slips to one side on the way, which is what makes a plume.
+                    if self.coin() && self.coin() {
+                        let side = if self.coin() { x.checked_sub(1) } else { (x + 1 < W).then_some(x + 1) };
+                        if let Some(sx) = side {
+                            self.pour(i, (y + 1) * W + sx, 0.35);
+                        }
+                    }
+                    self.pour(i, i + W, 0.6);
                 }
                 if self.fog[i] < 0.0005 {
                     continue;
@@ -213,23 +221,39 @@ impl Sim {
         self.fog.iter().sum()
     }
 
+    /// How much fog there is around a cell: itself and its four neighbours, so that the
+    /// edge of a cloud is soft instead of a staircase.
+    fn around(&self, x: usize, y: usize) -> f32 {
+        let at = |x: usize, y: usize| self.fog[y * W + x].min(FULL);
+        let mut sum = 2.0 * at(x, y);
+        sum += if x > 0 { at(x - 1, y) } else { at(x, y) };
+        sum += if x + 1 < W { at(x + 1, y) } else { at(x, y) };
+        sum += if y > 0 { at(x, y - 1) } else { 0.0 };
+        sum += if y + 1 < H { at(x, y + 1) } else { at(x, y) };
+        sum / 6.0
+    }
+
     /// Draw the fog into `rgba`: one colour, more opaque where there is more of it, and
-    /// billowing a little, because fog is never the same thickness twice.
+    /// billowing, because fog is never the same thickness twice. The top of a pool rolls.
     pub fn draw(&mut self) {
         self.clock = self.clock.wrapping_add(1);
-        let t = self.clock as f32 * 0.02;
+        let t = self.clock as f32 * 0.012;
         let ceiling = if self.ceiling == 0.0 { 0.8 } else { self.ceiling };
-        for i in 0..N {
-            let a = if self.fog[i] <= 0.0 { 0.0 } else { (self.fog[i] / FULL).min(1.0) };
-            let (x, y) = ((i % W) as f32, (i / W) as f32);
-            // Two slow drifting swells, one wide and one narrow.
-            let billow = 0.74 + 0.16 * wave(x * 0.11 + t, y * 0.17 - t * 0.3) + 0.10 * wave(x * 0.31 - t * 1.7, y * 0.29 + t * 0.6);
-            // A little fog should already be visible, so the curve is lifted at the bottom.
-            let alpha = (a * (2.0 - a) * billow * ceiling * 255.0) as u8;
-            self.rgba[i * 4] = self.tint[0];
-            self.rgba[i * 4 + 1] = self.tint[1];
-            self.rgba[i * 4 + 2] = self.tint[2];
-            self.rgba[i * 4 + 3] = alpha;
+        for y in 0..H {
+            for x in 0..W {
+                let i = y * W + x;
+                let a = self.around(x, y);
+                let (fx, fy) = (x as f32, y as f32);
+                // Slow swells of two sizes drifting opposite ways.
+                let billow =
+                    0.55 + 0.30 * wave(fx * 0.045 + t, fy * 0.09 - t * 0.4) + 0.15 * wave(fx * 0.13 - t * 1.6, fy * 0.21 + t * 0.5);
+                // A little fog should already be visible, so the curve is lifted at the bottom.
+                let alpha = (a * (2.0 - a) * billow * ceiling * 255.0) as u8;
+                self.rgba[i * 4] = self.tint[0];
+                self.rgba[i * 4 + 1] = self.tint[1];
+                self.rgba[i * 4 + 2] = self.tint[2];
+                self.rgba[i * 4 + 3] = alpha;
+            }
         }
     }
 }
@@ -415,7 +439,7 @@ mod tests {
         s.draw();
         let i = ((H - 1) * W + 3) * 4;
         assert_eq!(&s.rgba[i..i + 3], &[10, 20, 30]);
-        assert!(s.rgba[i + 3] <= 128 && s.rgba[i + 3] > 80, "{}", s.rgba[i + 3]);
+        assert!(s.rgba[i + 3] <= 128 && s.rgba[i + 3] > 60, "{}", s.rgba[i + 3]);
         assert!((0..40).all(|k| (0.0..=1.0).contains(&wave(k as f32 * 0.37 - 5.0, k as f32 * 0.11))));
         assert_eq!(s.rgba[3], 0, "clear air is clear");
     }

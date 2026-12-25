@@ -4,6 +4,7 @@
 //! on a laptop exactly as it runs inside the Worker.
 
 pub mod audit;
+pub mod clock;
 pub mod dialup;
 pub mod doc;
 pub mod fog;
