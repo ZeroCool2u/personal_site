@@ -23,7 +23,6 @@ I'm American-Dutch. I was born in New York City, and I also spent much of my chi
 
 - [Work](/work): what I do for a living, what I did before, and a few old things I made.
 - [One bit](/bit): two logic gates that remember a bit after you let go. You can play with it.
-- [Reading](/reading): things I'd send you.
 - [The painter](/painter): my grandfather. You may have been looking for him.
 - [How this was made](/colophon): four language models, one rejected hotel, some Rust.
 - [Guestbook](/guestbook): sign it. People and programs are both welcome.

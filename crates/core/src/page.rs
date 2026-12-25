@@ -110,8 +110,7 @@ fn checks_md(page: &Page, ctx: &Ctx) -> String {
 pub fn draft_notice() -> Option<String> {
     SITE.draft.then(|| match SITE.waiting {
         0 => "This is a draft of my site. It is not published yet.".to_string(),
-        1 => "This is a draft of my site. One passage was drafted for me and I have not confirmed it yet; it is marked.".to_string(),
-        n => format!("This is a draft of my site. {n} passages were drafted for me and I have not confirmed them yet; they are marked."),
+        n => format!("This is a draft of my site. It can't be published until I've confirmed every passage that was drafted for me. {n} to go; they are marked."),
     })
 }
 

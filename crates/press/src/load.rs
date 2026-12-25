@@ -110,9 +110,16 @@ fn expand(markdown: &str, lists: &[List], whence: &str) -> Result<String, LoadEr
                     Some(heading) => {
                         if !list.items.is_empty() {
                             out.push_str(&format!("## {heading}\n\n{}", list_markdown(list, limit)));
-                            if limit.is_some_and(|n| list.items.len() > n) {
-                                out.push_str(&format!("\n[All {} of them](/{id}).\n", list.items.len()));
-                            }
+                            // The section always points at the list's own page, so that page
+                            // is never left without a way in.
+                            out.push_str(&format!(
+                                "\n[{}](/{id}).\n",
+                                if limit.is_some_and(|n| list.items.len() > n) {
+                                    format!("All {} of them", list.items.len())
+                                } else {
+                                    "On a page of its own".to_string()
+                                }
+                            ));
                         }
                     }
                     None => out.push_str(&list_markdown(list, limit)),
@@ -300,7 +307,8 @@ mod tests {
                 "## Lately\n\n- **2026-03-01** [Read this](https://example.org)\n- {WAITING} **2026-02-01** Stopped.\n\n[All 3 of them](/log).\n"
             )
         );
-        assert!(!expand("{{list:log:3:Lately}}", &lists, "test").unwrap().contains("All 3"));
+        let short = expand("{{list:log:3:Lately}}", &lists, "test").unwrap();
+        assert!(!short.contains("All 3") && short.ends_with("\n[On a page of its own](/log).\n"));
         let empty = vec![List { id: "log".into(), title: "L".into(), blurb: String::new(), dated: true, items: vec![] }];
         assert_eq!(expand("Above.\n\n{{list:log:3:Lately}}\n\nBelow.", &empty, "test").unwrap(), "Above.\n\n\n\nBelow.");
         assert_eq!(expand("{{list:log}}", &empty, "test").unwrap(), "Nothing here yet.\n");

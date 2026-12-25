@@ -9,7 +9,7 @@ order = 1
 
 I'm a Senior Product Manager at [Domino Data Lab](https://domino.ai). I started in April 2026. Before that I was a customer.
 
-I led the work on [our docs](https://docs.domino.ai). I'd spent a lot of time reading them as a customer.
+I led the overhaul of [our docs](https://docs.domino.ai) and of the way people contribute to them, which shipped with Domino 6.3. I'd spent a lot of time reading them as a customer.
 
 [THEO: Your LinkedIn post said "feel free to send any feedback my way". This is that, shorter.] If something in them is wrong or confusing, tell me.
 
