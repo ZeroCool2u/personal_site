@@ -4,9 +4,13 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
+description = "The Worker: a thin layer of I/O around the core crate."
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
-worker = "0.10"
+core = { path = "../core" }
+worker = { version = "0.10", features = ["d1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

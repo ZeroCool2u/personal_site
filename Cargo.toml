@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/site"]
+members = ["crates/core", "crates/press", "crates/site"]
+default-members = ["crates/core", "crates/press"]
 
 [workspace.package]
 edition = "2024"
 license = "MIT"
-authors = ["Theo Linnemann"]
 
 [profile.release]
 lto = true
