@@ -10,6 +10,7 @@
 use crate::doc::{Doc, Link};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 /// The most windows the site will hold open at once.
 pub const ROOM: usize = 300;
@@ -29,12 +30,14 @@ pub enum Said {
     Plane { y: f32, v: f32 },
 }
 
+#[allow(clippy::cast_possible_truncation, reason = "clamped to between 0 and 1 first")]
 fn unit(v: Option<&Value>) -> Option<f32> {
     v.and_then(Value::as_f64).filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 1.0) as f32)
 }
 
+#[allow(clippy::cast_possible_truncation, reason = "clamped to between 0.2 and 3 first")]
 fn speed(v: Option<&Value>) -> f32 {
-    v.and_then(Value::as_f64).filter(|n| n.is_finite()).map(|n| n.clamp(0.2, 3.0) as f32).unwrap_or(1.0)
+    v.and_then(Value::as_f64).filter(|n| n.is_finite()).map_or(1.0, |n| n.clamp(0.2, 3.0) as f32)
 }
 
 /// Read one message. Anything that is not exactly one of the two things a visitor may say
@@ -53,6 +56,7 @@ pub fn hear(text: &str) -> Option<Said> {
 
 /// The page a window says it has open, if there is such a page. Nobody is counted as
 /// reading something that does not exist.
+#[must_use]
 pub fn page_for(path: &str) -> Option<String> {
     let path = path.split(['?', '#']).next().unwrap_or("");
     if crate::world::resolve(path).is_some() || crate::world::NEGOTIATED.contains(&path) {
@@ -63,6 +67,7 @@ pub fn page_for(path: &str) -> Option<String> {
 }
 
 /// A page, as a sentence names it.
+#[must_use]
 pub fn name(page: &str) -> String {
     if page == "/" { "the home page".to_string() } else { page.to_string() }
 }
@@ -78,7 +83,7 @@ pub struct Plane {
 }
 
 fn thousandths(v: f32) -> f64 {
-    (v as f64 * 1000.0).round() / 1000.0
+    (f64::from(v) * 1000.0).round() / 1000.0
 }
 
 impl Plane {
@@ -101,6 +106,7 @@ pub fn queue_to_text(queue: &[Plane]) -> String {
     Value::Array(queue.iter().map(Plane::to_json).collect()).to_string()
 }
 
+#[must_use]
 pub fn queue_from_text(text: &str) -> Vec<Plane> {
     serde_json::from_str::<Value>(text)
         .ok()
@@ -128,17 +134,20 @@ pub fn land(queue: &mut Vec<Plane>, now: u64) -> Option<Plane> {
 }
 
 /// How many planes are still in the air.
+#[must_use]
 pub fn in_air(queue: &[Plane], now: u64) -> usize {
     queue.iter().filter(|p| flying(p, now)).count()
 }
 
 /// What one window is told: how far down this page each other window on it is, and how
 /// many other windows have the site open at all.
+#[must_use]
 pub fn here(ys: &[f32], site: usize) -> String {
     json!({ "t": "here", "n": ys.len(), "ys": ys.iter().map(|y| thousandths(*y)).collect::<Vec<_>>(), "site": site }).to_string()
 }
 
 /// A plane arriving in a window.
+#[must_use]
 pub fn plane(p: &Plane, now: u64) -> String {
     json!({ "t": "plane", "y": thousandths(p.y), "v": thousandths(p.v), "waited_s": now.saturating_sub(p.at) / 1000, "from": p.from })
         .to_string()
@@ -161,10 +170,12 @@ pub struct Now {
 }
 
 impl Now {
+    #[must_use]
     pub fn windows(&self) -> usize {
         self.pages.iter().map(|(_, n)| n).sum()
     }
 
+    #[must_use]
     pub fn to_json(&self) -> Value {
         json!({
             "windows": self.windows(),
@@ -174,11 +185,15 @@ impl Now {
     }
 
     pub fn from_json(v: &Value) -> Now {
-        let pages = v
-            .get("pages")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|e| Some((e.get("page")?.as_str()?.to_string(), e.get("windows")?.as_u64()? as usize))).collect());
-        Now { pages: pages.unwrap_or_default(), planes: v.get("planes_in_the_air").and_then(Value::as_u64).unwrap_or(0) as usize }
+        let pages = v.get("pages").and_then(Value::as_array).map(|a| {
+            a.iter()
+                .filter_map(|e| Some((e.get("page")?.as_str()?.to_string(), usize::try_from(e.get("windows")?.as_u64()?).ok()?)))
+                .collect()
+        });
+        Now {
+            pages: pages.unwrap_or_default(),
+            planes: v.get("planes_in_the_air").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0),
+        }
     }
 }
 
@@ -191,6 +206,7 @@ fn listed(parts: &[String]) -> String {
 }
 
 /// The moment in a sentence or two.
+#[must_use]
 pub fn says(now: &Now) -> String {
     let mut s = match now.windows() {
         0 => "This site is not open in anybody's window right now.".to_string(),
@@ -203,12 +219,13 @@ pub fn says(now: &Now) -> String {
     match now.planes {
         0 => {}
         1 => s.push_str(" One paper plane is in the air, waiting for somebody to catch it."),
-        k => s.push_str(&format!(" {k} paper planes are in the air, waiting for somebody to catch them.")),
+        k => _ = write!(s, " {k} paper planes are in the air, waiting for somebody to catch them."),
     }
     s
 }
 
 /// How long a plane flew, in the largest unit that fits.
+#[must_use]
 pub fn flown(ms: u64) -> String {
     let s = ms / 1000;
     let (n, unit) = match s {
@@ -226,6 +243,7 @@ pub const HOW: [&str; 2] = [
 ];
 
 /// The page that says who is here.
+#[must_use]
 pub fn doc(now: &Now) -> Doc {
     let mut doc = Doc::new("Who is here", "/here");
     doc.description = "How many windows have this site open right now, and the paper planes in the air.".into();
@@ -288,7 +306,7 @@ mod tests {
         assert_eq!(in_air(&air, PLANE_WAITS_MS + 100), 1);
         assert_eq!(land(&mut air, PLANE_WAITS_MS + 100).map(|p| p.at), Some(PLANE_WAITS_MS));
         assert_eq!(land(&mut air, PLANE_WAITS_MS + 100), None);
-        assert!(air.is_empty());
+        assert_eq!(air.len(), 0);
     }
 
     #[test]

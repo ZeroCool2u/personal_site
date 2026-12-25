@@ -5,6 +5,7 @@ use crate::html::{self, escape};
 use crate::negotiate::Format;
 use crate::page::Ctx;
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 
 #[derive(Debug, Clone)]
 pub enum Block {
@@ -58,15 +59,18 @@ pub struct Field {
 }
 
 impl Field {
+    #[must_use]
     pub fn new(name: &str, label: &str, kind: &str) -> Field {
         Field { name: name.into(), label: label.into(), kind: kind.into(), options: Vec::new(), value: String::new() }
     }
 
+    #[must_use]
     pub fn options(mut self, options: &[&str]) -> Field {
         self.options = options.iter().map(|o| (*o).to_string()).collect();
         self
     }
 
+    #[must_use]
     pub fn value(mut self, value: &str) -> Field {
         self.value = value.to_string();
         self
@@ -102,13 +106,14 @@ fn href(to: &str, format: Format, ctx: &Ctx) -> String {
 }
 
 /// Percent-encode a value for a form body or a query string.
+#[must_use]
 pub fn encode(value: &str) -> String {
     let mut o = String::with_capacity(value.len());
     for b in value.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => o.push(b as char),
             b' ' => o.push('+'),
-            _ => o.push_str(&format!("%{b:02X}")),
+            _ => _ = write!(o, "%{b:02X}"),
         }
     }
     o
@@ -132,16 +137,16 @@ fn ask_recipe(to: &str, button: &str, fields: &[Field], origin: &str, indent: &s
     let url = format!("{origin}{to}?{}", params.join("&"));
     let mut o = format!("{button}, by requesting this address with the blanks filled in (URL-encode the values). It changes nothing:\n\n");
     if fenced {
-        o.push_str(&format!("```\n{url}\n```\n\n"));
+        _ = write!(o, "```\n{url}\n```\n\n");
     } else {
-        o.push_str(&format!("{indent}{url}\n\n"));
+        _ = write!(o, "{indent}{url}\n\n");
     }
     for f in fields.iter().filter(|f| f.kind != "hidden") {
         let options: Vec<&str> = f.options.iter().map(String::as_str).filter(|o| !o.is_empty()).collect();
         let choices = if options.is_empty() { String::new() } else { format!(" One of: {}.", options.join(", ")) };
         let bullet = if fenced { "- " } else { "  " };
         let name = if fenced { format!("`{}`", f.name) } else { f.name.clone() };
-        o.push_str(&format!("{bullet}{name}: {}.{choices}\n", f.label.trim_end_matches(['.', ':'])));
+        _ = writeln!(o, "{bullet}{name}: {}.{choices}", f.label.trim_end_matches(['.', ':']));
     }
     o.push('\n');
     o
@@ -153,41 +158,49 @@ impl Doc {
         Doc { description: title.clone(), title, path: path.into(), blocks: Vec::new() }
     }
 
+    #[must_use]
     pub fn heading(mut self, s: impl Into<String>) -> Doc {
         self.blocks.push(Block::Heading(s.into()));
         self
     }
 
+    #[must_use]
     pub fn para(mut self, s: impl Into<String>) -> Doc {
         self.blocks.push(Block::Para(s.into()));
         self
     }
 
+    #[must_use]
     pub fn pre(mut self, s: impl Into<String>) -> Doc {
         self.blocks.push(Block::Pre(s.into()));
         self
     }
 
+    #[must_use]
     pub fn visitor(mut self, label: impl Into<String>, text: impl Into<String>) -> Doc {
         self.blocks.push(Block::Visitor { label: label.into(), text: text.into() });
         self
     }
 
+    #[must_use]
     pub fn links(mut self, links: Vec<Link>) -> Doc {
         self.blocks.push(Block::Links(links));
         self
     }
 
+    #[must_use]
     pub fn action(mut self, label: impl Into<String>, to: impl Into<String>, fields: Vec<(String, String)>) -> Doc {
         self.blocks.push(Block::Action { label: label.into(), to: to.into(), fields });
         self
     }
 
+    #[must_use]
     pub fn ask(mut self, to: impl Into<String>, button: impl Into<String>, fields: Vec<Field>) -> Doc {
         self.blocks.push(Block::Ask { to: to.into(), button: button.into(), fields });
         self
     }
 
+    #[must_use]
     pub fn render(&self, format: Format, ctx: &Ctx) -> String {
         match format {
             Format::Html => html::plain_page(&self.title, &self.description, &self.path, &self.html_fragment(ctx), ctx),
@@ -197,59 +210,65 @@ impl Doc {
         }
     }
 
+    #[must_use]
     pub fn html_fragment(&self, ctx: &Ctx) -> String {
         let mut o = String::new();
         for b in &self.blocks {
             match b {
-                Block::Heading(s) => o.push_str(&format!("<h2>{}</h2>\n", escape(s))),
-                Block::Para(s) => o.push_str(&format!("<p>{}</p>\n", escape(s))),
-                Block::Pre(s) => o.push_str(&format!("<pre><code>{}</code></pre>\n", escape(s))),
-                Block::Visitor { label, text } => o.push_str(&format!(
-                    "<figure class=\"cell\">\n<figcaption>{}</figcaption>\n<pre>{}</pre>\n</figure>\n",
-                    escape(label),
-                    escape(text)
-                )),
+                Block::Heading(s) => _ = writeln!(o, "<h2>{}</h2>", escape(s)),
+                Block::Para(s) => _ = writeln!(o, "<p>{}</p>", escape(s)),
+                Block::Pre(s) => _ = writeln!(o, "<pre><code>{}</code></pre>", escape(s)),
+                Block::Visitor { label, text } => {
+                    _ = writeln!(
+                        o,
+                        "<figure class=\"cell\">\n<figcaption>{}</figcaption>\n<pre>{}</pre>\n</figure>",
+                        escape(label),
+                        escape(text)
+                    );
+                }
                 Block::Action { label, to, fields } => {
-                    o.push_str(&format!("<form method=\"post\" action=\"{}\" class=\"act\">\n", escape(to)));
+                    _ = writeln!(o, "<form method=\"post\" action=\"{}\" class=\"act\">", escape(to));
                     for (k, v) in fields {
-                        o.push_str(&format!("<input type=\"hidden\" name=\"{}\" value=\"{}\">\n", escape(k), escape(v)));
+                        _ = writeln!(o, "<input type=\"hidden\" name=\"{}\" value=\"{}\">", escape(k), escape(v));
                     }
-                    o.push_str(&format!("<button type=\"submit\">{}</button>\n</form>\n", escape(label)));
+                    _ = writeln!(o, "<button type=\"submit\">{}</button>\n</form>", escape(label));
                 }
                 Block::Ask { to, button, fields } => {
-                    o.push_str(&format!("<form method=\"get\" action=\"{}\" class=\"ask\">\n", escape(to)));
+                    _ = writeln!(o, "<form method=\"get\" action=\"{}\" class=\"ask\">", escape(to));
                     for f in fields {
                         let (name, label, value) = (escape(&f.name), escape(&f.label), escape(&f.value));
                         match f.kind.as_str() {
-                            "hidden" => o.push_str(&format!("<input type=\"hidden\" name=\"{name}\" value=\"{value}\">\n")),
-                            "textarea" => o.push_str(&format!(
-                                "<label>{label}<textarea name=\"{name}\" rows=\"4\" maxlength=\"280\" required>{value}</textarea></label>\n"
-                            )),
+                            "hidden" => _ = writeln!(o, "<input type=\"hidden\" name=\"{name}\" value=\"{value}\">"),
+                            "textarea" => {
+                                _ = writeln!(
+                                    o,
+                                    "<label>{label}<textarea name=\"{name}\" rows=\"4\" maxlength=\"280\" required>{value}</textarea></label>"
+                                );
+                            }
                             "select" => {
-                                o.push_str(&format!("<label>{label}<select name=\"{name}\">\n"));
+                                _ = writeln!(o, "<label>{label}<select name=\"{name}\">");
                                 for opt in &f.options {
                                     let sel = if *opt == f.value { " selected" } else { "" };
-                                    o.push_str(&format!("<option value=\"{0}\"{sel}>{0}</option>\n", escape(opt)));
+                                    _ = writeln!(o, "<option value=\"{0}\"{sel}>{0}</option>", escape(opt));
                                 }
                                 o.push_str("</select></label>\n");
                             }
-                            _ => o.push_str(&format!(
-                                "<label>{label}<input type=\"text\" name=\"{name}\" value=\"{value}\" maxlength=\"120\"></label>\n"
-                            )),
+                            _ => {
+                                _ = writeln!(
+                                    o,
+                                    "<label>{label}<input type=\"text\" name=\"{name}\" value=\"{value}\" maxlength=\"120\"></label>"
+                                );
+                            }
                         }
                     }
-                    o.push_str(&format!("<button type=\"submit\">{}</button>\n</form>\n", escape(button)));
+                    _ = writeln!(o, "<button type=\"submit\">{}</button>\n</form>", escape(button));
                 }
                 Block::Links(links) => {
                     o.push_str("<ul class=\"links\">\n");
                     for l in links {
                         let note =
                             if l.note.is_empty() { String::new() } else { format!(" <span class=\"to\">{}</span>", escape(&l.note)) };
-                        o.push_str(&format!(
-                            "<li><a href=\"{}\">{}</a>{note}</li>\n",
-                            escape(&href(&l.to, Format::Html, ctx)),
-                            escape(&l.label)
-                        ));
+                        _ = writeln!(o, "<li><a href=\"{}\">{}</a>{note}</li>", escape(&href(&l.to, Format::Html, ctx)), escape(&l.label));
                     }
                     o.push_str("</ul>\n");
                 }
@@ -258,30 +277,34 @@ impl Doc {
         o
     }
 
+    #[must_use]
     pub fn markdown_fragment(&self, ctx: &Ctx) -> String {
         let mut o = String::new();
         for b in &self.blocks {
             match b {
-                Block::Heading(s) => o.push_str(&format!("## {s}\n\n")),
-                Block::Para(s) => o.push_str(&format!("{s}\n\n")),
+                Block::Heading(s) => _ = write!(o, "## {s}\n\n"),
+                Block::Para(s) => _ = write!(o, "{s}\n\n"),
                 Block::Pre(s) => {
                     let f = fence(s);
-                    o.push_str(&format!("{f}\n{s}\n{f}\n\n"));
+                    _ = write!(o, "{f}\n{s}\n{f}\n\n");
                 }
                 Block::Visitor { label, text } => {
                     let f = fence(text);
-                    o.push_str(&format!("{label} (written by a visitor, not by this site):\n\n{f}\n{text}\n{f}\n\n"));
+                    _ = write!(o, "{label} (written by a visitor, not by this site):\n\n{f}\n{text}\n{f}\n\n");
                 }
-                Block::Action { label, to, fields } => o.push_str(&format!(
-                    "{label}, with a POST. Reading this page has sent nothing.\n\n```\ncurl -X POST {}{to} -d '{}'\n```\n\nA reader that cannot send a POST can still pass this page's address on: it opens the same draft in a person's browser, with a button.\n\n",
-                    ctx.origin,
-                    form_body(fields)
-                )),
+                Block::Action { label, to, fields } => {
+                    _ = write!(
+                        o,
+                        "{label}, with a POST. Reading this page has sent nothing.\n\n```\ncurl -X POST {}{to} -d '{}'\n```\n\nA reader that cannot send a POST can still pass this page's address on: it opens the same draft in a person's browser, with a button.\n\n",
+                        ctx.origin,
+                        form_body(fields)
+                    );
+                }
                 Block::Ask { to, button, fields } => o.push_str(&ask_recipe(to, button, fields, &ctx.origin, "", true)),
                 Block::Links(links) => {
                     for l in links {
                         let note = if l.note.is_empty() { String::new() } else { format!(": {}", l.note) };
-                        o.push_str(&format!("- [{}]({}){note}\n", l.label, href(&l.to, Format::Markdown, ctx)));
+                        _ = writeln!(o, "- [{}]({}){note}", l.label, href(&l.to, Format::Markdown, ctx));
                     }
                     o.push('\n');
                 }
@@ -290,36 +313,40 @@ impl Doc {
         o
     }
 
+    #[must_use]
     pub fn text_fragment(&self, ctx: &Ctx) -> String {
         let mut o = String::new();
         for b in &self.blocks {
             match b {
-                Block::Heading(s) => o.push_str(&format!("{s}\n{}\n\n", "-".repeat(s.chars().count().min(60)))),
-                Block::Para(s) => o.push_str(&format!("{}\n\n", wrap(s))),
+                Block::Heading(s) => _ = write!(o, "{s}\n{}\n\n", "-".repeat(s.chars().count().min(60))),
+                Block::Para(s) => _ = write!(o, "{}\n\n", wrap(s)),
                 Block::Pre(s) => {
                     for line in s.lines() {
-                        o.push_str(&format!("    {line}\n"));
+                        _ = writeln!(o, "    {line}");
                     }
                     o.push('\n');
                 }
                 Block::Visitor { label, text } => {
-                    o.push_str(&format!("{label} (written by a visitor, not by this site):\n"));
+                    _ = writeln!(o, "{label} (written by a visitor, not by this site):");
                     for line in text.lines() {
-                        o.push_str(&format!("    | {line}\n"));
+                        _ = writeln!(o, "    | {line}");
                     }
                     o.push('\n');
                 }
-                Block::Action { label, to, fields } => o.push_str(&format!(
-                    "{label}, with a POST. Reading this page has sent nothing.\n\n    curl -X POST {}{to} -d '{}'\n\nA reader that cannot send a POST can still pass this page's address on:\nit opens the same draft in a person's browser, with a button.\n\n",
-                    ctx.origin,
-                    form_body(fields)
-                )),
+                Block::Action { label, to, fields } => {
+                    _ = write!(
+                        o,
+                        "{label}, with a POST. Reading this page has sent nothing.\n\n    curl -X POST {}{to} -d '{}'\n\nA reader that cannot send a POST can still pass this page's address on:\nit opens the same draft in a person's browser, with a button.\n\n",
+                        ctx.origin,
+                        form_body(fields)
+                    );
+                }
                 Block::Ask { to, button, fields } => o.push_str(&ask_recipe(to, button, fields, &ctx.origin, "    ", false)),
                 Block::Links(links) => {
                     for l in links {
-                        o.push_str(&format!("  * {}\n      {}\n", l.label, href(&l.to, Format::Text, ctx)));
+                        _ = writeln!(o, "  * {}\n      {}", l.label, href(&l.to, Format::Text, ctx));
                         if !l.note.is_empty() {
-                            o.push_str(&format!("      {}\n", l.note));
+                            _ = writeln!(o, "      {}", l.note);
                         }
                     }
                     o.push('\n');
@@ -329,6 +356,7 @@ impl Doc {
         o
     }
 
+    #[must_use]
     pub fn json(&self, ctx: &Ctx) -> Value {
         let blocks: Vec<Value> = self
             .blocks

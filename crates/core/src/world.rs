@@ -4,6 +4,7 @@
 //! Nothing in here is computed per request.
 
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools, reason = "independent switches from site.toml, not states of one thing")]
 pub struct Site {
     pub name: &'static str,
     pub tagline: &'static str,
@@ -92,20 +93,29 @@ pub const ENTRANCE: &str = "home";
 pub const NEGOTIATED: &[&str] =
     &["/all", "/search", "/todo", "/duck", "/fog", "/here", "/plane", "/plane/catch", "/guestbook", "/guestbook/sign"];
 
+#[must_use]
 pub fn page(id: &str) -> Option<&'static Page> {
     PAGES.iter().find(|p| p.id == id)
 }
 
+/// The home page.
+///
+/// # Panics
+///
+/// Never in a built site: the press refuses to build one without a home page.
+#[must_use]
 pub fn entrance() -> &'static Page {
     page(ENTRANCE).expect("the press guarantees a home page")
 }
 
+#[must_use]
 pub fn list(id: &str) -> Option<&'static List> {
     LISTS.iter().find(|l| l.id == id)
 }
 
 impl Page {
     /// Site-relative address. The home page lives at `/`.
+    #[must_use]
     pub fn path(&self) -> String {
         if self.id == ENTRANCE { "/".to_string() } else { format!("/{}", self.id) }
     }
@@ -117,6 +127,7 @@ pub fn listed() -> impl Iterator<Item = &'static Page> {
 }
 
 /// Resolve a site path (already stripped of any format suffix) to a page.
+#[must_use]
 pub fn resolve(path: &str) -> Option<&'static Page> {
     let trimmed = path.trim_matches('/');
     if trimmed.is_empty() || trimmed == "index" { Some(entrance()) } else { page(trimmed) }

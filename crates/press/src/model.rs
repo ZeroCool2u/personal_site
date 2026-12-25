@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 /// `content/site.toml`
 #[derive(Debug, Clone, Deserialize)]
+#[allow(clippy::struct_excessive_bools, reason = "independent switches from site.toml, not states of one thing")]
 pub struct Site {
     pub name: String,
     pub tagline: String,
@@ -171,6 +172,7 @@ pub struct World {
 }
 
 impl World {
+    #[must_use]
     pub fn page(&self, id: &str) -> Option<&Page> {
         self.pages.iter().find(|p| p.front.id == id)
     }

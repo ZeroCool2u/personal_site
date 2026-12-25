@@ -14,26 +14,35 @@ pub const TICK_MS: u64 = 100;
 pub const PATIENCE_MS: u64 = 90_000;
 
 /// Read a speed as a person would type it: `56k`, `56000`, `28.8k`, `14.4K`, `2400`.
+#[must_use]
 pub fn parse(s: &str) -> Option<u32> {
     let s = s.trim().to_ascii_lowercase();
     let s = s.strip_suffix("baud").or_else(|| s.strip_suffix("bps")).unwrap_or(&s).trim();
     let bits = match s.strip_suffix('k') {
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a cast from a float saturates, and anything that is not a real modem speed is refused on the next line"
+        )]
         Some(n) => (n.parse::<f64>().ok()? * 1000.0).round() as u32,
         None => s.parse::<u32>().ok()?,
     };
     SPEEDS.iter().map(|(b, _)| *b).find(|b| *b == bits)
 }
 
+#[must_use]
 pub fn name(baud: u32) -> &'static str {
-    SPEEDS.iter().find(|(b, _)| *b == baud).map(|(_, n)| *n).unwrap_or("?")
+    SPEEDS.iter().find(|(b, _)| *b == baud).map_or("?", |(_, n)| *n)
 }
 
 /// Bytes sent per tick. Eight data bits, a start bit and a stop bit: ten bits to the byte.
+#[must_use]
 pub fn bytes_per_tick(baud: u32) -> usize {
-    ((baud as u64 / 10) * TICK_MS / 1000).max(1) as usize
+    ((u64::from(baud) / 10) * TICK_MS / 1000).max(1) as usize
 }
 
 /// What the modem says when the other end picks up.
+#[must_use]
 pub fn connect(baud: u32) -> String {
     match baud {
         56_000 => "CONNECT 56000/ARQ/V90/LAPM/V42BIS".to_string(),
@@ -46,6 +55,7 @@ pub fn connect(baud: u32) -> String {
 /// Cut a page into the pieces that will be sent one per tick. Pieces break between
 /// characters, never inside one, so a terminal never shows half a letter.
 /// If the whole page would take longer than [`PATIENCE_MS`], the last piece carries the rest.
+#[must_use]
 pub fn pieces(body: &str, baud: u32) -> Vec<String> {
     let size = bytes_per_tick(baud);
     let most = (PATIENCE_MS / TICK_MS) as usize;
@@ -69,6 +79,7 @@ pub fn pieces(body: &str, baud: u32) -> Vec<String> {
 }
 
 /// How long the page will take, in seconds, for the notice on the page.
+#[must_use]
 pub fn seconds(bytes: usize, baud: u32) -> u64 {
     let ticks = bytes.div_ceil(bytes_per_tick(baud)) as u64;
     (ticks * TICK_MS).min(PATIENCE_MS).div_ceil(1000)
@@ -116,7 +127,7 @@ mod tests {
         let p = pieces(&huge, 2_400);
         assert_eq!(p.len(), (PATIENCE_MS / TICK_MS) as usize + 1, "past the cap the rest arrives in one piece");
         assert_eq!(p.concat().len(), huge.len());
-        assert!(pieces("", 2_400).is_empty());
+        assert_eq!(pieces("", 2_400).len(), 0);
     }
 
     #[test]

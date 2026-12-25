@@ -7,7 +7,7 @@ use serde::Deserialize;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use worker::*;
+use worker::{Context, D1Database, Date, Env, Error, Result, console_warn, query};
 
 static READY: AtomicBool = AtomicBool::new(false);
 
@@ -41,12 +41,27 @@ thread_local! {
     static COUNTS: RefCell<HashMap<String, (u64, u64)>> = RefCell::new(HashMap::new());
 }
 
+/// The database hands numbers back as JavaScript numbers. The counts, ids and times kept
+/// here are whole, never negative and far below 2^53, so nothing is lost either way.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "whole, never negative and below 2^53: see above")]
+#[must_use]
+pub fn whole(n: f64) -> u64 {
+    n as u64
+}
+
+/// The other way: a count, an id or a time, as the database wants it.
+#[allow(clippy::cast_precision_loss, reason = "below 2^53: see above")]
+#[must_use]
+pub fn number(n: u64) -> f64 {
+    n as f64
+}
+
 async fn count_in_db(env: &Env, page: &str) -> Result<Option<u64>> {
     let db = db(env).await?;
     let row = query!(&db, "INSERT INTO hits (page, n) VALUES (?1, 1) ON CONFLICT (page) DO UPDATE SET n = n + 1 RETURNING n", page)?
         .first::<N>(None)
         .await?;
-    Ok(row.map(|c| c.n as u64))
+    Ok(row.map(|c| whole(c.n)))
 }
 
 /// Count one request for a page and return the running total.
@@ -57,18 +72,18 @@ async fn count_in_db(env: &Env, page: &str) -> Result<Option<u64>> {
 pub async fn hit(env: &Env, ctx: &Context, page: &'static str) -> Option<u64> {
     let now = now_ms();
     let cached = COUNTS.with(|c| c.borrow().get(page).copied());
-    if let Some((n, read_at)) = cached {
-        if now.saturating_sub(read_at) < 60_000 {
-            let next = n + 1;
-            COUNTS.with(|c| c.borrow_mut().insert(page.to_string(), (next, read_at)));
-            let env = env.clone();
-            ctx.wait_until(async move {
-                if let Err(e) = count_in_db(&env, page).await {
-                    console_warn!("hit counter: {e}");
-                }
-            });
-            return Some(next);
-        }
+    if let Some((n, read_at)) = cached
+        && now.saturating_sub(read_at) < 60_000
+    {
+        let next = n + 1;
+        COUNTS.with(|c| c.borrow_mut().insert(page.to_string(), (next, read_at)));
+        let env = env.clone();
+        ctx.wait_until(async move {
+            if let Err(e) = count_in_db(&env, page).await {
+                console_warn!("hit counter: {e}");
+            }
+        });
+        return Some(next);
     }
     match count_in_db(env, page).await {
         Ok(Some(n)) => {
@@ -98,7 +113,7 @@ pub struct Entry {
 pub async fn entries(env: &Env, before: Option<u64>, limit: u32) -> Option<Vec<Entry>> {
     let attempt = async {
         let db = db(env).await?;
-        let before = before.map(|b| b as f64).unwrap_or(9.0e15);
+        let before = before.map_or(9.0e15, number);
         query!(
             &db,
             "SELECT id, name, kind, family, body, at, removed FROM guestbook WHERE id < ?1 ORDER BY id DESC LIMIT ?2",
@@ -132,11 +147,11 @@ pub async fn sign(env: &Env, name: &str, kind: &str, family: &str, body: &str) -
         kind,
         family,
         body,
-        now_ms() as f64
+        number(now_ms())
     )?
     .first::<N>(None)
     .await?;
-    Ok(row.map(|r| r.n as u64))
+    Ok(row.map(|r| whole(r.n)))
 }
 
 /// Take an entry out of the book. Its words are deleted; its number and the reason stay.
@@ -145,7 +160,7 @@ pub async fn remove(env: &Env, id: u64, reason: &str) -> Result<bool> {
     let done = query!(
         &db,
         "UPDATE guestbook SET body = '', name = '', removed = ?2 WHERE id = ?1 AND removed IS NULL RETURNING id AS n",
-        id as f64,
+        number(id),
         reason
     )?
     .first::<N>(None)
@@ -162,7 +177,7 @@ pub async fn allow(env: &Env, what: &str, max: u64) -> bool {
             query!(&db, "INSERT INTO limits (bucket, n) VALUES (?1, 1) ON CONFLICT (bucket) DO UPDATE SET n = n + 1 RETURNING n", bucket)?
                 .first::<N>(None)
                 .await?;
-        Ok::<_, Error>(row.map(|r| r.n as u64).unwrap_or(0))
+        Ok::<_, Error>(row.map_or(0, |r| whole(r.n)))
     };
     match attempt.await {
         Ok(n) => n <= max,
@@ -190,21 +205,21 @@ pub async fn fog(env: &Env, fresh: bool) -> site_core::fog::Pool {
     let now = now_ms();
     // Somebody who has just dropped a pellet is shown the truth, not what this copy of the
     // site happened to remember from a few seconds ago.
-    if let Some((dropped, read_at)) = PELLETS.with(|p| p.borrow().clone()).filter(|_| !fresh) {
-        if now.saturating_sub(read_at) < 10_000 {
-            return Pool::at(now, &dropped);
-        }
+    if let Some((dropped, read_at)) = PELLETS.with(|p| p.borrow().clone()).filter(|_| !fresh)
+        && now.saturating_sub(read_at) < 10_000
+    {
+        return Pool::at(now, &dropped);
     }
     let attempt = async {
         let db = db(env).await?;
-        query!(&db, "SELECT at FROM pellets WHERE at > ?1 ORDER BY at", now.saturating_sub(LIFETIME_MS) as f64)?
+        query!(&db, "SELECT at FROM pellets WHERE at > ?1 ORDER BY at", number(now.saturating_sub(LIFETIME_MS)))?
             .all()
             .await?
             .results::<At>()
     };
     match attempt.await {
         Ok(rows) => {
-            let dropped: Vec<u64> = rows.iter().map(|r| r.at as u64).collect();
+            let dropped: Vec<u64> = rows.iter().map(|r| whole(r.at)).collect();
             PELLETS.with(|p| *p.borrow_mut() = Some((dropped.clone(), now)));
             Pool::at(now, &dropped)
         }
@@ -221,13 +236,13 @@ pub async fn drop_pellet(env: &Env) -> Result<bool> {
     use site_core::fog::{FULL, LIFETIME_MS};
     let db = db(env).await?;
     let now = now_ms();
-    let live_since = now.saturating_sub(LIFETIME_MS) as f64;
+    let live_since = number(now.saturating_sub(LIFETIME_MS));
     let row = query!(
         &db,
         "INSERT INTO pellets (at) SELECT ?1 WHERE (SELECT count(*) FROM pellets WHERE at > ?2) < ?3 RETURNING id AS n",
-        now as f64,
+        number(now),
         live_since,
-        FULL as f64
+        number(u64::try_from(FULL).unwrap_or(u64::MAX))
     )?
     .first::<N>(None)
     .await?;

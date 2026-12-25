@@ -11,6 +11,10 @@ pub mod voice;
 use std::path::Path;
 
 /// Load and check. Returns the world, or every problem found.
+///
+/// # Errors
+///
+/// Every problem found in the content, each as a sentence.
 pub fn build(content: &Path) -> Result<model::World, Vec<String>> {
     let world = load::load(content).map_err(|e| vec![e.to_string()])?;
     let problems = check::check(&world);

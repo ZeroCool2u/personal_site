@@ -8,3 +8,6 @@ description = "A small heavy-gas simulation: the dry-ice fog that pours down the
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true

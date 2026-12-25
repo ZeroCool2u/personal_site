@@ -7,7 +7,7 @@ fn main() {
     // A draft can be built from another folder of content without touching this one:
     // SITE_CONTENT_DIR=/somewhere/else cargo run -p core --example preview
     println!("cargo:rerun-if-env-changed=SITE_CONTENT_DIR");
-    let content = std::env::var("SITE_CONTENT_DIR").map(PathBuf::from).unwrap_or_else(|_| manifest.join("../../content"));
+    let content = std::env::var("SITE_CONTENT_DIR").map_or_else(|_| manifest.join("../../content"), PathBuf::from);
     println!("cargo:rerun-if-changed={}", content.display());
     println!("cargo:rerun-if-changed=build.rs");
     let world = match press::build(&content) {
@@ -23,7 +23,7 @@ fn main() {
     // change whenever its contents do. FNV-1a, because it is ten lines and needs no crate.
     let css = std::fs::read(manifest.join("src/style.css")).unwrap();
     println!("cargo:rerun-if-changed=src/style.css");
-    let hash = css.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0000_0100_0000_01b3));
+    let hash = css.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3));
     println!("cargo:rustc-env=SITE_STYLE_HASH={:010x}", hash & 0xff_ffff_ffff);
     // The site states which compiler built it, so ask the one doing it.
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());

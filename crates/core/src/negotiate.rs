@@ -22,6 +22,7 @@ pub enum Format {
 impl Format {
     pub const ALL: [Format; 4] = [Format::Html, Format::Markdown, Format::Text, Format::Json];
 
+    #[must_use]
     pub fn content_type(self) -> &'static str {
         match self {
             Format::Html => "text/html; charset=utf-8",
@@ -31,6 +32,7 @@ impl Format {
         }
     }
 
+    #[must_use]
     pub fn media_type(self) -> &'static str {
         match self {
             Format::Html => "text/html",
@@ -40,6 +42,7 @@ impl Format {
         }
     }
 
+    #[must_use]
     pub fn suffix(self) -> &'static str {
         match self {
             Format::Html => ".html",
@@ -49,6 +52,7 @@ impl Format {
         }
     }
 
+    #[must_use]
     pub fn from_name(name: &str) -> Option<Format> {
         match name.trim().to_ascii_lowercase().as_str() {
             "html" | "htm" => Some(Format::Html),
@@ -71,6 +75,7 @@ pub enum Reason {
 }
 
 impl Reason {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Reason::Suffix => "path suffix",
@@ -92,6 +97,7 @@ pub struct Choice<'a> {
 
 /// Split a known format suffix off a path. `/vault.md` becomes (`/vault`, Markdown).
 /// A bare `/index.md` or `/.md` addresses the front page.
+#[must_use]
 pub fn split_suffix(path: &str) -> (&str, Option<Format>) {
     for f in Format::ALL {
         if let Some(stem) = path.strip_suffix(f.suffix()) {
@@ -159,11 +165,8 @@ fn parse_accept(accept: &str) -> (Vec<(Format, f32)>, Option<f32>, Vec<Format>) 
 /// A browser, as opposed to a script, a crawler or an agent. Deliberately conservative:
 /// anything we are not sure about is treated as a non-browser and offered Markdown,
 /// which a person can still read.
+#[must_use]
 pub fn looks_like_browser(user_agent: &str) -> bool {
-    let ua = user_agent.to_ascii_lowercase();
-    if !ua.contains("mozilla/") {
-        return false;
-    }
     const NOT_A_PERSON: [&str; 16] = [
         "bot",
         "crawl",
@@ -182,6 +185,10 @@ pub fn looks_like_browser(user_agent: &str) -> bool {
         "http",
         "fetch",
     ];
+    let ua = user_agent.to_ascii_lowercase();
+    if !ua.contains("mozilla/") {
+        return false;
+    }
     // "compatible;" is how well-behaved bots announce themselves inside a Mozilla string.
     if ua.contains("compatible;") && !ua.contains("msie") {
         return false;
@@ -219,7 +226,7 @@ pub fn choose<'a>(path: &'a str, format_param: Option<&str>, accept: Option<&str
     } else {
         fallback
     };
-    let best = prefs.iter().cloned().fold(None::<(Format, f32)>, |best, (f, q)| match best {
+    let best = prefs.iter().copied().fold(None::<(Format, f32)>, |best, (f, q)| match best {
         Some((_, bq)) if bq >= q => best,
         _ => Some((f, q)),
     });

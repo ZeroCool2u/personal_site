@@ -1,12 +1,13 @@
 //! Turn a checked [`World`] into Rust source: static data compiled into the Worker.
 
-use crate::model::*;
+use crate::model::World;
 use std::fmt::Write;
 
 fn lit(s: &str) -> String {
     format!("{s:?}")
 }
 
+#[must_use]
 pub fn rust(world: &World) -> String {
     let mut o = String::new();
     let s = &world.site;

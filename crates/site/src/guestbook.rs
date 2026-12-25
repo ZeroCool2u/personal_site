@@ -7,7 +7,7 @@ use site_core::guest::{self, FAMILIES, Kind};
 use site_core::negotiate::Format;
 use site_core::world::SITE;
 use std::collections::HashMap;
-use worker::*;
+use worker::{Env, Request, Response, Result, Url, console_error};
 
 const SIGNATURES_PER_HOUR: u64 = 30;
 const PAGE: u32 = 50;
@@ -35,7 +35,7 @@ pub async fn read_fields(req: &mut Request) -> HashMap<String, String> {
 }
 
 fn get<'a>(fields: &'a HashMap<String, String>, key: &str) -> &'a str {
-    fields.get(key).map(String::as_str).unwrap_or("")
+    fields.get(key).map_or("", String::as_str)
 }
 
 /// Add top-level keys to a document's JSON so programs do not have to read prose.
@@ -73,7 +73,7 @@ fn form(text: &str, name: &str, kind: &str, model: &str) -> (String, String, Vec
 
 fn label(e: &Entry, now: u64) -> String {
     let kind = Kind::parse(&e.kind).unwrap_or(Kind::Unsure);
-    format!("No. {} · {} · {}", e.id as u64, guest::signature(&e.name, kind, &e.family), guest::ago(now, e.at as u64))
+    format!("No. {} · {} · {}", state::whole(e.id), guest::signature(&e.name, kind, &e.family), guest::ago(now, state::whole(e.at)))
 }
 
 fn closed(v: &Visit) -> Result<Response> {
@@ -108,22 +108,22 @@ pub async fn book(v: &Visit, env: &Env) -> Result<Response> {
     }
     for e in &rows {
         doc = match &e.removed {
-            Some(reason) => doc.para(format!("No. {} was removed by the owner: {reason}.", e.id as u64)),
+            Some(reason) => doc.para(format!("No. {} was removed by the owner: {reason}.", state::whole(e.id))),
             None => doc.visitor(label(e, now), e.body.clone()),
         };
     }
-    if rows.len() as u32 == PAGE {
-        if let Some(last) = rows.last() {
-            doc = doc.links(vec![Link::new("Older entries", format!("/guestbook?before={}", last.id as u64), "")]);
-        }
+    if u32::try_from(rows.len()) == Ok(PAGE)
+        && let Some(last) = rows.last()
+    {
+        doc = doc.links(vec![Link::new("Older entries", format!("/guestbook?before={}", state::whole(last.id)), "")]);
     }
     let entries: Vec<serde_json::Value> = rows
         .iter()
         .filter(|e| e.removed.is_none())
         .map(|e| {
             serde_json::json!({
-                "n": e.id as u64, "name": e.name, "as": e.kind, "model": e.family, "text": e.body,
-                "at": guest::utc_stamp(e.at as u64), "note": "written by a visitor, not by this site",
+                "n": state::whole(e.id), "name": e.name, "as": e.kind, "model": e.family, "text": e.body,
+                "at": guest::utc_stamp(state::whole(e.at)), "note": "written by a visitor, not by this site",
             })
         })
         .collect();

@@ -6,6 +6,7 @@
 use crate::negotiate::Format;
 use crate::world::{self, Page, SITE};
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 
 /// The parts of a page that are only known when the request arrives.
 #[derive(Debug, Clone, Default)]
@@ -26,6 +27,7 @@ pub struct Ctx {
 }
 
 impl Ctx {
+    #[must_use]
     pub fn url(&self, path: &str, format: Format) -> String {
         match (path, format) {
             ("/", Format::Html) => format!("{}/", self.origin),
@@ -36,6 +38,7 @@ impl Ctx {
     }
 
     /// The address of the page being served, in another format, with its query intact.
+    #[must_use]
     pub fn here(&self, path: &str, format: Format) -> String {
         let url = self.url(path, format);
         if self.query.is_empty() { url } else { format!("{url}?{}", self.query) }
@@ -81,6 +84,7 @@ pub fn absolutise(body: &str, open: &str, close: char, ctx: &Ctx, format: Format
 }
 
 /// "once", "twice", "7 times".
+#[must_use]
 pub fn times(n: u64) -> String {
     match n {
         1 => "once".to_string(),
@@ -90,6 +94,7 @@ pub fn times(n: u64) -> String {
 }
 
 /// The command for a check, with the visitor's own address in it.
+#[must_use]
 pub fn command(run: &str, ctx: &Ctx) -> String {
     run.replace("{origin}", &ctx.origin)
 }
@@ -101,9 +106,9 @@ fn checks_md(page: &Page, ctx: &Ctx) -> String {
     }
     let mut o = String::from("\n## Check it yourself\n\n");
     for c in page.checks {
-        o.push_str(&format!("{}\n\n```sh\n{}\n```\n", c.claim, command(c.run, ctx)));
+        _ = writeln!(o, "{}\n\n```sh\n{}\n```", c.claim, command(c.run, ctx));
         if !c.expect.is_empty() {
-            o.push_str(&format!("\nIt should print `{}`.\n", c.expect));
+            _ = writeln!(o, "\nIt should print `{}`.", c.expect);
         }
         o.push('\n');
     }
@@ -111,6 +116,7 @@ fn checks_md(page: &Page, ctx: &Ctx) -> String {
 }
 
 /// The line a draft carries in every format, so nobody mistakes it for the finished site.
+#[must_use]
 pub fn draft_notice() -> Option<String> {
     SITE.draft.then(|| match SITE.waiting {
         0 => "This is a draft of my site. It is not published yet.".to_string(),
@@ -120,31 +126,29 @@ pub fn draft_notice() -> Option<String> {
 
 fn footer_md(path: &str, ctx: &Ctx) -> String {
     let mut o = String::from("\n---\n\n");
-    o.push_str(&format!(
-        "You are at <{}>. The same page as [HTML]({}), [plain text]({}) or [JSON]({}).\n",
+    _ = writeln!(
+        o,
+        "You are at <{}>. The same page as [HTML]({}), [plain text]({}) or [JSON]({}).",
         ctx.here(path, Format::Markdown),
         ctx.here(path, Format::Html),
         ctx.here(path, Format::Text),
         ctx.here(path, Format::Json)
-    ));
+    );
     if let Some(n) = ctx.visits {
-        o.push_str(&format!("This page has been requested {}.\n", times(n)));
+        _ = writeln!(o, "This page has been requested {}.", times(n));
     }
-    o.push_str(&format!(
-        "[Every page]({}) · [The whole site as one file]({}/theo.sqlite)\n",
-        ctx.url("/all", Format::Markdown),
-        ctx.origin
-    ));
+    _ = writeln!(o, "[Every page]({}) · [The whole site as one file]({}/theo.sqlite)", ctx.url("/all", Format::Markdown), ctx.origin);
     o
 }
 
 /// Markdown: what an agent, or a person with curl, reads.
+#[must_use]
 pub fn markdown(page: &'static Page, ctx: &Ctx) -> String {
     let f = Format::Markdown;
     let mut o = String::with_capacity(page.markdown.len() + 2048);
-    o.push_str(&format!("# {}\n\n", page.title));
+    _ = write!(o, "# {}\n\n", page.title);
     if let Some(note) = draft_notice() {
-        o.push_str(&format!("*{note}*\n\n"));
+        _ = write!(o, "*{note}*\n\n");
     }
     o.push_str(&absolutise(page.markdown.trim(), "](", ')', ctx, f));
     o.push('\n');
@@ -152,46 +156,48 @@ pub fn markdown(page: &'static Page, ctx: &Ctx) -> String {
     o.push_str("\n## Elsewhere on this site\n\n");
     for to in world::listed().filter(|p| p.id != page.id) {
         let title = if to.id == world::ENTRANCE { "Home" } else { to.title };
-        o.push_str(&format!("- [{title}]({}): {}\n", ctx.url(&to.path(), f), to.summary));
+        _ = writeln!(o, "- [{title}]({}): {}", ctx.url(&to.path(), f), to.summary);
     }
     o.push_str(&footer_md(&page.path(), ctx));
     o
 }
 
 /// Plain text, for the terminal and for the smallest readers.
+#[must_use]
 pub fn text(page: &'static Page, ctx: &Ctx) -> String {
     let f = Format::Text;
     let mut o = String::with_capacity(page.text.len() + 2048);
     let rule = "=".repeat(60);
-    o.push_str(&format!("{}\n{rule}\n\n", page.title.to_uppercase()));
+    _ = write!(o, "{}\n{rule}\n\n", page.title.to_uppercase());
     if let Some(note) = draft_notice() {
-        o.push_str(&format!("[{note}]\n\n"));
+        _ = write!(o, "[{note}]\n\n");
     }
     o.push_str(&absolutise(page.text.trim_end(), "<", '>', ctx, f));
     o.push('\n');
     if !page.checks.is_empty() {
         o.push_str("\nCHECK IT YOURSELF\n");
         for c in page.checks {
-            o.push_str(&format!("  {}\n      $ {}\n", c.claim, command(c.run, ctx)));
+            _ = writeln!(o, "  {}\n      $ {}", c.claim, command(c.run, ctx));
             if !c.expect.is_empty() {
-                o.push_str(&format!("      {}\n", c.expect));
+                _ = writeln!(o, "      {}", c.expect);
             }
         }
     }
     o.push_str("\nELSEWHERE ON THIS SITE\n");
     for to in world::listed().filter(|p| p.id != page.id) {
         let title = if to.id == world::ENTRANCE { "Home" } else { to.title };
-        o.push_str(&format!("  * {title}\n      {}\n", ctx.url(&to.path(), f)));
+        _ = writeln!(o, "  * {title}\n      {}", ctx.url(&to.path(), f));
     }
-    o.push_str(&format!("\n{}\nYou are at {}\n", "-".repeat(60), ctx.here(&page.path(), f)));
+    _ = writeln!(o, "\n{}\nYou are at {}", "-".repeat(60), ctx.here(&page.path(), f));
     if let Some(n) = ctx.visits {
-        o.push_str(&format!("This page has been requested {}.\n", times(n)));
+        _ = writeln!(o, "This page has been requested {}.", times(n));
     }
-    o.push_str(&format!("Every page: {}\nThe whole site as one file: {}/theo.sqlite\n", ctx.url("/all", f), ctx.origin));
+    _ = writeln!(o, "Every page: {}\nThe whole site as one file: {}/theo.sqlite", ctx.url("/all", f), ctx.origin);
     o
 }
 
 /// JSON, for programs. The checks are data here, so a program can run them.
+#[must_use]
 pub fn json(page: &'static Page, ctx: &Ctx) -> Value {
     let f = Format::Json;
     let path = page.path();

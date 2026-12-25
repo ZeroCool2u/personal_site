@@ -48,6 +48,7 @@ fn snippet(text: &str, lower: &str, term: &str) -> String {
 }
 
 /// Search the listed pages. An unlisted page is never returned: search is not a way in.
+#[must_use]
 pub fn search(query: &str) -> Vec<Hit> {
     let terms = terms(query);
     if terms.is_empty() {

@@ -41,6 +41,7 @@ fn notes(format: Format, w: usize, n: usize, here: &str) -> (String, String) {
 /// as sent, before any compression in transit. `here` is this page's own address, and `lean`
 /// says whether the visitor asked for the optimised page. JSON is left alone: it is for
 /// programs, and programs can count.
+#[must_use]
 pub fn weigh(body: &str, format: Format, here: &str, lean: bool) -> String {
     // In the text formats the note goes on the end, one blank line below whatever came last.
     let tidied;
@@ -102,6 +103,7 @@ pub fn stated_saving(page: &str) -> Option<usize> {
 pub const TEAPOT_BYTES: usize = 418;
 
 /// A teapot of exactly [`TEAPOT_BYTES`] bytes, topped up with water until it is full.
+#[must_use]
 pub fn teapot() -> String {
     let pot = "            ___
           _(___)_

@@ -1,7 +1,8 @@
 //! Read `content/` from disk into a rendered [`World`].
 
-use crate::model::*;
+use crate::model::{Front, Item, List, Open, Page, Site, World};
 use crate::render;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -40,6 +41,7 @@ fn sorted_files(dir: &Path, ext: &str) -> Result<Vec<std::path::PathBuf>, LoadEr
 }
 
 /// Split a `+++`-fenced TOML header from the Markdown below it.
+#[must_use]
 pub fn split_front(source: &str) -> Option<(&str, &str)> {
     let rest = source.strip_prefix("+++")?;
     let end = rest.find("\n+++")?;
@@ -53,6 +55,7 @@ pub fn split_front(source: &str) -> Option<(&str, &str)> {
 pub const WAITING: &str = "\u{27e6}waiting\u{27e7}";
 
 /// A name as part of an address: "Shop class, 2027" gives "shop-class-2027".
+#[must_use]
 pub fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.to_lowercase().chars() {
@@ -66,6 +69,7 @@ pub fn slug(name: &str) -> String {
 }
 
 /// The address of the page a series gets: the list's id, then the series.
+#[must_use]
 pub fn series_id(list: &str, series: &str) -> String {
     format!("{list}-{}", slug(series))
 }
@@ -89,16 +93,16 @@ fn item_markdown(list: &List, it: &Item, link_series: bool) -> String {
     // A correction goes first and the entry stays as it was underneath.
     if !it.correction.is_empty() {
         let when = if it.corrected.is_empty() { String::new() } else { format!(", {}", it.corrected) };
-        out.push_str(&format!("**Correction{when}:** {}\n\n  As first written: ", it.correction));
+        _ = write!(out, "**Correction{when}:** {}\n\n  As first written: ", it.correction);
     }
-    out.push_str(&format!("{name}{note}"));
+    _ = write!(out, "{name}{note}");
     if link_series && !it.series.is_empty() {
-        out.push_str(&format!(" ([{}](/{}))", it.series, series_id(&list.id, &it.series)));
+        _ = write!(out, " ([{}](/{}))", it.series, series_id(&list.id, &it.series));
     }
     out.push('\n');
     if !it.images.is_empty() {
         let pictures: Vec<String> = it.images.iter().map(|i| format!("![{}]({})", i.alt, i.src)).collect();
-        out.push_str(&format!("\n  {}\n", pictures.join("\n  ")));
+        _ = writeln!(out, "\n  {}", pictures.join("\n  "));
     }
     out
 }
@@ -154,17 +158,18 @@ fn expand(markdown: &str, lists: &[List], whence: &str) -> Result<String, LoadEr
                     // in it, and points at the rest once there is more than fits.
                     Some(heading) => {
                         if !list.items.is_empty() {
-                            out.push_str(&format!("## {heading}\n\n{}", list_markdown(list, limit)));
+                            _ = write!(out, "## {heading}\n\n{}", list_markdown(list, limit));
                             // The section always points at the list's own page, so that page
                             // is never left without a way in.
-                            out.push_str(&format!(
-                                "\n[{}](/{id}).\n",
+                            _ = writeln!(
+                                out,
+                                "\n[{}](/{id}).",
                                 if limit.is_some_and(|n| list.items.len() > n) {
                                     format!("All {} of them", list.items.len())
                                 } else {
                                     "On a page of its own".to_string()
                                 }
-                            ));
+                            );
                         }
                     }
                     None => out.push_str(&list_markdown(list, limit)),
@@ -181,6 +186,7 @@ fn expand(markdown: &str, lists: &[List], whence: &str) -> Result<String, LoadEr
 
 /// Find the passages marked `[THEO]` or `[THEO: note]`, note them down, and leave the
 /// [`WAITING`] mark where each marker stood. `first_line` is the line the body starts on.
+#[must_use]
 pub fn take_marks(body: &str, file: &str, first_line: usize) -> (String, Vec<Open>) {
     let mut out = String::with_capacity(body.len());
     let mut open = Vec::new();
@@ -198,29 +204,26 @@ pub fn take_marks(body: &str, file: &str, first_line: usize) -> (String, Vec<Ope
         };
         let marked =
             rest.strip_prefix("[THEO").and_then(|r| r.split_once(']')).filter(|(note, _)| note.is_empty() || note.starts_with(':'));
-        match marked {
-            Some((note, text)) => {
-                let text = text.trim();
-                let note = note.trim_start_matches(':').trim().to_string();
-                // A marker with nothing after it is a question for the author and no draft:
-                // it goes on his list and nothing is printed on the page.
-                if text.is_empty() {
-                    open.push(Open {
-                        file: file.to_string(),
-                        line: first_line + i,
-                        note,
-                        text: "(nothing drafted: a question for you)".into(),
-                    });
-                    out.push('\n');
-                    continue;
-                }
-                open.push(Open { file: file.to_string(), line: first_line + i, note, text: text.chars().take(72).collect() });
-                out.push_str(&format!("{lead}{bullet}{WAITING} {text}\n"));
-            }
-            None => {
-                out.push_str(line);
+        if let Some((note, text)) = marked {
+            let text = text.trim();
+            let note = note.trim_start_matches(':').trim().to_string();
+            // A marker with nothing after it is a question for the author and no draft:
+            // it goes on his list and nothing is printed on the page.
+            if text.is_empty() {
+                open.push(Open {
+                    file: file.to_string(),
+                    line: first_line + i,
+                    note,
+                    text: "(nothing drafted: a question for you)".into(),
+                });
                 out.push('\n');
+                continue;
             }
+            open.push(Open { file: file.to_string(), line: first_line + i, note, text: text.chars().take(72).collect() });
+            _ = writeln!(out, "{lead}{bullet}{WAITING} {text}");
+        } else {
+            out.push_str(line);
+            out.push('\n');
         }
     }
     (out, open)
@@ -241,6 +244,10 @@ fn mark_plain(text: &str) -> String {
     text.replace(&format!("{WAITING} "), "(draft, not confirmed) ").replace(WAITING, "(draft, not confirmed)")
 }
 
+///
+/// # Errors
+///
+/// A file that cannot be read, or settings or front matter that cannot be parsed, with the file named.
 pub fn load(content: &Path) -> Result<World, LoadError> {
     let mut site: Site = toml::from_str(&read(&content.join("site.toml"))?).map_err(|e| LoadError(format!("site.toml: {e}")))?;
     let nfo = content.join("site.nfo");
@@ -296,7 +303,7 @@ pub fn load(content: &Path) -> Result<World, LoadError> {
     // Every series gets a page of its own, in the order it happened. Nobody types these.
     for list in &lists {
         let mut names: Vec<&str> = list.items.iter().map(|i| i.series.as_str()).filter(|n| !n.is_empty()).collect();
-        names.sort();
+        names.sort_unstable();
         names.dedup();
         for name in names {
             let entries = list.items.iter().filter(|i| i.series == name).count();
@@ -328,6 +335,7 @@ pub fn load(content: &Path) -> Result<World, LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Image;
 
     #[test]
     fn front_matter_splits() {

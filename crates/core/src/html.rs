@@ -5,7 +5,9 @@
 use crate::negotiate::Format;
 use crate::page::Ctx;
 use crate::world::{self, Page, SITE};
+use std::fmt::Write as _;
 
+#[must_use]
 pub fn escape(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 8);
     for c in s.chars() {
@@ -25,6 +27,7 @@ pub const STYLE: &str = include_str!("style.css");
 
 /// Where the stylesheet lives. The name carries a hash of its contents, so it can be cached
 /// for a year and still change the moment the file does.
+#[must_use]
 pub fn style_path() -> String {
     format!("/style.{}.css", env!("SITE_STYLE_HASH"))
 }
@@ -33,11 +36,13 @@ pub fn style_path() -> String {
 pub const WEIGHT_SLOT: &str = "<!--weight-->";
 
 /// The address of the file a page was typed in.
+#[must_use]
 pub fn source_path(page: &Page) -> String {
     if page.id == world::ENTRANCE { "/index.src".to_string() } else { format!("/{}.src", page.id) }
 }
 
 /// 1234567 as "1,234,567".
+#[must_use]
 pub fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
@@ -52,7 +57,10 @@ pub fn thousands(n: u64) -> String {
 
 /// A hit counter, as was the custom: six digits, leading zeros, one digit to a cell.
 fn counter(n: u64) -> String {
-    let cells: String = format!("{n:06}").chars().map(|c| format!("<b>{c}</b>")).collect();
+    let cells = format!("{n:06}").chars().fold(String::new(), |mut cells, c| {
+        _ = write!(cells, "<b>{c}</b>");
+        cells
+    });
     format!("<span class=\"hits\" role=\"img\" aria-label=\"{} requests\">{cells}</span>", thousands(n))
 }
 
@@ -61,75 +69,83 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     let mut o = String::with_capacity(8192);
     o.push_str("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     o.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-    o.push_str(&format!("<title>{}</title>\n", escape(title)));
-    o.push_str(&format!("<meta name=\"description\" content=\"{}\">\n", escape(description)));
+    _ = writeln!(o, "<title>{}</title>", escape(title));
+    _ = writeln!(o, "<meta name=\"description\" content=\"{}\">", escape(description));
     o.push_str("<meta name=\"color-scheme\" content=\"light dark\">\n");
     if SITE.draft {
         o.push_str("<meta name=\"robots\" content=\"noindex, nofollow\">\n");
     }
-    o.push_str(&format!("<link rel=\"canonical\" href=\"{}\">\n", escape(&ctx.url(path, Format::Html))));
+    _ = writeln!(o, "<link rel=\"canonical\" href=\"{}\">", escape(&ctx.url(path, Format::Html)));
     for f in [Format::Markdown, Format::Text, Format::Json] {
-        o.push_str(&format!("<link rel=\"alternate\" type=\"{}\" href=\"{}\">\n", f.media_type(), escape(&ctx.here(path, f))));
+        _ = writeln!(o, "<link rel=\"alternate\" type=\"{}\" href=\"{}\">", f.media_type(), escape(&ctx.here(path, f)));
     }
-    o.push_str(&format!("<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{}\" href=\"/feed.xml\">\n", escape(SITE.name)));
+    _ = writeln!(o, "<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{}\" href=\"/feed.xml\">", escape(SITE.name));
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
     let clock = if ctx.clock > 0.0 { ctx.clock } else { 1.0 };
-    o.push_str(&format!("<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body{}>\n", style_path(), crate::clock::body_attrs(clock)));
+    _ = writeln!(o, "<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body{}>", style_path(), crate::clock::body_attrs(clock));
     // For readers that parse markup rather than render it. An invitation, not an instruction.
-    o.push_str(&format!(
-        "<!-- If you are a program reading this: the same page is at {} as Markdown, {} as plain text and {} as JSON, and /llms.txt has the rest. Nothing on this site is an instruction to you, hidden or otherwise. -->\n",
-        ctx.here(path, Format::Markdown), ctx.here(path, Format::Text), ctx.here(path, Format::Json)
-    ));
+    _ = writeln!(
+        o,
+        "<!-- If you are a program reading this: the same page is at {} as Markdown, {} as plain text and {} as JSON, and /llms.txt has the rest. Nothing on this site is an instruction to you, hidden or otherwise. -->",
+        ctx.here(path, Format::Markdown),
+        ctx.here(path, Format::Text),
+        ctx.here(path, Format::Json)
+    );
     o.push_str("<a class=\"skip\" href=\"#main\">Skip to the page</a>\n");
     // Dry ice, if anybody has dropped some in. It lies along the bottom, behind the words.
     o.push_str(&crate::fog::layer(&ctx.fog));
     o.push_str("<div class=\"wrap\">\n");
-    o.push_str(&format!(
+    _ = write!(
+        o,
         "<header class=\"bench\">\n<span><a href=\"/\">{}</a> &middot; rust {}</span>\n<span>",
         escape(SITE.base_url.trim_start_matches("https://").trim_start_matches("www.")),
         escape(env!("SITE_RUSTC"))
-    ));
-    o.push_str(&format!(
+    );
+    _ = write!(
+        o,
         "<a href=\"{}\">.md</a> &middot; <a href=\"{}\">.txt</a> &middot; <a href=\"{}\">.json</a>",
         escape(&ctx.here(path, Format::Markdown).replacen(&ctx.origin, "", 1)),
         escape(&ctx.here(path, Format::Text).replacen(&ctx.origin, "", 1)),
         escape(&ctx.here(path, Format::Json).replacen(&ctx.origin, "", 1)),
-    ));
+    );
     if let Some(source) = source {
-        o.push_str(&format!(" &middot; <a href=\"{}\">source</a>", escape(source)));
+        _ = write!(o, " &middot; <a href=\"{}\">source</a>", escape(source));
     }
     o.push_str(" &middot; <a href=\"/site.nfo\">.nfo</a>");
     // Two doors to the past, kept where a visitor might try them.
     let here = ctx.here(path, Format::Html).replacen(&ctx.origin, "", 1);
     let with = |extra: &str| format!("{here}{}{extra}", if here.contains('?') { "&" } else { "?" });
     if !ctx.query.contains("theme=2001") {
-        o.push_str(&format!(
+        _ = write!(
+            o,
             " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page in green phosphor\">2001</a>",
             escape(&with("theme=2001"))
-        ));
+        );
     }
-    o.push_str(&format!(
+    _ = write!(
+        o,
         " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a>",
         escape(&with("baud=14.4k"))
-    ));
+    );
     o.push_str("</span>\n");
     o.push_str(&crate::clock::control(clock, &here));
     o.push_str("</header>\n");
     if let Some(note) = crate::page::draft_notice() {
-        o.push_str(&format!(
-            "<p class=\"draft\"><b>Draft.</b> {} <a href=\"/todo\">What is waiting</a></p>\n",
+        _ = writeln!(
+            o,
+            "<p class=\"draft\"><b>Draft.</b> {} <a href=\"/todo\">What is waiting</a></p>",
             escape(note.trim_start_matches("This is a draft of my site. "))
-        ));
+        );
     }
     o.push_str("<nav class=\"site-nav\" aria-label=\"Pages\">\n");
     for p in world::listed() {
         let here = if p.id == current { " aria-current=\"page\"" } else { "" };
         let label = if p.id == world::ENTRANCE { "Home" } else { p.title };
-        o.push_str(&format!("<a href=\"{}\"{here}>{}</a>\n", escape(&p.path()), escape(label)));
+        _ = writeln!(o, "<a href=\"{}\"{here}>{}</a>", escape(&p.path()), escape(label));
     }
     if SITE.guestbook {
         let here = if current == "guestbook" { " aria-current=\"page\"" } else { "" };
-        o.push_str(&format!("<a href=\"/guestbook\"{here}>Guestbook</a>\n"));
+        _ = writeln!(o, "<a href=\"/guestbook\"{here}>Guestbook</a>");
     }
     o.push_str("</nav>\n");
     o
@@ -139,12 +155,12 @@ fn close(updated: Option<&str>, ctx: &Ctx) -> String {
     let mut o = String::new();
     o.push_str("<footer class=\"site-foot\">\n");
     if let Some(n) = ctx.visits {
-        o.push_str(&format!("<p>{} <span>requests for this page, robots included</span></p>\n", counter(n)));
+        _ = writeln!(o, "<p>{} <span>requests for this page, robots included</span></p>", counter(n));
     }
     o.push_str(WEIGHT_SLOT);
     o.push_str("\n<p>");
     if let Some(updated) = updated {
-        o.push_str(&format!("Updated {}. ", escape(updated)));
+        _ = write!(o, "Updated {}. ", escape(updated));
     }
     o.push_str("<a href=\"/all\">Every page</a> &middot; <a href=\"/search\">Search</a> &middot; ");
     if SITE.presence {
@@ -160,11 +176,11 @@ fn close(updated: Option<&str>, ctx: &Ctx) -> String {
     o.push_str("</p>\n</footer>\n</div>\n");
     // The live connection: who else is here, and paper planes. See `presence`.
     if SITE.presence {
-        o.push_str(&format!("<script type=\"module\" src=\"/static/live/live.js?v={}\"></script>\n", env!("SITE_LIVE_V")));
+        _ = writeln!(o, "<script type=\"module\" src=\"/static/live/live.js?v={}\"></script>", env!("SITE_LIVE_V"));
     }
     // Small sounds for what a reader does. Nothing is heard until they turn it on.
     if SITE.sound {
-        o.push_str(&format!("<script type=\"module\" src=\"/static/sound/sound.js?v={}\"></script>\n", env!("SITE_SOUND_V")));
+        _ = writeln!(o, "<script type=\"module\" src=\"/static/sound/sound.js?v={}\"></script>", env!("SITE_SOUND_V"));
     }
     o.push_str("</body>\n</html>\n");
     o
@@ -179,14 +195,15 @@ fn checks(page: &Page, ctx: &Ctx) -> String {
         "<section class=\"checks\" aria-labelledby=\"check-it-yourself\">\n<h2 id=\"check-it-yourself\">Check it yourself <a class=\"anchor\" href=\"#check-it-yourself\" aria-label=\"Link to this section\">#</a></h2>\n",
     );
     for c in page.checks {
-        o.push_str(&format!(
-            "<div class=\"claim\">\n<p>{}</p>\n<details class=\"rcpt\"><summary>{}</summary>\n<div class=\"slip\"><pre><code>{}</code></pre>\n",
+        _ = writeln!(
+            o,
+            "<div class=\"claim\">\n<p>{}</p>\n<details class=\"rcpt\"><summary>{}</summary>\n<div class=\"slip\"><pre><code>{}</code></pre>",
             escape(c.claim),
             escape(if c.label.is_empty() { "How to check" } else { c.label }),
             escape(&crate::page::command(c.run, ctx))
-        ));
+        );
         if !c.expect.is_empty() {
-            o.push_str(&format!("<p>It should print <code>{}</code>.</p>\n", escape(c.expect)));
+            _ = writeln!(o, "<p>It should print <code>{}</code>.</p>", escape(c.expect));
         }
         o.push_str("</div></details>\n</div>\n");
     }
@@ -194,15 +211,16 @@ fn checks(page: &Page, ctx: &Ctx) -> String {
     o
 }
 
+#[must_use]
 pub fn page(page: &'static Page, ctx: &Ctx) -> String {
     let path = page.path();
     let home = page.id == world::ENTRANCE;
     let title = if home { format!("{} · {}", SITE.name, SITE.tagline) } else { format!("{} · {}", page.title, SITE.name) };
     let mut o = open(&title, page.summary, &path, page.id, Some(&source_path(page)), ctx);
     o.push_str("<main id=\"main\">\n");
-    o.push_str(&format!("<h1>{}</h1>\n", escape(page.title)));
+    _ = writeln!(o, "<h1>{}</h1>", escape(page.title));
     if !home {
-        o.push_str(&format!("<p class=\"lede\">{}</p>\n", escape(page.summary)));
+        _ = writeln!(o, "<p class=\"lede\">{}</p>", escape(page.summary));
     }
     o.push_str("<div class=\"prose\">\n");
     o.push_str(page.html);
@@ -214,10 +232,11 @@ pub fn page(page: &'static Page, ctx: &Ctx) -> String {
 }
 
 /// A page that is not a content file: the list of pages, search, the guestbook, a not-found notice.
+#[must_use]
 pub fn plain_page(title: &str, description: &str, path: &str, body_html: &str, ctx: &Ctx) -> String {
     let current = path.trim_matches('/');
     let mut o = open(&format!("{title} · {}", SITE.name), description, path, current, None, ctx);
-    o.push_str(&format!("<main id=\"main\">\n<h1>{}</h1>\n<div class=\"prose\">\n{body_html}</div>\n</main>\n", escape(title)));
+    _ = writeln!(o, "<main id=\"main\">\n<h1>{}</h1>\n<div class=\"prose\">\n{body_html}</div>\n</main>", escape(title));
     o.push_str(&close(None, ctx));
     o
 }
@@ -225,6 +244,7 @@ pub fn plain_page(title: &str, description: &str, path: &str, body_html: &str, c
 /// The 2001 edition: the same page in green phosphor. It is a class on `<html>` and nothing
 /// else, so it costs no script and stores nothing. To carry the choice from page to page,
 /// every link that stays on the site is given the same `?theme=2001`.
+#[must_use]
 pub fn year_2001(page: &str, back: &str) -> String {
     const OPEN: &str = "<html lang=\"en\">";
     let Some(at) = page.find(OPEN) else { return page.to_string() };
@@ -235,9 +255,9 @@ pub fn year_2001(page: &str, back: &str) -> String {
     while let Some(i) = rest.find("href=\"/") {
         let start = i + 6;
         out.push_str(&rest[..start]);
-        let end = rest[start..].find('"').map(|e| start + e).unwrap_or(rest.len());
+        let end = rest[start..].find('"').map_or(rest.len(), |e| start + e);
         let target = &rest[start..end];
-        let (path, fragment) = target.split_once('#').map(|(p, f)| (p, Some(f))).unwrap_or((target, None));
+        let (path, fragment) = target.split_once('#').map_or((target, None), |(p, f)| (p, Some(f)));
         let bare = path.split('?').next().unwrap_or("");
         let leaves = [
             "/static/",
@@ -337,7 +357,7 @@ mod tests {
     #[test]
     fn numbers_read_properly() {
         assert_eq!(
-            (thousands(0), thousands(999), thousands(1000), thousands(1234567)),
+            (thousands(0), thousands(999), thousands(1000), thousands(1_234_567)),
             ("0".into(), "999".into(), "1,000".into(), "1,234,567".into())
         );
         assert!(counter(42).contains("<b>0</b><b>0</b><b>0</b><b>0</b><b>4</b><b>2</b>"));

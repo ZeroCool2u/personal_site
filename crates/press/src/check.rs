@@ -46,6 +46,7 @@ fn internal_links(markdown: &str) -> Vec<String> {
     found
 }
 
+#[must_use]
 pub fn check(world: &World) -> Vec<String> {
     let mut problems = Vec::new();
     let ids: BTreeSet<&str> = world.pages.iter().map(|p| p.front.id.as_str()).collect();

@@ -50,7 +50,8 @@ so nothing is stored and an address is a bit.
 ## Building and deploying
 
 ```sh
-cargo test -p press -p core
+cargo nextest run -p press -p core -p fog     # the tests (cargo-nextest)
+cargo clippy --workspace --all-targets          # pedantic; each exception says why
 ./scripts/build-rust.sh                                   # press, SQLite file, wasm
 WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside the real site
 ```

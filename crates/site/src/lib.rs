@@ -6,7 +6,8 @@ use site_core::negotiate::{self, Format};
 use site_core::page::{self, Ctx};
 use site_core::{audit, clock, fog, html, latch, live, mcp, search, world};
 use std::collections::HashMap;
-use worker::*;
+use std::fmt::Write as _;
+use worker::{Context, Env, Method, Request, Response, Result, Url, console_error, event};
 
 mod extras;
 mod files;
@@ -38,8 +39,7 @@ fn origin_of(url: &Url) -> String {
 fn allowed(path: &str) -> &'static str {
     match path {
         "/guestbook/sign" | "/fog" => "GET, HEAD, POST, OPTIONS",
-        "/plane" | "/plane/catch" => "POST, OPTIONS",
-        "/guestbook/remove" => "POST, OPTIONS",
+        "/plane" | "/plane/catch" | "/guestbook/remove" => "POST, OPTIONS",
         _ => "GET, HEAD, OPTIONS",
     }
 }
@@ -56,6 +56,10 @@ fn kept(query: &HashMap<String, String>) -> String {
 }
 
 /// Build a response with the headers every page carries.
+///
+/// # Errors
+///
+/// Only if the runtime refuses a header, which it does not for the ones set here.
 pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<Response> {
     let mut res = Response::ok(body)?.with_status(status);
     let h = res.headers_mut();
@@ -90,6 +94,11 @@ pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<
     Ok(res)
 }
 
+/// Answer with a document, in the format this visit asked for.
+///
+/// # Errors
+///
+/// As [`respond`].
 pub fn respond_doc(doc: &Doc, status: u16, v: &Visit) -> Result<Response> {
     respond(doc.render(v.format, &v.ctx), status, &doc.path, v)
 }
@@ -166,9 +175,9 @@ fn todo(v: &Visit) -> Result<Response> {
             file = w.file;
         }
         let at = if w.line == 0 { String::new() } else { format!("line {}: ", w.line) };
-        block.push_str(&format!("{}. {at}{}\n", n + 1, w.text));
+        _ = writeln!(block, "{}. {at}{}", n + 1, w.text);
         if !w.note.is_empty() {
-            block.push_str(&format!("    {}\n", w.note));
+            _ = writeln!(block, "    {}", w.note);
         }
         block.push('\n');
     }
@@ -179,7 +188,7 @@ fn todo(v: &Visit) -> Result<Response> {
 }
 
 fn search_page(v: &Visit) -> Result<Response> {
-    let q = v.query.get("q").map(String::as_str).unwrap_or("").trim().to_string();
+    let q = v.query.get("q").map_or("", String::as_str).trim().to_string();
     let hits = search::search(&q);
     if v.format == Format::Json {
         let body = serde_json::json!({
@@ -297,7 +306,7 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     // One page has a circuit on it, and any page may carry its lamp. The state is the history
     // in the address and nothing else.
     let has_lamp = page.markdown.contains(latch::LAMP_MARKER);
-    let played = (page.id == latch::PAGE || has_lamp).then(|| latch::play(v.query.get("h").map(String::as_str).unwrap_or("")));
+    let played = (page.id == latch::PAGE || has_lamp).then(|| latch::play(v.query.get("h").map_or("", String::as_str)));
     let at = |ctx: &Ctx, path: &str, format: Format, history: &str| {
         let base = ctx.url(path, format);
         if history.is_empty() { base } else { format!("{base}?h={history}") }
@@ -401,6 +410,7 @@ async fn finish(mut res: Response, v: &Visit) -> Result<Response> {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "the router: one request walked through the site's rules in the order they apply")]
 async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
     let url = req.url()?;
     let method = req.method();
@@ -415,7 +425,12 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             return files::edition(range.as_deref());
         }
         // The stylesheet. Its address carries a hash of its contents, so it is cached for a year.
-        if raw_path.starts_with("/style.") && raw_path.ends_with(".css") {
+        #[allow(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "part of a URL path, which is case-sensitive, not the name of a file on disk"
+        )]
+        let stylesheet = raw_path.starts_with("/style.") && raw_path.ends_with(".css");
+        if stylesheet {
             let mut res = Response::ok(html::STYLE)?;
             let h = res.headers_mut();
             h.set("content-type", "text/css; charset=utf-8")?;
@@ -602,7 +617,7 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
             };
             let fields = op.post.then(|| op.fields.iter().cloned().collect::<HashMap<String, String>>());
             let res = if op.path == "/theo.sqlite" {
-                files::header_range(v.query.get("range").map(String::as_str).unwrap_or(""))?
+                files::header_range(v.query.get("range").map_or("", String::as_str))?
             } else if op.path == "/teapot" {
                 extras::teapot()?
             } else if let Some(file) = files::serve(&op.path, &v.ctx.origin)? {

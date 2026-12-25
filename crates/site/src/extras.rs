@@ -7,17 +7,25 @@ use site_core::dialup;
 use site_core::negotiate::Format;
 use site_core::world;
 use std::time::Duration;
-use worker::*;
+use worker::{Delay, Error, Response, Result, js_sys};
 
 /// A number nobody chose.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "from 0 up to 2^53, which a u64 holds exactly")]
 fn dice() -> u64 {
     (js_sys::Math::random() * 9_007_199_254_740_991.0) as u64
+}
+
+/// One of `n` things, chosen by nobody. With nothing to choose from, the first.
+#[must_use]
+pub fn one_of(n: usize) -> usize {
+    let n = u64::try_from(n).unwrap_or(u64::MAX).max(1);
+    usize::try_from(dice() % n).unwrap_or(0)
 }
 
 /// Any listed page, chosen without thought.
 pub fn random_page(v: &Visit) -> Result<Response> {
     let pages: Vec<&world::Page> = world::listed().collect();
-    let page = pages[(dice() % pages.len() as u64) as usize];
+    let page = pages[one_of(pages.len())];
     let mut res = Response::empty()?.with_status(302);
     res.headers_mut().set("location", &v.ctx.url(&page.path(), v.format))?;
     res.headers_mut().set("cache-control", "no-store")?;

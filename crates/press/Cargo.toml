@@ -19,3 +19,6 @@ serde = { version = "1", features = ["derive"] }
 toml = "1.2"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rusqlite = { version = "0.44", features = ["bundled"], optional = true }
+
+[lints]
+workspace = true

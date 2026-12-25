@@ -20,8 +20,9 @@ fn main() {
     for page in world::PAGES {
         let body = html::page(page, &ctx);
         // The circuit and its lamp are drawn as they wake up. Their buttons need the Worker.
-        let body = latch::place(&body, Format::Html, &run, None, &page.path(), |h| h.to_string());
-        let body = latch::place_lamp(&body, Format::Html, &run, &page.path(), |h| h.to_string(), |h| h.to_string());
+        let body = latch::place(&body, Format::Html, &run, None, &page.path(), std::string::ToString::to_string);
+        let body =
+            latch::place_lamp(&body, Format::Html, &run, &page.path(), std::string::ToString::to_string, std::string::ToString::to_string);
         let body = live::fill(&body, |name| live::value(name, &facts));
         // A browser opening a file has no server to hand it the stylesheet, so it goes inline.
         let body =

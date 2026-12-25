@@ -1,12 +1,14 @@
 //! Markdown in, HTML and plain text out.
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
+use std::fmt::Write as _;
 
 fn options() -> Options {
     // No smart punctuation: the words stay exactly as their author typed them.
     Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_FOOTNOTES
 }
 
+#[must_use]
 pub fn to_html(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len() * 3 / 2);
     html::push_html(&mut out, Parser::new_ext(markdown, options()));
@@ -48,10 +50,11 @@ fn linkable_headings(html: &str) -> String {
         }
         used.push(slug.clone());
         out.push_str(&rest[..at]);
-        out.push_str(&format!(
+        _ = write!(
+            out,
             "<{} id=\"{slug}\">{inner} <a class=\"anchor\" href=\"#{slug}\" aria-label=\"Link to this section\">#</a>{close}",
             &tag[1..3]
-        ));
+        );
         rest = &rest[end + close.len()..];
     }
     out.push_str(rest);
@@ -61,6 +64,7 @@ fn linkable_headings(html: &str) -> String {
 const WIDTH: usize = 76;
 
 /// Greedy word wrap. `first` prefixes the first line, `rest` every following line.
+#[must_use]
 pub fn wrap(text: &str, first: &str, rest: &str) -> String {
     let mut out = String::new();
     let mut line = String::from(first);
@@ -144,6 +148,12 @@ impl TextWriter {
     }
 }
 
+#[must_use]
+#[allow(
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    reason = "one arm for each Markdown construct, in the order of the grammar; merging those that happen to do the same would hide which are handled"
+)]
 pub fn to_text(markdown: &str) -> String {
     let mut w = TextWriter::default();
     for event in Parser::new_ext(markdown, options()) {
@@ -237,7 +247,7 @@ pub fn to_text(markdown: &str) -> String {
                         // Skip the URL when the link text already is the URL.
                         let shown = w.buf.trim_end();
                         if !shown.ends_with(&url) && !url.starts_with('#') {
-                            w.buf.push_str(&format!(" <{url}>"));
+                            _ = write!(w.buf, " <{url}>");
                         }
                     }
                 }
@@ -279,7 +289,7 @@ pub fn to_text(markdown: &str) -> String {
                 w.out.push('\n');
             }
             Event::Html(_) | Event::InlineHtml(_) => {}
-            Event::FootnoteReference(name) => w.buf.push_str(&format!("[{name}]")),
+            Event::FootnoteReference(name) => _ = write!(w.buf, "[{name}]"),
             _ => {}
         }
     }

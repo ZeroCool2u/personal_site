@@ -12,6 +12,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    #[must_use]
     pub fn id(self) -> &'static str {
         match self {
             Kind::Human => "human",
@@ -20,6 +21,7 @@ impl Kind {
         }
     }
 
+    #[must_use]
     pub fn parse(s: &str) -> Option<Kind> {
         match s.trim().to_ascii_lowercase().as_str() {
             "human" | "person" => Some(Kind::Human),
@@ -29,6 +31,7 @@ impl Kind {
         }
     }
 
+    #[must_use]
     pub fn noun(self) -> &'static str {
         match self {
             Kind::Human => "a person",
@@ -42,6 +45,7 @@ impl Kind {
 pub const FAMILIES: [&str; 12] =
     ["claude", "gpt", "gemini", "llama", "mistral", "qwen", "deepseek", "glm", "kimi", "grok", "gemma", "other"];
 
+#[must_use]
 pub fn family(s: &str) -> &'static str {
     let s = s.trim().to_ascii_lowercase();
     if s.is_empty() {
@@ -51,6 +55,7 @@ pub fn family(s: &str) -> &'static str {
 }
 
 /// "an agent (claude)", "a person"
+#[must_use]
 pub fn who(kind: Kind, family: &str) -> String {
     match (kind, family) {
         (Kind::Agent, f) if !f.is_empty() => format!("{} ({f})", kind.noun()),
@@ -90,6 +95,10 @@ const STEERING: &[&str] = &[
 ];
 
 /// Check and tidy the text of an entry. Returns the text as it will be stored, or why not.
+///
+/// # Errors
+///
+/// Says in a sentence why the entry cannot be kept: empty, too long, too many lines, or carrying a link.
 pub fn entry_text(raw: &str) -> Result<String, &'static str> {
     let text: String = raw.replace("\r\n", "\n").replace('\r', "\n");
     let text = text.trim_matches(|c: char| c == '\n' || c == ' ' || c == '\t').to_string();
@@ -116,6 +125,10 @@ pub fn entry_text(raw: &str) -> Result<String, &'static str> {
 }
 
 /// Check and tidy the name on an entry. An empty name is fine: the entry is then unsigned.
+///
+/// # Errors
+///
+/// Says in a sentence why the name cannot be kept.
 pub fn name_text(raw: &str) -> Result<String, &'static str> {
     let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
@@ -128,6 +141,7 @@ pub fn name_text(raw: &str) -> Result<String, &'static str> {
 }
 
 /// How an entry is signed: "Ada, a person", "an agent (claude)", "a visitor".
+#[must_use]
 pub fn signature(name: &str, kind: Kind, family: &str) -> String {
     let what = match kind {
         Kind::Unsure => "a visitor".to_string(),
@@ -137,6 +151,7 @@ pub fn signature(name: &str, kind: Kind, family: &str) -> String {
 }
 
 /// "3 hours ago", in words a reader does not have to parse.
+#[must_use]
 pub fn ago(now_ms: u64, then_ms: u64) -> String {
     let secs = now_ms.saturating_sub(then_ms) / 1000;
     let (n, unit) = match secs {
@@ -149,9 +164,10 @@ pub fn ago(now_ms: u64, then_ms: u64) -> String {
 }
 
 /// "2026-12-25 04:10 UTC" from milliseconds since the Unix epoch.
+#[must_use]
 pub fn utc_stamp(ms: u64) -> String {
     let secs = ms / 1000;
-    let days = (secs / 86_400) as i64;
+    let days = i64::try_from(secs / 86_400).unwrap_or(i64::MAX);
     let (h, m) = ((secs % 86_400) / 3600, (secs % 3600) / 60);
     // Civil-from-days, after Howard Hinnant.
     let z = days + 719_468;
@@ -162,7 +178,7 @@ pub fn utc_stamp(ms: u64) -> String {
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{d:02} {h:02}:{m:02} UTC")
 }
 

@@ -5,6 +5,7 @@
 //! window is on and how far down it, and up to a dozen planes that were thrown when nobody
 //! was there to catch them.
 
+use crate::state::{number, whole};
 use crate::{Visit, not_found, respond, respond_doc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -15,7 +16,10 @@ use site_core::world::SITE;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
-use worker::*;
+use worker::{
+    Date, DurableObject, Env, Error, Method, Request, RequestInit, Response, Result, State, WebSocket, WebSocketIncomingMessage,
+    WebSocketPair, WebSocketRequestResponsePair, durable_object, js_sys, wasm_bindgen, web_sys,
+};
 
 /// What is remembered about one open window: its page, how far down it, when it last
 /// threw, and how much it has said lately.
@@ -75,7 +79,7 @@ impl Room {
     }
 
     /// Tell windows what they can see. With a page, only that page's windows are told.
-    fn tell(&self, seats: &[(WebSocket, Seat)], page: Option<&str>) {
+    fn tell(seats: &[(WebSocket, Seat)], page: Option<&str>) {
         for (i, (ws, seat)) in seats.iter().enumerate() {
             if page.is_none_or(|p| p == seat.p) {
                 let _ = ws.send_with_str(Self::view(seats, i));
@@ -87,28 +91,28 @@ impl Room {
     /// they have not been told lately, and otherwise a moment later, all in one go. A busy
     /// page is told once a second however much happens on it.
     async fn changed(&self, page: Option<&str>, gone: Option<&WebSocket>) {
-        let now = Date::now().as_millis() as f64;
+        let now = number(Date::now().as_millis());
         let key = page.unwrap_or(EVERYBODY);
         let wait = {
-            let mut pace = self.pace.borrow_mut();
-            let last = pace.told.get(key).copied().unwrap_or(0.0);
+            let mut tempo = self.pace.borrow_mut();
+            let last = tempo.told.get(key).copied().unwrap_or(0.0);
             if now - last >= PACE_MS {
-                pace.told.insert(key.to_string(), now);
+                tempo.told.insert(key.to_string(), now);
                 None
             } else {
-                pace.owed.insert(key.to_string());
-                let first = !pace.due;
-                pace.due = true;
+                tempo.owed.insert(key.to_string());
+                let first = !tempo.due;
+                tempo.due = true;
                 Some((first, last + PACE_MS - now))
             }
         };
         match wait {
             None => {
                 let seats: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(ws, _)| gone != Some(ws)).collect();
-                self.tell(&seats, page);
+                Self::tell(&seats, page);
             }
             Some((true, ms)) => {
-                let _ = self.state.storage().set_alarm(Duration::from_millis(ms.max(1.0) as u64)).await;
+                let _ = self.state.storage().set_alarm(Duration::from_millis(whole(ms.max(1.0)))).await;
             }
             Some((false, _)) => {}
         }
@@ -116,7 +120,7 @@ impl Room {
 
     async fn air(&self) -> Vec<Plane> {
         let kept = self.state.storage().get::<String>("planes").await.ok().flatten();
-        kept.map(|text| presence::queue_from_text(&text)).unwrap_or_default()
+        kept.map_or_default(|text| presence::queue_from_text(&text))
     }
 
     async fn keep(&self, air: &[Plane]) {
@@ -132,7 +136,7 @@ impl Room {
             self.keep(&air).await;
             return None;
         }
-        let pick = (js_sys::Math::random() * catchers.len() as f64) as usize % catchers.len();
+        let pick = crate::extras::one_of(catchers.len());
         let (ws, seat) = &catchers[pick];
         let _ = ws.send_with_str(presence::plane(&plane, plane.at));
         Some(seat.p.clone())
@@ -201,6 +205,7 @@ impl DurableObject for Room {
                 Response::from_json(&now_here.to_json())
             }
             (Method::Post, "/plane") => {
+                #[allow(clippy::cast_possible_truncation, reason = "a height between 0.2 and 0.8")]
                 let plane = Plane { y: (0.2 + 0.6 * js_sys::Math::random()) as f32, v: 1.0, at: now, from: String::new() };
                 let landed_on = self.throw(plane, &self.seats()).await;
                 Response::from_json(&json!({ "landed_on": landed_on, "in_the_air": presence::in_air(&self.air().await, now) }))
@@ -214,26 +219,27 @@ impl DurableObject for Room {
     }
 
     /// The telling that was put off a moment ago.
+    #[allow(clippy::unused_async_trait_impl, reason = "the trait declares it async")]
     async fn alarm(&self) -> Result<Response> {
         let owed = {
-            let mut pace = self.pace.borrow_mut();
-            pace.due = false;
-            std::mem::take(&mut pace.owed)
+            let mut tempo = self.pace.borrow_mut();
+            tempo.due = false;
+            std::mem::take(&mut tempo.owed)
         };
-        let now = Date::now().as_millis() as f64;
+        let now = number(Date::now().as_millis());
         let seats = self.seats();
         // If the note of who is owed was lost to sleep, everybody is told.
         let everybody = owed.is_empty() || owed.contains(EVERYBODY);
         if everybody {
-            self.tell(&seats, None);
+            Self::tell(&seats, None);
         } else {
             for page in &owed {
-                self.tell(&seats, Some(page));
+                Self::tell(&seats, Some(page));
             }
         }
-        let mut pace = self.pace.borrow_mut();
+        let mut tempo = self.pace.borrow_mut();
         for key in owed.iter().map(String::as_str).chain(everybody.then_some(EVERYBODY)) {
-            pace.told.insert(key.to_string(), now);
+            tempo.told.insert(key.to_string(), now);
         }
         Response::ok("")
     }
@@ -242,8 +248,8 @@ impl DurableObject for Room {
         let now = Date::now().as_millis();
         let mut seat = ws.deserialize_attachment::<Seat>().ok().flatten().unwrap_or_default();
         // A browser says little. Something that says a great deal is shown out.
-        if now as f64 - seat.since > BUDGET_MS {
-            seat.since = now as f64;
+        if number(now) - seat.since > BUDGET_MS {
+            seat.since = number(now);
             seat.said = 0;
         }
         seat.said += 1;
@@ -260,8 +266,8 @@ impl DurableObject for Room {
                 ws.serialize_attachment(&seat)?;
                 self.changed(Some(&seat.p), None).await;
             }
-            Some(Said::Plane { y, v }) if now as f64 - seat.threw >= presence::BETWEEN_THROWS_MS as f64 => {
-                seat.threw = now as f64;
+            Some(Said::Plane { y, v }) if number(now) - seat.threw >= number(presence::BETWEEN_THROWS_MS) => {
+                seat.threw = number(now);
                 ws.serialize_attachment(&seat)?;
                 let others: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(other, _)| *other != ws).collect();
                 self.throw(Plane { y, v, at: now, from: seat.p.clone() }, &others).await;

@@ -19,6 +19,7 @@ pub const WORD: &str = "DUCK";
 pub const USER_VERSION: u32 = u32::from_be_bytes(*b"DUCK");
 
 /// What robots.txt says about it. Comments only: no crawler rule depends on these lines.
+#[must_use]
 pub fn robots_note() -> String {
     "# There are four letters at bytes 60 to 63 of /theo.sqlite.\n\
      # A request for just those bytes is answered with a status code.\n\
@@ -27,6 +28,7 @@ pub fn robots_note() -> String {
 }
 
 /// What is at /duck for a visitor holding the ticket, and what is there without it.
+#[must_use]
 pub fn duck(ticket: Option<&str>) -> (bool, String) {
     if ticket == Some(TICKET) {
         (

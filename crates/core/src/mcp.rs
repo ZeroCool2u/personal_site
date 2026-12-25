@@ -236,6 +236,7 @@ pub static TOOLS: &[Tool] = &[
     },
 ];
 
+#[must_use]
 pub fn tool(name: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|t| t.name == name)
 }
@@ -275,14 +276,18 @@ fn error(id: Value, status: u16, code: i64, message: impl Into<String>, data: Op
     if let Some(d) = data {
         e["data"] = d;
     }
-    Outcome::Reply { status, body: json!({ "jsonrpc": "2.0", "id": id, "error": e }) }
+    let mut body = json!({ "jsonrpc": "2.0", "error": e });
+    body["id"] = id;
+    Outcome::Reply { status, body }
 }
 
 fn ok(id: Value, modern: bool, mut result: Value) -> Outcome {
     if modern {
         result["resultType"] = json!("complete");
     }
-    Outcome::Reply { status: 200, body: json!({ "jsonrpc": "2.0", "id": id, "result": result }) }
+    let mut body = json!({ "jsonrpc": "2.0", "result": result });
+    body["id"] = id;
+    Outcome::Reply { status: 200, body }
 }
 
 fn supported() -> Vec<&'static str> {
@@ -304,6 +309,7 @@ fn header_value(raw: &str) -> String {
 }
 
 /// The address of a page as a resource: its Markdown rendering.
+#[must_use]
 pub fn resource_uri(origin: &str, page: &world::Page) -> String {
     if page.id == world::ENTRANCE { format!("{origin}/index.md") } else { format!("{origin}/{}.md", page.id) }
 }
@@ -315,20 +321,23 @@ pub fn resource_uri(origin: &str, page: &world::Page) -> String {
 /// published address.
 pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
     let raw = raw.trim();
-    let rest = match raw.split_once("://") {
-        None => raw,
-        Some(_) => {
-            let own = origin.and_then(|o| raw.strip_prefix(o)).or_else(|| raw.strip_prefix(SITE.base_url));
-            match own {
-                Some(rest) if rest.is_empty() || rest.starts_with('/') => rest,
-                _ => return None,
-            }
+    let rest = if raw.split_once("://").is_none() {
+        raw
+    } else {
+        let own = origin.and_then(|o| raw.strip_prefix(o)).or_else(|| raw.strip_prefix(SITE.base_url));
+        match own {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => rest,
+            _ => return None,
         }
     };
     let rest = rest.split('#').next().unwrap_or("");
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     let path = path.trim_matches('/');
     // Files are not renderings of a page, and keep their names.
+    #[allow(
+        clippy::case_sensitive_file_extension_comparisons,
+        reason = "part of a URL path, which is case-sensitive, not the name of a file on disk"
+    )]
     let is_file = matches!(path, "robots.txt" | "llms.txt" | "sitemap.xml" | "site.nfo" | "feed.xml") || path.ends_with(".src");
     let path = if is_file { path } else { [".md", ".txt", ".json", ".html"].iter().find_map(|s| path.strip_suffix(s)).unwrap_or(path) };
     let path = if path.is_empty() || path == "index" || path == world::ENTRANCE { "/".to_string() } else { format!("/{path}") };
@@ -347,6 +356,10 @@ pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
 }
 
 /// Decide what one JSON-RPC message is owed. `origin` is the address the caller used.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over the protocol, in the order its checks must happen; splitting it would hide that order"
+)]
 pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
     let Ok(msg) = serde_json::from_str::<Value>(raw) else {
         return error(Value::Null, 400, PARSE_ERROR, "Parse error: the body is not JSON", None);
@@ -371,7 +384,7 @@ pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
     // Which era is this caller in?
     let modern = match (method, declared) {
         ("initialize", _) => false,
-        (_, Some(MODERN)) => true,
+        (_, Some(MODERN)) | ("server/discover", None) => true,
         (_, Some(other)) => {
             return error(
                 id,
@@ -381,7 +394,6 @@ pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
                 Some(json!({ "supported": supported(), "requested": other })),
             );
         }
-        ("server/discover", None) => true,
         (_, None) => match headers.protocol_version.as_deref() {
             Some(MODERN) => {
                 return error(
@@ -504,18 +516,24 @@ pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
 }
 
 /// Wrap what an [`Op`] returned as the answer to the call that asked for it.
+#[must_use]
 pub fn finish(id: Value, modern: bool, shape: Shape, uri: &str, status: u16, text: String) -> Value {
+    let text = Value::String(text);
+    let mut body = json!({ "jsonrpc": "2.0" });
+    body["id"] = id;
     let mut result = match shape {
         Shape::Tool => json!({ "content": [{ "type": "text", "text": text }], "isError": status >= 400 }),
         Shape::Resource if status >= 400 => {
-            return json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32002, "message": "Resource not found", "data": { "uri": uri } } });
+            body["error"] = json!({ "code": -32002, "message": "Resource not found", "data": { "uri": uri } });
+            return body;
         }
         Shape::Resource => json!({ "contents": [{ "uri": uri, "mimeType": "text/markdown", "text": text }] }),
     };
     if modern {
         result["resultType"] = json!("complete");
     }
-    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+    body["result"] = result;
+    body
 }
 
 #[cfg(test)]

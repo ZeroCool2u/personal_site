@@ -14,19 +14,16 @@ pub fn fill(text: &str, value: impl Fn(&str) -> Option<String>) -> String {
     while let Some(start) = rest.find("{{live:") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 7..];
-        match after.find("}}") {
-            Some(end) => {
-                let name = &after[..end];
-                match value(name) {
-                    Some(v) => out.push_str(&v),
-                    None => out.push_str(&rest[start..start + 7 + end + 2]),
-                }
-                rest = &after[end + 2..];
+        if let Some(end) = after.find("}}") {
+            let name = &after[..end];
+            match value(name) {
+                Some(v) => out.push_str(&v),
+                None => out.push_str(&rest[start..start + 7 + end + 2]),
             }
-            None => {
-                out.push_str(&rest[start..]);
-                rest = "";
-            }
+            rest = &after[end + 2..];
+        } else {
+            out.push_str(&rest[start..]);
+            rest = "";
         }
     }
     out.push_str(rest);
@@ -53,12 +50,13 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
         "latch" | "lamp" | "fog" => String::new(),
         "waiting" => SITE.waiting.to_string(),
         "origin" => facts.origin.clone(),
-        "sqlite_bytes" => facts.sqlite_bytes.map(crate::html::thousands).unwrap_or_else(|| "some number of".to_string()),
+        "sqlite_bytes" => facts.sqlite_bytes.map_or_else(|| "some number of".to_string(), crate::html::thousands),
         _ => return None,
     })
 }
 
 /// The release card: the author's words from `content/site.nfo` with the numbers written in.
+#[must_use]
 pub fn nfo(facts: &Facts) -> String {
     let mut out = crate::world::SITE.nfo.to_string();
     for name in ["rustc", "built", "pages", "waiting", "origin", "sqlite_bytes"] {

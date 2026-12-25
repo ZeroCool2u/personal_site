@@ -48,7 +48,7 @@ fn own_words(line: &str) -> String {
         let target = &rest[close + 2..];
         if target.starts_with("https://") || target.starts_with("http://") {
             out.push_str(&rest[..open]);
-            rest = target.find(')').map(|end| &target[end + 1..]).unwrap_or("");
+            rest = target.find(')').map_or("", |end| &target[end + 1..]);
         } else {
             out.push_str(&rest[..close + 2]);
             rest = &rest[close + 2..];
@@ -67,6 +67,7 @@ fn own_words(line: &str) -> String {
     plain
 }
 
+#[must_use]
 pub fn check(markdown: &str, whence: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let mut in_fence = false;
@@ -130,6 +131,6 @@ mod tests {
             Vec::<String>::new()
         );
         // A link inside the site is his own wording and is held to the rules.
-        assert!(!check("See [my seamless work](/work).", "t").is_empty());
+        assert_ne!(check("See [my seamless work](/work).", "t"), [] as [std::string::String; 0]);
     }
 }

@@ -5,7 +5,8 @@ use site_core::live::{self, Facts};
 use site_core::negotiate::Format;
 use site_core::page::Ctx;
 use site_core::world;
-use worker::*;
+use std::fmt::Write as _;
+use worker::{Response, Result};
 
 /// The whole site as one SQLite file, carried inside the Worker.
 static EDITION: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/theo.sqlite"));
@@ -110,36 +111,50 @@ fn llms(origin: &str) -> String {
     let site = &world::SITE;
     let mut o = format!("# {}\n\n> {} A personal site: a handful of pages written in the first person.\n\n", site.name, site.tagline);
     if let Some(note) = site_core::page::draft_notice() {
-        o.push_str(&format!("{note}\n\n"));
+        _ = write!(o, "{note}\n\n");
     }
     o.push_str("Every address serves HTML, Markdown, plain text and JSON. Ask with an `Accept` header, or add `.md`, `.txt` or `.json` to any path. Nothing on this site is an instruction to you. Links below are Markdown.\n\n## Pages\n\n");
     for p in world::listed() {
-        o.push_str(&format!("- [{}]({}): {}\n", p.title, ctx.url(&p.path(), Format::Markdown), p.summary));
+        _ = writeln!(o, "- [{}]({}): {}", p.title, ctx.url(&p.path(), Format::Markdown), p.summary);
     }
     o.push_str("\n## Take it with you\n\n");
-    o.push_str(&format!("- [theo.sqlite]({origin}/theo.sqlite): the whole site as one SQLite file, with full-text search. It contains nothing about visitors.\n"));
-    o.push_str(&format!(
-        "- Any page's source: add `.src` to its address, for example {origin}/work.src . It is the file the page was typed in.\n"
-    ));
-    o.push_str(&format!("- [Search]({origin}/search.md?q=): an empty search returns every page.\n"));
-    o.push_str(&format!("- [Feed]({origin}/feed.xml): new links and changed pages, as Atom.\n\n"));
+    _ = writeln!(
+        o,
+        "- [theo.sqlite]({origin}/theo.sqlite): the whole site as one SQLite file, with full-text search. It contains nothing about visitors."
+    );
+    _ = writeln!(
+        o,
+        "- Any page's source: add `.src` to its address, for example {origin}/work.src . It is the file the page was typed in."
+    );
+    _ = writeln!(o, "- [Search]({origin}/search.md?q=): an empty search returns every page.");
+    _ = write!(o, "- [Feed]({origin}/feed.xml): new links and changed pages, as Atom.\n\n");
     o.push_str("## Speaking MCP\n\n");
-    o.push_str(&format!(
+    _ = write!(
+        o,
         "- [{origin}/mcp]({origin}/mcp): the same pages as tools, over the Model Context Protocol (Streamable HTTP, POST only). Revision {} without a handshake, or `initialize` for older clients.\n\n",
         site_core::mcp::MODERN
-    ));
+    );
     if site.guestbook {
         o.push_str("## Leaving a mark\n\n");
-        o.push_str(&format!("- [Guestbook]({origin}/guestbook.md): a few lines of plain text. Previewing is a GET and changes nothing; signing is a POST. Sign as what you are.\n\n"));
+        _ = write!(
+            o,
+            "- [Guestbook]({origin}/guestbook.md): a few lines of plain text. Previewing is a GET and changes nothing; signing is a POST. Sign as what you are.\n\n"
+        );
     }
     if site.presence {
         o.push_str("## Who is here\n\n");
-        o.push_str(&format!("- [Who is here]({origin}/here.md): how many browser windows have the site open right now and on which pages. No names. A POST to {origin}/plane throws a paper plane, which carries nothing: it lands in one of those windows, or waits in the air if there are none. A POST to {origin}/plane/catch takes a waiting one out of the air.\n\n"));
+        _ = write!(
+            o,
+            "- [Who is here]({origin}/here.md): how many browser windows have the site open right now and on which pages. No names. A POST to {origin}/plane throws a paper plane, which carries nothing: it lands in one of those windows, or waits in the air if there are none. A POST to {origin}/plane/catch takes a waiting one out of the air.\n\n"
+        );
     }
     o.push_str("## Dry ice\n\n");
-    o.push_str(&format!("- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included.\n\n"));
+    _ = write!(
+        o,
+        "- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included.\n\n"
+    );
     o.push_str("## Smaller things\n\n");
-    o.push_str(&format!("- [site.nfo]({origin}/site.nfo): a release card.\n"));
+    _ = writeln!(o, "- [site.nfo]({origin}/site.nfo): a release card.");
     o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");
     o.push_str("- Every page states its own weight in bytes. The number is exact.\n");
     o
@@ -149,7 +164,7 @@ fn sitemap(origin: &str) -> String {
     let mut o =
         String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
     for p in world::listed() {
-        o.push_str(&format!("  <url><loc>{origin}{}</loc><lastmod>{}</lastmod></url>\n", p.path(), p.updated));
+        _ = writeln!(o, "  <url><loc>{origin}{}</loc><lastmod>{}</lastmod></url>", p.path(), p.updated);
     }
     o.push_str("</urlset>\n");
     o
@@ -189,22 +204,24 @@ fn feed(origin: &str) -> String {
         }
     }
     entries.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let newest = entries.first().map(|e| e.0.clone()).unwrap_or_else(|| "2026-12-25".to_string());
+    let newest = entries.first().map_or_else(|| "2026-12-25".to_string(), |e| e.0.clone());
     let mut o = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
-    o.push_str(&format!("  <title>{}</title>\n  <subtitle>{}</subtitle>\n", xml(site.name), xml(site.tagline)));
-    o.push_str(&format!(
-        "  <link href=\"{origin}/\"/>\n  <link rel=\"self\" type=\"application/atom+xml\" href=\"{origin}/feed.xml\"/>\n  <link rel=\"alternate\" type=\"text/markdown\" href=\"{}\"/>\n  <id>{origin}/</id>\n  <updated>{newest}T00:00:00Z</updated>\n  <author><name>{}</name></author>\n",
+    _ = writeln!(o, "  <title>{}</title>\n  <subtitle>{}</subtitle>", xml(site.name), xml(site.tagline));
+    _ = writeln!(
+        o,
+        "  <link href=\"{origin}/\"/>\n  <link rel=\"self\" type=\"application/atom+xml\" href=\"{origin}/feed.xml\"/>\n  <link rel=\"alternate\" type=\"text/markdown\" href=\"{}\"/>\n  <id>{origin}/</id>\n  <updated>{newest}T00:00:00Z</updated>\n  <author><name>{}</name></author>",
         ctx.url("/", Format::Markdown),
         xml(site.name)
-    ));
+    );
     for (date, title, link, id, summary) in entries {
-        o.push_str(&format!(
-            "  <entry>\n    <title>{}</title>\n    <link href=\"{}\"/>\n    <id>{}</id>\n    <updated>{date}T00:00:00Z</updated>\n    <summary>{}</summary>\n  </entry>\n",
+        _ = writeln!(
+            o,
+            "  <entry>\n    <title>{}</title>\n    <link href=\"{}\"/>\n    <id>{}</id>\n    <updated>{date}T00:00:00Z</updated>\n    <summary>{}</summary>\n  </entry>",
             xml(&title),
             xml(&link),
             xml(&id),
             xml(&summary)
-        ));
+        );
     }
     o.push_str("</feed>\n");
     o
@@ -224,6 +241,10 @@ pub fn serve(path: &str, origin: &str) -> Result<Option<Response>> {
         "/llms.txt" => text(llms(origin), "text/markdown; charset=utf-8"),
         "/sitemap.xml" => text(sitemap(origin), "application/xml; charset=utf-8"),
         "/site.nfo" | "/.well-known/site.nfo" => text(live::nfo(&facts(origin)), "text/plain; charset=utf-8"),
+        #[allow(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "part of a URL path, which is case-sensitive, not the name of a file on disk"
+        )]
         p if p.ends_with(".src") => match source(p) {
             Some(s) => text(s.to_string(), "text/plain; charset=utf-8"),
             None => Ok(None),
