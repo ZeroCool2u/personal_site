@@ -150,7 +150,7 @@ fn llms(origin: &str) -> String {
         o.push_str("## Who is here\n\n");
         _ = write!(
             o,
-            "- [Who is here]({origin}/here.md): how many browser windows have the site open right now and on which pages. No names. A POST to {origin}/plane throws a paper plane, which carries nothing: it lands in one of those windows, or waits in the air if there are none. A POST to {origin}/plane/catch takes a waiting one out of the air.\n\n"
+            "- [Who is here]({origin}/here.md): how many browser windows have the site open right now and on which pages. No names. A POST to {origin}/plane throws a paper plane, which carries nothing: it lands in one of those windows, or waits in the air if there are none. A POST to {origin}/plane/catch takes a waiting one out of the air. A page whose processor has shut down for want of dry ice can ask for some: a POST to {origin}/jump with `clock=3` (the speed it wanted) tells every open window, for a minute, how many grams somebody needs, and never who. Whoever is here says so while it stands, and a POST to {origin}/fog answers it.\n\n"
         );
     }
     o.push_str("## The Relay\n\n");

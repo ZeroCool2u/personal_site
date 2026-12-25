@@ -39,7 +39,7 @@ fn origin_of(url: &Url) -> String {
 fn allowed(path: &str) -> &'static str {
     match path {
         "/guestbook/sign" | "/fog" => "GET, HEAD, POST, OPTIONS",
-        "/plane" | "/plane/catch" | "/guestbook/remove" => "POST, OPTIONS",
+        "/plane" | "/plane/catch" | "/jump" | "/guestbook/remove" => "POST, OPTIONS",
         _ => "GET, HEAD, OPTIONS",
     }
 }
@@ -539,7 +539,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         }
         _ => {
             let mut res = Response::ok(
-                "This site answers GET and HEAD everywhere, and POST in four places: signing the guestbook, dropping dry ice, and throwing or catching a paper plane.\n",
+                "This site answers GET and HEAD everywhere, and POST in five places: signing the guestbook, dropping dry ice, throwing or catching a paper plane, and asking for dry ice.\n",
             )?
             .with_status(405);
             res.headers_mut().set("allow", allowed(&v.path))?;
@@ -610,7 +610,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/duck" => duck(v),
             "/fog" => fog_page(v),
             "/here" => room::here(v, env).await,
-            "/plane" | "/plane/catch" => room::needs_post(v),
+            "/plane" | "/plane/catch" | "/jump" => room::needs_post(v),
             "/random" => extras::random_page(v),
             "/guestbook" => guestbook::book(v, env).await,
             "/guestbook/sign" => guestbook::preview(v),
@@ -621,9 +621,10 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/fog" => fog_drop(v, env, fields.get("back").cloned()).await,
             "/plane" => room::throw(v, env).await,
             "/plane/catch" => room::catch(v, env).await,
+            "/jump" => room::jump(v, env, fields.get("clock").map(String::as_str)).await,
             _ => {
                 let doc = Doc::new("Nothing to post here", v.path.clone())
-                    .para("This address only answers GET. Four addresses on this site take a POST: /guestbook/sign, /fog, /plane and /plane/catch.");
+                    .para("This address only answers GET. Five addresses on this site take a POST: /guestbook/sign, /fog, /plane, /plane/catch and /jump.");
                 let mut res = respond_doc(&doc, 405, v)?;
                 res.headers_mut().set("allow", allowed(&v.path))?;
                 Ok(res)

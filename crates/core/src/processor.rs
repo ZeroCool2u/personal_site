@@ -55,6 +55,27 @@ pub fn headers(r: Reading) -> Vec<(&'static str, String)> {
     h
 }
 
+/// What a request for a speed is short of, given the dry ice there is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Short {
+    /// Nothing: it would run right now.
+    Runs,
+    /// No amount of dry ice holds it.
+    Never,
+    /// This many grams, to the tenth and never under.
+    By(f64),
+}
+
+/// How much more dry ice a speed needs than the site has.
+#[must_use]
+pub fn short(wanted: f32, have: f64) -> Short {
+    match clock::needed_g(wanted) {
+        None => Short::Never,
+        Some(need) if need <= 0.0 || have > need => Short::Runs,
+        Some(need) => Short::By(((need - have) * 10.0).floor() / 10.0 + 0.1),
+    }
+}
+
 /// The fastest a page runs in dry air, found by asking the clock itself.
 #[must_use]
 pub fn dry_ceiling() -> f32 {
@@ -105,6 +126,19 @@ mod tests {
 
     fn named(r: Reading, name: &str) -> Option<String> {
         headers(r).into_iter().find(|(n, _)| *n == name).map(|(_, v)| v)
+    }
+
+    #[test]
+    fn a_request_is_short_only_of_what_is_missing() {
+        assert_eq!(short(2.0, 0.0), Short::Runs, "dry air holds it, so there is nobody to rescue");
+        assert_eq!(short(3.0, 20.0), Short::Runs);
+        assert_eq!(short(4.5, 640.0), Short::Never);
+        let Short::By(g) = short(3.0, 0.0) else { panic!("an empty pot is short at 3") };
+        assert!((g - 11.6).abs() < 1e-9, "{g}");
+        let Short::By(g) = short(3.0, 10.0) else { panic!("one pellet is short at 3") };
+        assert!((g - 1.6).abs() < 1e-9, "{g}");
+        // What is asked for is always enough: with it added, the speed runs.
+        assert_eq!(short(3.0, 10.0 + g), Short::Runs);
     }
 
     #[test]

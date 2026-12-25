@@ -20,6 +20,9 @@ pub const IN_AIR: usize = 12;
 pub const PLANE_WAITS_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 /// One window may throw this often, in milliseconds.
 pub const BETWEEN_THROWS_MS: u64 = 1500;
+/// How long a request for dry ice is remembered, and how often one window may make one.
+pub const JUMP_LASTS_MS: u64 = 60_000;
+pub const BETWEEN_ASKS_MS: u64 = 60_000;
 
 /// What a visitor's browser may say.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +31,13 @@ pub enum Said {
     At(f32),
     /// They threw a plane: the height it left at (0 top to 1 bottom of their window) and how hard.
     Plane { y: f32, v: f32 },
+    /// Their page has shut down for want of dry ice, and they are asking for this many grams.
+    Ask(f32),
+}
+
+#[allow(clippy::cast_possible_truncation, reason = "clamped to what a full pot holds first")]
+fn grams(v: Option<&Value>) -> Option<f32> {
+    v.and_then(Value::as_f64).filter(|n| n.is_finite() && *n > 0.0).map(|n| n.clamp(0.1, 640.0) as f32)
 }
 
 #[allow(clippy::cast_possible_truncation, reason = "clamped to between 0 and 1 first")]
@@ -40,7 +50,7 @@ fn speed(v: Option<&Value>) -> f32 {
     v.and_then(Value::as_f64).filter(|n| n.is_finite()).map_or(1.0, |n| n.clamp(0.2, 3.0) as f32)
 }
 
-/// Read one message. Anything that is not exactly one of the two things a visitor may say
+/// Read one message. Anything that is not exactly one of the three things a visitor may say
 /// is nothing, and is dropped without an answer.
 pub fn hear(text: &str) -> Option<Said> {
     if text.len() > 120 {
@@ -50,6 +60,7 @@ pub fn hear(text: &str) -> Option<Said> {
     match v.get("t").and_then(Value::as_str)? {
         "at" => Some(Said::At(unit(v.get("y"))?)),
         "plane" => Some(Said::Plane { y: unit(v.get("y"))?, v: speed(v.get("v")) }),
+        "ask" => Some(Said::Ask(grams(v.get("g"))?)),
         _ => None,
     }
 }
@@ -153,6 +164,62 @@ pub fn plane(p: &Plane, now: u64) -> String {
         .to_string()
 }
 
+/// A request for dry ice from somebody whose page has shut down: how much they need and
+/// when they asked. Nothing about who. It is forgotten a minute after it was made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Jump {
+    pub g: f32,
+    pub at: u64,
+}
+
+fn tenths(g: f32) -> f64 {
+    (f64::from(g) * 10.0).round() / 10.0
+}
+
+impl Jump {
+    #[must_use]
+    pub fn live(&self, now: u64) -> bool {
+        now.saturating_sub(self.at) < JUMP_LASTS_MS
+    }
+
+    /// The seconds it has left, rounded up, so that a live request never says zero.
+    #[must_use]
+    pub fn left_s(&self, now: u64) -> u64 {
+        JUMP_LASTS_MS.saturating_sub(now.saturating_sub(self.at)).div_ceil(1000)
+    }
+
+    /// As it is kept between messages.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        json!({ "g": tenths(self.g), "at": self.at }).to_string()
+    }
+
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Jump> {
+        let v: Value = serde_json::from_str(text).ok()?;
+        Some(Jump { g: grams(v.get("g"))?, at: v.get("at")?.as_u64()? })
+    }
+
+    /// What `/here` says of it.
+    #[must_use]
+    pub fn asked(&self, now: u64) -> Asked {
+        Asked { needs_g: self.g, left_s: self.left_s(now) }
+    }
+}
+
+/// What every other open window is told when somebody asks.
+#[must_use]
+pub fn jump(j: &Jump, now: u64) -> String {
+    json!({ "t": "jump", "g": tenths(j.g), "left_s": j.left_s(now) }).to_string()
+}
+
+/// A request for dry ice as a reader of `/here` is told it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Asked {
+    pub needs_g: f32,
+    pub left_s: u64,
+}
+
 /// How many windows have each page open, in the order of the pages' addresses.
 pub fn tally<'a>(pages: impl Iterator<Item = &'a str>) -> Vec<(String, usize)> {
     let mut count: BTreeMap<&str, usize> = BTreeMap::new();
@@ -167,6 +234,8 @@ pub fn tally<'a>(pages: impl Iterator<Item = &'a str>) -> Vec<(String, usize)> {
 pub struct Now {
     pub pages: Vec<(String, usize)>,
     pub planes: usize,
+    /// Somebody whose page has shut down is asking for dry ice, if anybody is.
+    pub jump: Option<Asked>,
 }
 
 impl Now {
@@ -181,6 +250,7 @@ impl Now {
             "windows": self.windows(),
             "pages": self.pages.iter().map(|(p, n)| json!({ "page": p, "windows": n })).collect::<Vec<_>>(),
             "planes_in_the_air": self.planes,
+            "jump": self.jump.map(|j| json!({ "needs_g": tenths(j.needs_g), "left_s": j.left_s })),
         })
     }
 
@@ -193,6 +263,10 @@ impl Now {
         Now {
             pages: pages.unwrap_or_default(),
             planes: v.get("planes_in_the_air").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0),
+            jump: v
+                .get("jump")
+                .filter(|j| j.is_object())
+                .and_then(|j| Some(Asked { needs_g: grams(j.get("needs_g"))?, left_s: j.get("left_s")?.as_u64()? })),
         }
     }
 }
@@ -221,6 +295,13 @@ pub fn says(now: &Now) -> String {
         1 => s.push_str(" One paper plane is in the air, waiting for somebody to catch it."),
         k => _ = write!(s, " {k} paper planes are in the air, waiting for somebody to catch them."),
     }
+    if let Some(j) = now.jump {
+        _ = write!(
+            s,
+            " Somebody's page has shut down and needs {:.1} g of dry ice. They asked less than a minute ago, and a pellet is 10 g.",
+            tenths(j.needs_g)
+        );
+    }
     s
 }
 
@@ -237,9 +318,10 @@ pub fn flown(ms: u64) -> String {
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
 }
 
-pub const HOW: [&str; 2] = [
+pub const HOW: [&str; 3] = [
     "In a browser, each page has a wire strung between two rooftops near its top. Every swallow on it is another window that has the page open. The wire runs from the top of the page at its left end to the bottom at its right, so a bird sits where its reader is, and birds can share a perch. Windows open elsewhere on the site light up the skyline behind. That is all it shows. There are no names, there is nothing to type, and nothing is kept once a window closes. A program that fetches a page and leaves is not counted, because it never stays.",
     "The one thing a visitor can send is a paper plane, and a plane carries nothing. Thrown while the site is open somewhere else, it lands in one of those windows. Thrown when it is not, it stays in the air until somebody opens a page, or until somebody catches it. Twelve can wait at once, and one that has waited a week is gone. One that waited a day or more arrives with a flower on it for each day.",
+    "A page whose processor has shut down for want of dry ice can ask for some. For a minute every open window is told how many grams are needed, and nobody is told who asked. Anyone can answer by dropping a pellet in, a program included; so can whoever asked, from another window. A program whose page has shut down can ask too, with a POST to /jump and the clock it wanted.",
 ];
 
 /// The page that says who is here.
@@ -247,11 +329,15 @@ pub const HOW: [&str; 2] = [
 pub fn doc(now: &Now) -> Doc {
     let mut doc = Doc::new("Who is here", "/here");
     doc.description = "How many windows have this site open right now, and the paper planes in the air.".into();
-    doc = doc.para(says(now)).action("Throw a paper plane", "/plane", Vec::new());
+    doc = doc.para(says(now));
+    if now.jump.is_some() {
+        doc = doc.action("Drop a pellet of dry ice in", "/fog", Vec::new());
+    }
+    doc = doc.action("Throw a paper plane", "/plane", Vec::new());
     if now.planes > 0 {
         doc = doc.action("Catch one", "/plane/catch", Vec::new());
     }
-    doc.heading("How this works").para(HOW[0]).para(HOW[1]).links(vec![Link::new("Home", "/", "")])
+    doc.heading("How this works").para(HOW[0]).para(HOW[1]).para(HOW[2]).links(vec![Link::new("Home", "/", "")])
 }
 
 #[cfg(test)]
@@ -325,18 +411,37 @@ mod tests {
     fn the_moment_reads_as_a_sentence() {
         let none = Now::default();
         assert_eq!(says(&none), "This site is not open in anybody's window right now. No paper planes are in the air.");
-        let one = Now { pages: tally(["/bit"].into_iter()), planes: 1 };
+        let one = Now { pages: tally(["/bit"].into_iter()), planes: 1, jump: None };
         assert_eq!(
             says(&one),
             "This site is open in one window right now, on /bit. One paper plane is in the air, waiting for somebody to catch it."
         );
-        let some = Now { pages: tally(["/bit", "/", "/", "/colophon"].into_iter()), planes: 0 };
+        let some = Now { pages: tally(["/bit", "/", "/", "/colophon"].into_iter()), planes: 0, jump: None };
         assert_eq!(
             says(&some),
             "This site is open in 4 windows right now: 2 on the home page, 1 on /bit and 1 on /colophon. No paper planes are in the air."
         );
         assert_eq!(Now::from_json(&some.to_json()), some);
         assert_eq!(some.windows(), 4);
+    }
+
+    #[test]
+    fn a_request_for_ice_lasts_a_minute_and_names_nobody() {
+        assert_eq!(hear(r#"{"t":"ask","g":11.6}"#), Some(Said::Ask(11.6)));
+        assert_eq!(hear(r#"{"t":"ask","g":99999}"#), Some(Said::Ask(640.0)));
+        assert_eq!(hear(r#"{"t":"ask","g":0}"#), None);
+        assert_eq!(hear(r#"{"t":"ask"}"#), None);
+        let j = Jump { g: 11.6, at: 1_000 };
+        assert!(j.live(1_000) && j.live(60_999) && !j.live(61_000));
+        assert_eq!((j.left_s(1_000), j.left_s(1_001), j.left_s(60_999)), (60, 60, 1));
+        assert_eq!(jump(&j, 31_000), r#"{"g":11.6,"left_s":30,"t":"jump"}"#);
+        assert_eq!(Jump::from_text(&j.to_text()), Some(j));
+        let now = Now { pages: tally(["/"].into_iter()), planes: 0, jump: Some(j.asked(31_000)) };
+        assert!(says(&now).ends_with(
+            "Somebody's page has shut down and needs 11.6 g of dry ice. They asked less than a minute ago, and a pellet is 10 g."
+        ));
+        assert_eq!(Now::from_json(&now.to_json()), now);
+        assert_eq!(Now::from_json(&Now::default().to_json()), Now::default());
     }
 
     #[test]

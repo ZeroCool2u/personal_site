@@ -33,6 +33,9 @@ struct Seat {
     since: f64,
     #[serde(default)]
     said: u32,
+    /// When this window last asked for dry ice.
+    #[serde(default)]
+    asked: f64,
 }
 
 /// Windows are told what changed at most once in this long, per page, in milliseconds.
@@ -142,6 +145,25 @@ impl Room {
         Some(seat.p.clone())
     }
 
+    /// The request for dry ice that is still standing, if there is one.
+    async fn jump(&self, now: u64) -> Option<presence::Jump> {
+        let kept = self.state.storage().get::<String>("jump").await.ok().flatten()?;
+        presence::Jump::from_text(&kept).filter(|j| j.live(now))
+    }
+
+    /// Somebody needs dry ice. It is remembered for a minute and every window but theirs is
+    /// told now. This says how many windows heard.
+    async fn ask(&self, g: f32, now: u64, but: Option<&WebSocket>) -> usize {
+        let jump = presence::Jump { g, at: now };
+        let _ = self.state.storage().put("jump", jump.to_text()).await;
+        let told = presence::jump(&jump, now);
+        let others: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(ws, _)| but != Some(ws)).collect();
+        for (ws, _) in &others {
+            let _ = ws.send_with_str(&told);
+        }
+        others.len()
+    }
+
     /// Take the plane that has waited longest out of the air.
     async fn land(&self, now: u64) -> Option<Plane> {
         let mut air = self.air().await;
@@ -192,6 +214,10 @@ impl DurableObject for Room {
                 if let Some(plane) = self.land(now).await {
                     let _ = pair.server.send_with_str(presence::plane(&plane, now));
                 }
+                // And if somebody is asking for dry ice right now, the newcomer may be the one to answer.
+                if let Some(jump) = self.jump(now).await {
+                    let _ = pair.server.send_with_str(presence::jump(&jump, now));
+                }
                 self.changed(None, None).await;
                 Response::from_websocket(pair.client)
             }
@@ -201,6 +227,7 @@ impl DurableObject for Room {
                 let now_here = presence::Now {
                     pages: presence::tally(seats.iter().map(|(_, s)| s.p.as_str())),
                     planes: presence::in_air(&self.air().await, now),
+                    jump: self.jump(now).await.map(|j| j.asked(now)),
                 };
                 Response::from_json(&now_here.to_json())
             }
@@ -209,6 +236,18 @@ impl DurableObject for Room {
                 let plane = Plane { y: (0.2 + 0.6 * js_sys::Math::random()) as f32, v: 1.0, at: now, from: String::new() };
                 let landed_on = self.throw(plane, &self.seats()).await;
                 Response::from_json(&json!({ "landed_on": landed_on, "in_the_air": presence::in_air(&self.air().await, now) }))
+            }
+            // A request for dry ice from something without a window.
+            (Method::Post, "/jump") => {
+                #[allow(clippy::cast_possible_truncation, reason = "clamped to what a full pot holds first")]
+                let Some(g) = asked("g")
+                    .and_then(|g| g.parse::<f64>().ok())
+                    .filter(|g| g.is_finite() && *g > 0.0)
+                    .map(|g| g.clamp(0.1, 640.0) as f32)
+                else {
+                    return Response::error("How many grams?", 400);
+                };
+                Response::from_json(&json!({ "told": self.ask(g, now, None).await }))
             }
             (Method::Post, "/catch") => Response::from_json(&match self.land(now).await {
                 Some(plane) => json!({ "caught": true, "from": plane.from, "flew_ms": now.saturating_sub(plane.at) }),
@@ -272,6 +311,11 @@ impl DurableObject for Room {
                 let others: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(other, _)| *other != ws).collect();
                 self.throw(Plane { y, v, at: now, from: seat.p.clone() }, &others).await;
             }
+            Some(Said::Ask(g)) if number(now) - seat.asked >= number(presence::BETWEEN_ASKS_MS) => {
+                seat.asked = number(now);
+                ws.serialize_attachment(&seat)?;
+                self.ask(g, now, Some(&ws)).await;
+            }
             _ => ws.serialize_attachment(&seat)?,
         }
         Ok(())
@@ -334,7 +378,7 @@ pub async fn here(v: &Visit, env: &Env) -> Result<Response> {
 /// A plane is thrown or caught with a POST, so that nothing happens by accident.
 pub fn needs_post(v: &Visit) -> Result<Response> {
     let doc = Doc::new("This takes a POST", v.path.clone())
-        .para("A paper plane is thrown or caught with a POST, so that nothing happens by accident.")
+        .para("A paper plane is thrown or caught, and dry ice is asked for, with a POST, so that nothing happens by accident.")
         .links(vec![Link::new("Who is here", "/here", "and how the planes work")]);
     let mut res = respond_doc(&doc, 405, v)?;
     res.headers_mut().set("allow", "POST, OPTIONS")?;
@@ -377,6 +421,75 @@ pub async fn throw(v: &Visit, env: &Env) -> Result<Response> {
         let mut out = doc.json(&v.ctx);
         out["plane"] = json!({ "landed": landed_on.is_some(), "landed_on": landed_on, "in_the_air": value.get("in_the_air") });
         return respond(out.to_string(), status, "/plane", v);
+    }
+    respond_doc(&doc, status, v)
+}
+
+/// Ask for dry ice from outside any window: a script whose page has shut down, asking the
+/// people who have the site open. `clock` is the speed it wanted.
+pub async fn jump(v: &Visit, env: &Env, clock: Option<&str>) -> Result<Response> {
+    use site_core::clock;
+    if let Some(no) = refused(v) {
+        return no;
+    }
+    let wanted = clock::parse(clock);
+    let have = v.ctx.fog.grams();
+    let short = match site_core::processor::short(wanted, have) {
+        site_core::processor::Short::Never => {
+            let doc = Doc::new("Not asked", "/jump").para(format!(
+                "No amount of dry ice holds {}. A full pot holds as far as 4×, for about three minutes.",
+                clock::label(wanted)
+            ));
+            return respond_doc(&doc, 422, v);
+        }
+        site_core::processor::Short::Runs => {
+            let doc = Doc::new("Not asked", "/jump").para(format!(
+                "{} would run right now, with the {have:.1} g of dry ice there is. There is nobody to rescue.",
+                clock::label(wanted)
+            ));
+            return respond_doc(&doc, 409, v);
+        }
+        site_core::processor::Short::By(g) => g,
+    };
+    if !crate::state::allow(env, "jump", 120).await {
+        let doc = Doc::new("Not asked", "/jump")
+            .para("A great many pages have asked for ice in the last hour. Give it a while, or drop a pellet in yourself.");
+        return respond_doc(&doc, 429, v);
+    }
+    let Ok(value) = ask(env, Method::Post, &format!("/jump?g={short:.1}")).await else { return unreachable_room(v, "/jump") };
+    let told = value.get("told").and_then(Value::as_u64).unwrap_or(0);
+    let (status, said) = match told {
+        0 => (
+            202,
+            format!(
+                "Nobody has the site open right now. The request stands for a minute, and the next window to open is told that somebody needs {short:.1} g of dry ice."
+            ),
+        ),
+        1 => (
+            201,
+            format!(
+                "One open window has been told that somebody needs {short:.1} g of dry ice. It is not told who. The request stands for a minute."
+            ),
+        ),
+        n => (
+            201,
+            format!(
+                "{n} open windows have been told that somebody needs {short:.1} g of dry ice. They are not told who. The request stands for a minute."
+            ),
+        ),
+    };
+    let doc = Doc::new("Asked", "/jump")
+        .para(said)
+        .para(format!(
+            "Ask for {} again in a while to see whether anyone answered. A pellet is 10 g, and you can drop one in yourself.",
+            clock::label(wanted)
+        ))
+        .action("Drop a pellet of dry ice in", "/fog", Vec::new())
+        .links(vec![Link::new("Who is here", "/here", "")]);
+    if v.format == Format::Json {
+        let mut out = doc.json(&v.ctx);
+        out["jump"] = json!({ "needs_g": short, "told": told, "left_s": presence::JUMP_LASTS_MS / 1000 });
+        return respond(out.to_string(), status, "/jump", v);
     }
     respond_doc(&doc, status, v)
 }

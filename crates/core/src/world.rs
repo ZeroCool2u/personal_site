@@ -91,7 +91,7 @@ pub const ENTRANCE: &str = "home";
 
 /// Addresses that are not content files but still come in every format.
 pub const NEGOTIATED: &[&str] =
-    &["/all", "/search", "/todo", "/duck", "/fog", "/here", "/plane", "/plane/catch", "/guestbook", "/guestbook/sign"];
+    &["/all", "/search", "/todo", "/duck", "/fog", "/here", "/plane", "/plane/catch", "/jump", "/guestbook", "/guestbook/sign"];
 
 #[must_use]
 pub fn page(id: &str) -> Option<&'static Page> {

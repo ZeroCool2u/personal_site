@@ -8,9 +8,13 @@
 //   "live:here"   detail { n, ys, site }             others on this page, where each is (0 top, 1 bottom),
 //                                                    and how many other windows have the site open at all
 //   "live:plane"  detail { y, v, waited_s, from }    a paper plane has arrived in this window
+//   "live:jump"   detail { g, left_s }               somebody's page has shut down and needs g grams of
+//                                                    dry ice; the request has left_s seconds left
 //   "live:disconnect"                                the line has dropped; it will be tried again
 // To throw one, dispatch on `document`:
 //   new CustomEvent("live:throw", { detail: { y, v } })   y: 0 top to 1 bottom of the window; v: 0.2 to 3
+// To ask the other windows for dry ice, at most once a minute:
+//   new CustomEvent("live:ask", { detail: { g } })        g: the grams this page needs
 const where = () => {
   const room = document.documentElement.scrollHeight - innerHeight;
   return room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0;
@@ -41,7 +45,7 @@ function connect() {
   };
   socket.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m && (m.t === "here" || m.t === "plane")) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
+    if (m && (m.t === "here" || m.t === "plane" || m.t === "jump")) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
   };
   // If the line drops, try again after a while: not at once, not everybody together, and
   // less and less often if it keeps dropping. A window nobody is looking at does not try.
@@ -61,6 +65,10 @@ addEventListener("pagehide", () => { clearTimeout(again); clearInterval(beat); i
 document.addEventListener("live:throw", (e) => {
   const { y = 0.5, v = 1 } = e.detail || {};
   if (open()) socket.send(JSON.stringify({ t: "plane", y, v }));
+});
+document.addEventListener("live:ask", (e) => {
+  const g = Number((e.detail || {}).g);
+  if (open() && g > 0) socket.send(JSON.stringify({ t: "ask", g }));
 });
 // The page that says who is here was written before this window was counted, so it reads
 // itself again once it has been, and again whenever somebody comes or goes.
