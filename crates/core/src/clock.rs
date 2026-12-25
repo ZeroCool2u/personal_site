@@ -162,9 +162,11 @@ pub fn body_attrs(r: Reading) -> String {
     format!(" class=\"oc{heat}\" style=\"--clock:{:.2}\"", r.effective)
 }
 
-// The curve of a mixed-age pot is monotone, but not a single pellet's
-// lifetime scaled by its total weight. Find the first unsafe millisecond.
-fn hold_ms(pool: &Pool, need: f64) -> u64 {
+/// First millisecond at which the pot can no longer hold this speed.
+/// Pass the unrounded threshold from [`needed_g`]. Returns zero for a
+/// dry-air speed or a pot that is already short of ice.
+#[must_use]
+pub fn hold_ms(pool: &Pool, need: f64) -> u64 {
     if need <= 0.0 {
         return 0;
     }
@@ -321,6 +323,18 @@ fn charge(r: Reading, pool: &Pool, here: &str) -> String {
     )
 }
 
+// After a step down, a slower speed can still qualify in its own right.
+fn receipt_link(c: f32) -> String {
+    if !needed_g(c).is_some_and(|g| g > 0.0) {
+        return String::new();
+    }
+    let clock = crate::processor::asked(c);
+    let speed = speed_label(c);
+    format!(
+        r#"<a class="cpu-receipt" href="/receipt?clock={clock}" rel="nofollow" aria-label="Receipt for {speed}" title="Signed receipt for {speed}"><svg aria-hidden="true" viewBox="0 0 16 18" width="16" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 16V2h12v14l-3-2-3 2-3-2zM5 6h6M5 9h4"/></svg>Receipt</a>"#
+    )
+}
+
 fn trip_panel(r: Reading, here: &str) -> String {
     let target = label(r.requested);
     let back = escape(here);
@@ -367,6 +381,7 @@ pub fn control(r: Reading, pool: &Pool, here: &str) -> String {
     let ratio = ratio(r, c);
     let frost = if pot(r.grams) < 0.0 { RIME } else { "" };
     let charge = charge(r, pool, here);
+    let receipt = receipt_link(c);
     let state = r.state;
     format!(
         r#"<div class="cpu cpu-live" data-mode="{state}" {skin}{data} role="group" aria-label="Simulated page processor">
@@ -374,7 +389,7 @@ pub fn control(r: Reading, pool: &Pool, here: &str) -> String {
 <div class="cpu-hub">{FAN}{frost}</div>
 <span class="cpu-rate"><b>{speed}</b><span>{ratio}</span></span>
 <span class="cpu-temp"><b>{temp:.1} °C</b><span aria-hidden="true"><i></i></span></span>
-<span class="cpu-actions"><a class="cpu-reset" href="{back}" rel="nofollow" title="Restore stock clock">stock</a><a class="cpu-up" href="{up}" rel="nofollow" title="{hint}" aria-label="{hint}">Overclock +</a></span>
+<span class="cpu-actions"><a class="cpu-reset" href="{back}" rel="nofollow" title="Restore stock clock">stock</a>{receipt}<a class="cpu-up" href="{up}" rel="nofollow" title="{hint}" aria-label="{hint}">Overclock +</a></span>
 </div>{charge}
 </div>"#
     )
@@ -529,6 +544,31 @@ mod tests {
         assert!(s.contains("data-pot=") && s.contains("395.3 g"));
         assert!(!control(r, &pool, "/x?foo=<i>").contains("foo=<i>"));
         assert!(control(read(4.0, 640.0), &fresh(64), "/").contains("Pot full"));
+    }
+
+    #[test]
+    fn a_receipt_is_for_the_speed_the_ice_is_holding() {
+        for (asked, pellets, expected) in [
+            (1.0, 6, None),
+            (2.52, 6, None),
+            (2.53, 1, Some("2.53")),
+            (3.0, 0, None),
+            (3.0, 1, None),
+            (3.0, 2, Some("3")),
+            (4.0, 6, Some("3.5")),
+            (4.0, 64, Some("4")),
+            (4.03, 64, Some("4.03")),
+            (4.5, 64, None),
+        ] {
+            let pool = fresh(pellets);
+            let r = read(asked, pool.grams());
+            let s = control(r, &pool, "/bit?h=Ss&theme=2001");
+            assert_eq!(s.matches("/receipt").count(), usize::from(expected.is_some()), "{asked} on {pellets}");
+            if let Some(c) = expected {
+                assert!(s.contains(&format!(r#"href="/receipt?clock={c}""#)));
+                assert!(s.contains(&format!(r#"aria-label="Receipt for {}""#, speed_label(r.effective))));
+            }
+        }
     }
 
     #[test]

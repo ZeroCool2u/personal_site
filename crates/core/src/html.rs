@@ -303,6 +303,7 @@ pub fn year_2001(page: &str, back: &str) -> String {
         .iter()
         .any(|p| path.starts_with(p))
             || [".md", ".txt", ".json", ".src"].iter().any(|s| bare.ends_with(s))
+            || bare == "/receipt"
             || path.contains("theme=");
         out.push_str(path);
         if !leaves {
@@ -390,6 +391,16 @@ mod tests {
             assert_eq!(page(p, &ctx()).matches("aria-current=\"page\"").count(), 1, "{}", p.id);
         }
         assert_eq!(plain_page("Search", "d", "/search", "<p>x</p>", &ctx()).matches("aria-current").count(), 0);
+    }
+
+    #[test]
+    fn a_plain_text_receipt_does_not_take_the_page_theme() {
+        let mut context = ctx();
+        context.clock = 4.0;
+        context.fog = crate::fog::Pool::at(0, &[0; 6]);
+        let h = year_2001(&page(world::entrance(), &context), "/");
+        assert!(h.contains(r#"href="/receipt?clock=3.5""#));
+        assert!(h.contains(r#"href="/?clock=4.0&amp;theme=2001""#));
     }
 
     #[test]

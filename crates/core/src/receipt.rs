@@ -8,7 +8,7 @@
 //! reproduces that specification's worked example byte for byte.
 
 use crate::clock::{self, Reading};
-use crate::fog::{self, Pool};
+use crate::fog::Pool;
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use ed25519_dalek::{Signer, SigningKey};
@@ -130,23 +130,6 @@ pub fn earned(r: Reading) -> Result<f64, Refusal> {
     }
 }
 
-/// How long the pool will go on holding a speed that needs `need` grams: the first
-/// millisecond at which what is left is no longer more than that.
-#[must_use]
-pub fn holds_ms(pool: &Pool, need: f64) -> u64 {
-    // A speed that needs no ice is not being held by any.
-    if need <= 0.0 {
-        return 0;
-    }
-    let (mut lo, mut hi) = (0, pool.gone_in_ms());
-    while lo < hi {
-        let mid = lo.midpoint(hi);
-        let left: f64 = pool.ages_ms.iter().map(|age| fog::pellet_g(age.saturating_add(mid))).sum();
-        if left > need { lo = mid + 1 } else { hi = mid }
-    }
-    lo
-}
-
 /// "2026-12-25T22:30:00Z" from milliseconds since the Unix epoch.
 #[must_use]
 pub fn rfc3339(ms: u64) -> String {
@@ -170,7 +153,7 @@ pub fn lines(origin: &str, issued_ms: u64, r: Reading, pool: &Pool, need: f64, k
         (r.grams * 10_000.0).floor() / 10_000.0,
         if pellets == 1 { "pellet" } else { "pellets" },
         (need * 10_000.0).ceil() / 10_000.0,
-        holds_ms(pool, need).div_ceil(1000).max(1),
+        clock::hold_ms(pool, need).div_ceil(1000).max(1),
         key.fingerprint()
     )
 }
@@ -267,8 +250,8 @@ A05/n2irM+Jhu9v8Ek4/8u0FFWo6kpDq11DP5RAQ==\n\
     fn how_long_it_holds_agrees_with_the_instrument() {
         // Six fresh pellets hold 3.5 for 113.693 seconds, as the instrument's own table says.
         let fresh = Pool { ages_ms: vec![0; 6] };
-        assert_eq!(holds_ms(&fresh, clock::needed_g(3.5).unwrap()), 113_693);
-        assert_eq!(holds_ms(&Pool::default(), 11.6), 0);
-        assert_eq!(holds_ms(&fresh, 0.0), 0, "a speed that needs no ice is not held by it");
+        assert_eq!(clock::hold_ms(&fresh, clock::needed_g(3.5).unwrap()), 113_693);
+        assert_eq!(clock::hold_ms(&Pool::default(), 11.6), 0);
+        assert_eq!(clock::hold_ms(&fresh, 0.0), 0, "a speed that needs no ice is not held by it");
     }
 }

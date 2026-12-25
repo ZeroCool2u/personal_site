@@ -217,6 +217,35 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .cpu-hint{color:#b6cecb;font-size:.7rem}
 .cpu-feed{background:none;border:0;padding:0;margin:0}
 .cpu-feed button{font:600 .75rem/1.35 var(--mono);min-width:11ch}
+/* A tear-off paper key only while the pot is holding the current clock. */
+.bench .cpu-receipt[hidden]{display:none}
+.bench .cpu-receipt:not([hidden]){
+ display:inline-flex;align-items:center;gap:.32rem;padding:.53rem .62rem;
+ background:linear-gradient(100deg,#ffe9c0,#fffbee 42%,#f1dcb7);color:#342917;
+ font-weight:700;line-height:1.35;text-shadow:none;border-radius:2px;
+ box-shadow:0 2px 0 #947f5e,0 3px 4px #0005}
+.bench .cpu-receipt:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:.16em;background:#fff}
+.bench .cpu-receipt svg{flex:none}
+@container cpu (max-width:540px){
+ .cpu-top:has(.cpu-receipt){flex-wrap:wrap;row-gap:.55rem}
+ .cpu-actions:has(.cpu-receipt){flex-basis:100%;gap:.5rem}
+ .bench .cpu-actions:has(.cpu-receipt) .cpu-up{flex:auto;text-align:center}
+}
+@container cpu (max-width:360px){
+ .bench .cpu .cpu-actions:has(.cpu-receipt) a{padding-inline:.42rem}
+}
+@container cpu (max-width:306px){
+ .bench .cpu-receipt svg{display:none}
+}
+.cpu-print{width:min(25rem,100% - 1.5rem);max-width:none;max-height:92vh;max-height:92dvh;
+ border:0;color:#19251f;background:#fff9ea;padding:1.3rem;
+ font:.85rem/1.5 var(--mono);overflow-wrap:anywhere;overscroll-behavior:contain;color-scheme:light}
+.cpu-print::backdrop{background:rgba(4,14,15,.7)}
+.cpu-print .oc-title{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.cpu-print .oc-close{background:none;border:1px solid #6c685d;color:inherit;font:inherit;min-height:36px}
+.cpu-print pre{white-space:pre-wrap;overflow-wrap:anywhere;color:inherit;background:none}
+.cpu-print a{color:inherit;text-shadow:none}
+.cpu-print p{margin:.8rem 0}
 .cpu-trip{--signal:#ffbd91;background:linear-gradient(105deg,#50261d,#261e1b);border-left:4px solid #d65028;flex-wrap:wrap;row-gap:.35rem}
 .cpu-trip .cpu-fan{opacity:.6}
 .cpu-trip .cpu-spec b,.cpu-trip .cpu-rate b{color:var(--signal)}

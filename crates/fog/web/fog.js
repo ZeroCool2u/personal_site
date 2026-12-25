@@ -53,6 +53,69 @@ async function engine() {
   };
 }
 
+// Receipt is also a plain link. On a normal activation, ask at once,
+// before the ice goes, and let the optional paper view load in parallel.
+function tickets(key,refresh) {
+  if(!key || !window.HTMLDialogElement?.prototype.showModal)return;
+  key.setAttribute("aria-haspopup","dialog");
+  key.addEventListener("click",async e=>{
+    if(e.defaultPrevented)return;
+    refresh();
+    if(key.hidden){e.preventDefault();return;}
+    if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();
+    const slip=document.createElement("dialog");
+    slip.className="cpu-print";
+    slip.setAttribute("aria-labelledby","oc-title");
+    slip.innerHTML=`<div class="oc-title"><b id="oc-title">Overclock receipt</b>
+      <button type="button" class="oc-close" autofocus>Close</button></div>
+      <p role="status">Reading the pot…</p><div class="oc-copy"></div>`;
+    const status=slip.querySelector("p"), copy=slip.querySelector(".oc-copy");
+    const job=new AbortController();
+    let file;
+    const close=()=>slip.close();
+    slip.querySelector("button").onclick=close;
+    slip.onclose=()=>{
+      job.abort();
+      window.removeEventListener("pagehide",close);
+      if(file)URL.revokeObjectURL(file);
+      slip.remove();
+      if(key.hidden)document.querySelector(".cpu-live .cpu-reset")?.focus({preventScroll:true});
+    };
+    document.body.append(slip);
+    slip.showModal();
+    window.addEventListener("pagehide",close);
+    const timer=setTimeout(()=>job.abort(),10000);
+    try{
+      const pending=fetch(key.href,{cache:"no-store",redirect:"error",signal:job.signal});
+      const view=import(new URL("receipt.js"+new URL(import.meta.url).search,import.meta.url)).catch(()=>null);
+      const response=await pending;
+      if(!response.headers.get("content-type")?.startsWith("text/plain"))throw Error();
+      const bytes=await response.blob(), raw=await bytes.text();
+      if(!slip.open)return;
+      if(response.status!==200){
+        status.textContent=raw.trim().split("\n")[0]||"No receipt this time.";
+        refresh();
+        return;
+      }
+      if(!raw.startsWith("theolinnemann.com overclock receipt v1\n")||
+          !raw.includes("\n-----BEGIN SSH SIGNATURE-----\n")||!raw.endsWith("-----END SSH SIGNATURE-----\n"))throw Error();
+      // Save this exact response, even after a step down. No second GET.
+      file=URL.createObjectURL(bytes);
+      const save=document.createElement("a");
+      save.href=file;save.download="overclock-receipt.txt";save.textContent="Save .txt";
+      const text=document.createElement("pre");
+      text.textContent=raw;
+      copy.append(text,save);
+      status.textContent="Signed text ready.";
+      const paper=await view;
+      if(slip.open)paper?.printReceipt(slip,text,save);
+    }catch{
+      if(!file)status.textContent="Couldn’t get a receipt. Close and try again.";
+    }finally{clearTimeout(timer);}
+  });
+}
+
 // The Worker chose each safe step and its deadline from these same ages.
 // Advance the visible page and its existing clock links, never the address.
 function cooler() {
@@ -71,6 +134,7 @@ function cooler() {
     url.searchParams.set("clock",c);
     link.setAttribute("href",url.pathname+url.search+url.hash);
   }
+  const receipt=find(".cpu-receipt");
   let last=pot.steps[0];
   return function(now,mass,count) {
     const s=pot.steps.find(row=>!row.until||now<row.until);
@@ -95,6 +159,17 @@ function cooler() {
       percent("--mark",s.need/(s.need+pot.half));
       find(".cpu-sight em").hidden=!s.need;
       retune(find(".cpu-up"),parseFloat(s.next));
+      if(receipt){
+        if(s.need>0){
+          retune(receipt,s.c);
+          receipt.title="Signed receipt for "+s.speed;
+          receipt.setAttribute("aria-label","Receipt for "+s.speed);
+        }else{
+          if(receipt===document.activeElement)find(".cpu-reset").focus({preventScroll:true});
+          receipt.hidden=true;
+          receipt.removeAttribute("href");
+        }
+      }
       // Lamp moves follow the running clock. Both pellet forms retry the original request.
       for(const link of document.querySelectorAll('main a.move[href*="clock="]'))retune(link,s.c);
     }else if(node.dataset.mode!=="step-down"){
@@ -159,6 +234,7 @@ function start(host) {
   }
   if(cool)document.addEventListener("visibilitychange",report);
   report();
+  tickets(document.querySelector(".cpu-receipt:not([hidden])"),report);
   if (!paint || !pen) { setTimeout(()=>host.remove(),until);return; }
   const noise = weather();
   let w,h,cw,ch,picture,dew,front,beam,fill,veil,surf,sim,origin,buoyX,margin,small;
