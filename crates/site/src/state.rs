@@ -185,10 +185,12 @@ thread_local! {
 
 /// The dry ice in the site. Read from the database at most every ten seconds per isolate,
 /// so a page does not wait on storage for decoration. Storage trouble means no fog, not an error.
-pub async fn fog(env: &Env) -> site_core::fog::Pool {
+pub async fn fog(env: &Env, fresh: bool) -> site_core::fog::Pool {
     use site_core::fog::{LIFETIME_MS, Pool};
     let now = now_ms();
-    if let Some((dropped, read_at)) = PELLETS.with(|p| p.borrow().clone()) {
+    // Somebody who has just dropped a pellet is shown the truth, not what this copy of the
+    // site happened to remember from a few seconds ago.
+    if let Some((dropped, read_at)) = PELLETS.with(|p| p.borrow().clone()).filter(|_| !fresh) {
         if now.saturating_sub(read_at) < 10_000 {
             return Pool::at(now, &dropped);
         }

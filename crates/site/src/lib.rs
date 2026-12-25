@@ -246,10 +246,13 @@ async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Resp
             return respond_doc(&doc, 503, v);
         }
     };
-    v.ctx.fog = state::fog(env).await;
+    v.ctx.fog = state::fog(env, true).await;
     if v.format == Format::Html {
         let mut res = Response::empty()?.with_status(303);
-        res.headers_mut().set("location", fog::way_back(back.as_deref()))?;
+        // The way back carries a mark that says "look again", so the page they land on is current.
+        let back = fog::way_back(back.as_deref());
+        let mark = format!("{back}{}fresh={}", if back.contains('?') { '&' } else { '?' }, state::now_ms() / 1000);
+        res.headers_mut().set("location", &mark)?;
         res.headers_mut().set("cache-control", "no-store")?;
         return Ok(res);
     }
@@ -441,7 +444,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             origin,
             visits: None,
             clock: clock::parse(query.get("clock").map(String::as_str)),
-            fog: state::fog(&env).await,
+            fog: state::fog(&env, query.contains_key("fresh")).await,
             query: kept(&query),
         },
         query,
@@ -577,7 +580,7 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 format: Format::Markdown,
                 reason: "asked for through MCP",
                 path: op.path.clone(),
-                ctx: Ctx { origin: origin.to_string(), visits: None, clock: 1.0, fog: state::fog(env).await, query: kept(&query) },
+                ctx: Ctx { origin: origin.to_string(), visits: None, clock: 1.0, fog: state::fog(env, true).await, query: kept(&query) },
                 query,
                 method: if op.post { Method::Post } else { Method::Get },
                 sent_from: None,
