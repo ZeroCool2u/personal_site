@@ -220,6 +220,22 @@ pub async fn ring(env: &Env) -> Option<u64> {
     }
 }
 
+/// The like button on the balcony, counted the same way.
+const HEART: &str = "(heart)";
+
+pub async fn hearts(env: &Env) -> Option<u64> {
+    let attempt = async {
+        let db = db(env).await?;
+        let row = query!(&db, "SELECT n FROM visits WHERE room = ?1", HEART)?.first::<N>(None).await?;
+        Ok::<_, Error>(row.map(|r| r.n as u64).unwrap_or(0))
+    };
+    attempt.await.ok()
+}
+
+pub async fn heart(env: &Env) -> Option<u64> {
+    count_in_db(env, HEART).await.ok().flatten()
+}
+
 /// A coarse, site-wide brake: at most `max` of something per hour. No per-visitor tracking.
 pub async fn allow(env: &Env, what: &str, max: u64) -> bool {
     let attempt = async {

@@ -106,4 +106,10 @@ against each other until they fit.
 >
 > [Hacker News, 13 September 2021](https://news.ycombinator.com/item?id=28514358)
 
+## The shelf
+
+He keeps a [public list of favourites](https://news.ycombinator.com/favorites?id=ZeroCool2u) on Hacker News. These twelve are the ones about computers. None of them are his and all of them are worth the walk.
+
+{{list:shelf}}
+
 **What is the last thing you read that was funny because it was accurate?**

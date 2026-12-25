@@ -37,8 +37,10 @@ const TELLS: &[&str] = &[
 
 const FIRST_PERSON: &[&str] = &["i", "i'm", "i've", "i'd", "i'll", "my", "me", "mine", "myself", "we", "we're", "we've", "our", "us"];
 
-/// Remove the parts of a line where other voices are allowed: "quoted speech" and `code`.
+/// Remove the parts of a line where other voices are allowed: "quoted speech", `code`, and
+/// the title of somebody else's work when it is the text of a link to another site.
 fn strip_spans(line: &str) -> String {
+    let line = strip_titles(line);
     let mut out = String::with_capacity(line.len());
     let mut in_quote = false;
     let mut in_code = false;
@@ -50,6 +52,30 @@ fn strip_spans(line: &str) -> String {
             _ => out.push(c),
         }
     }
+    out
+}
+
+/// Drop the text of links that lead off the site: `[Why I left](https://example.org/)` is
+/// the title its author gave it. Links within the building are the building's own words.
+fn strip_titles(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let Some(close) = rest[open..].find("](").map(|i| open + i) else { break };
+        let target = &rest[close + 2..];
+        if target.starts_with("https://") || target.starts_with("http://") {
+            // The address goes too: a URL is not prose, and its words are not the building's.
+            out.push_str(&rest[..open]);
+            rest = match target.find(')') {
+                Some(end) => &target[end + 1..],
+                None => "",
+            };
+        } else {
+            out.push_str(&rest[..close + 2]);
+            rest = &rest[close + 2..];
+        }
+    }
+    out.push_str(rest);
     out
 }
 
@@ -152,6 +178,15 @@ mod tests {
     fn an_unsourced_quotation_fails() {
         let md = "> I grew up on flight sims thanks to my Dad.\n\nNext.";
         assert!(check(md, "t").iter().any(|p| p.contains("dated source link")));
+    }
+
+    #[test]
+    fn the_title_of_somebody_elses_work_is_theirs() {
+        assert!(check("- [Why I left the project](https://example.org/why-i-left-my-job/): 2022", "t").is_empty());
+        assert!(check("- [Datasette is my data hammer](https://example.org/d)", "t").is_empty());
+        // A link inside the building is the building speaking, and is held to its rules.
+        assert!(!check("See [my work](/work).", "t").is_empty());
+        assert!(!check("I liked [this](https://example.org/x).", "t").is_empty());
     }
 
     #[test]

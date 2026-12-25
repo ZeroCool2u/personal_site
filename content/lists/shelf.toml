@@ -1,0 +1,63 @@
+id = "shelf"
+title = "The shelf"
+blurb = "Twelve of the stories he has publicly marked as favourites on Hacker News, the ones about computers."
+
+[[items]]
+name = "Fast Software, the Best Software"
+url = "https://craigmod.com/essays/fast_software/"
+note = "an essay, 2019"
+
+[[items]]
+name = "Tabbed out on the Oregon Trail"
+url = "https://blog.zarfhome.com/2024/08/tabbed-out-on-the-oregon-trail"
+note = "2024"
+
+[[items]]
+name = "SeaMonkey, the all-in-one internet application suite"
+url = "https://www.seamonkey-project.org"
+note = "still shipping"
+
+[[items]]
+name = "Jef Raskin, Holes in the Histories"
+url = "https://digibarn.com/friends/jef-raskin/writings/holes.html"
+note = "1994"
+
+[[items]]
+name = "Introduction to the Open Source Laptop Project"
+url = "https://resources.altium.com/p/open-source-laptop-part-one"
+note = "2023"
+
+[[items]]
+name = "Alpaca.cpp: a chat model on a MacBook"
+url = "https://github.com/antimatter15/alpaca.cpp"
+note = "2023"
+
+[[items]]
+name = "Datasette is my data hammer"
+url = "https://www.jeremiak.com/blog/datasette-the-data-hammer/"
+note = "2023"
+
+[[items]]
+name = "Select * from cloud"
+url = "https://steampipe.io/"
+note = "2022"
+
+[[items]]
+name = "Serving Netflix video traffic at 800 Gb/s and beyond"
+url = "http://nabstreamingsummit.com/wp-content/uploads/2022/05/2022-Streaming-Summit-Netflix.pdf"
+note = "slides, 2022"
+
+[[items]]
+name = "Why I left Pine64"
+url = "https://blog.brixit.nl/why-i-left-pine64/"
+note = "2022"
+
+[[items]]
+name = "Fully Dockerized Linux kernel debugging environment"
+url = "https://github.com/0xricksanchez/like-dbg"
+note = "2022"
+
+[[items]]
+name = "Astro 1.0"
+url = "https://astro.build/blog/astro-1/"
+note = "2022"

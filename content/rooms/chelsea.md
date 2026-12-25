@@ -18,6 +18,10 @@ to = "work"
 label = "The globe is on the desk in the office"
 
 [[doors]]
+to = "balcony"
+label = "Out through the window, onto the balcony"
+
+[[doors]]
 to = "painter"
 label = "The other painter, and the other Theo"
 

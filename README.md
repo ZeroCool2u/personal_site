@@ -38,8 +38,9 @@ cf deploy --secrets-file .secrets.env
 - Every other room can be reached from the lobby and can get back to it.
 - Every quotation ends with a dated link. Typos in quotations are his and are kept.
 - The building speaks in the third person. Only he says "I", and only inside quotation marks.
-- A GET never publishes anything. The three things that change something (a wave in the
-  hangar, a note in Study Hall, the front desk bell) are POSTs, or MCP tools that say so.
+- A GET never publishes anything. The four things that change something (a wave in the
+  hangar, a note in Study Hall, the front desk bell, the balcony's like button) are POSTs, or
+  MCP tools that say so.
 - The offline edition is reopened after it is written and compared with the site, room by room.
 
 ## Things to try

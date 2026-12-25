@@ -59,7 +59,7 @@ fn robots(origin: &str) -> String {
          # and JSON (.json). The short map is {origin}/llms.txt . The whole building, to keep,\n\
          # is {origin}/theo.sqlite . Nothing here will try to tell you what to do.\n\
          #\n\
-         # Reading never changes anything. The three things that do are POST requests,\n\
+         # Reading never changes anything. The four things that do are POST requests,\n\
          # and they are listed at {origin}/desk .\n\
          \n\
          User-agent: *\n\
@@ -108,10 +108,14 @@ fn llms(origin: &str) -> String {
     o.push_str(&format!(
         "- [Study Hall]({origin}/study-hall.md): a short note on the wall, after answering a question about the building.\n"
     ));
-    o.push_str(&format!("- [The bell]({origin}/bell.md): a POST rings it and adds one to a public count. Nobody comes.\n\n"));
+    o.push_str(&format!("- [The bell]({origin}/bell.md): a POST rings it and adds one to a public count. Nobody comes.\n"));
+    o.push_str(&format!(
+        "- [The like button]({origin}/balcony/heart.md): a POST likes the balcony, which is the only thing the balcony accepts.\n\n"
+    ));
     o.push_str("## Smaller things\n\n");
     o.push_str(&format!("- [Fortune]({origin}/fortune.md): one of his shortest public remarks, word for word, with its source.\n"));
     o.push_str(&format!("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n"));
+    o.push_str(&format!("- [Feed]({origin}/feed.xml): the building's changes as Atom.\n"));
     o
 }
 
@@ -146,8 +150,37 @@ pub fn header_range(spec: &str) -> Result<Response> {
     Ok(Response::ok(body)?.with_status(206))
 }
 
+fn xml(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The building's changelog as an Atom feed: every listed room, newest change first.
+/// A room's entry changes when its file's `updated` date does.
+fn feed(origin: &str) -> String {
+    let site = &world::SITE;
+    let mut rooms: Vec<&world::Room> = world::listed().collect();
+    rooms.sort_by(|a, b| b.updated.cmp(a.updated).then(a.id.cmp(b.id)));
+    let newest = rooms.first().map(|r| r.updated).unwrap_or("2026-12-25");
+    let mut o = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
+    o.push_str(&format!("  <title>{}</title>\n  <subtitle>Changes to an imaginary hotel. A room appears here when it opens or when something in it is corrected.</subtitle>\n", xml(site.name)));
+    o.push_str(&format!("  <link href=\"{origin}/\"/>\n  <link rel=\"self\" type=\"application/atom+xml\" href=\"{origin}/feed.xml\"/>\n  <id>{origin}/</id>\n  <updated>{newest}T00:00:00Z</updated>\n  <author><name>{}</name></author>\n", xml(site.name)));
+    for r in rooms {
+        let url = format!("{origin}{}", r.path());
+        o.push_str(&format!(
+            "  <entry>\n    <title>{}</title>\n    <link href=\"{url}\"/>\n    <link rel=\"alternate\" type=\"text/markdown\" href=\"{}\"/>\n    <id>{url}</id>\n    <updated>{}T00:00:00Z</updated>\n    <summary>{}</summary>\n  </entry>\n",
+            xml(r.title),
+            Ctx { origin: origin.to_string(), visits: None, from_floor: None, query: String::new() }.url(&r.path(), Format::Markdown),
+            r.updated,
+            xml(&format!("{} {}", r.blurb, r.does))
+        ));
+    }
+    o.push_str("</feed>\n");
+    o
+}
+
 pub fn serve(path: &str, origin: &str) -> Result<Option<Response>> {
     match path {
+        "/feed.xml" | "/atom.xml" | "/rss.xml" => text(feed(origin), "application/atom+xml; charset=utf-8"),
         "/robots.txt" => text(robots(origin), "text/plain; charset=utf-8"),
         "/llms.txt" => text(llms(origin), "text/markdown; charset=utf-8"),
         "/sitemap.xml" => text(sitemap(origin), "application/xml; charset=utf-8"),

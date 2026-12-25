@@ -21,7 +21,7 @@ fn main() {
             Some(match name {
                 "swimmer" => live::swimmer_line(live::LAUNCH_MS + 3 * 86_400_000),
                 "wave" => "The last visitor through here was a person. They waggled their wings, 2 hours ago.".to_string(),
-                "download" => "65536 bytes, 17 rooms".to_string(),
+                "download" => "65536 bytes, 18 rooms".to_string(),
                 _ => return None,
             })
         });

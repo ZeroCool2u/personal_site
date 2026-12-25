@@ -144,6 +144,78 @@ pub async fn bell_ring(v: &Visit, env: &Env) -> Result<Response> {
     respond_doc(&doc, 200, v)
 }
 
+// ---------------------------------------------------------------- the like button
+
+const HEARTS_PER_HOUR: u64 = 2_000;
+
+fn liked(n: u64) -> String {
+    match n {
+        0 => "It has not been liked yet".to_string(),
+        1 => "It has been liked once".to_string(),
+        n => format!("It has been liked {n} times"),
+    }
+}
+
+/// The balcony's one button, as blocks to drop into the room or onto its own small page.
+pub fn heart_blocks(doc: Doc, n: Option<u64>) -> Doc {
+    let count = match n {
+        Some(n) => format!("{}.", liked(n)),
+        None => "The count is downstairs being rewound and cannot be read just now.".to_string(),
+    };
+    doc.para(count).action("Like this room", "/balcony/heart", vec![("like".to_string(), "1".to_string())])
+}
+
+pub async fn heart_page(v: &Visit, env: &Env) -> Result<Response> {
+    let n = state::hearts(env).await;
+    let mut doc = Doc::new("The only button", "/balcony/heart");
+    doc.description = "The balcony cannot be posted from. It can be liked.".into();
+    doc = heart_blocks(doc.para("Nothing can be posted from the balcony. It can be liked."), n).links(vec![Link::new(
+        "Back to the balcony",
+        "/balcony",
+        "",
+    )]);
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        value["likes"] = serde_json::json!(n);
+        return respond(value.to_string(), 200, "/balcony/heart", v);
+    }
+    respond_doc(&doc, 200, v)
+}
+
+pub async fn heart_press(v: &Visit, env: &Env) -> Result<Response> {
+    if !state::allow(env, "heart", HEARTS_PER_HOUR).await {
+        return respond_doc(
+            &Doc::new("The only button", "/balcony/heart")
+                .para("The button has been pressed a great deal this hour and is resting. Try again later."),
+            429,
+            v,
+        );
+    }
+    let Some(n) = state::heart(env).await else {
+        return respond_doc(
+            &Doc::new("The only button", "/balcony/heart")
+                .para("The like did not register. Something behind the wall is out of order. It was not your fault."),
+            503,
+            v,
+        );
+    };
+    if v.format == Format::Html {
+        let mut res = Response::empty()?.with_status(303);
+        res.headers_mut().set("location", "/balcony#the-only-button")?;
+        res.headers_mut().set("cache-control", "no-store")?;
+        return Ok(res);
+    }
+    let doc = Doc::new("Liked", "/balcony/heart")
+        .para(format!("Liked. {}. He would recognise the gesture.", liked(n)))
+        .links(vec![Link::new("Back to the balcony", "/balcony", "")]);
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        value["likes"] = serde_json::json!(n);
+        return respond(value.to_string(), 200, "/balcony/heart", v);
+    }
+    respond_doc(&doc, 200, v)
+}
+
 // ---------------------------------------------------------------- small things
 
 /// The webring's "random" link: any listed room, chosen without thought.

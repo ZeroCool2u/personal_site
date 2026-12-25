@@ -189,6 +189,14 @@ pub static TOOLS: &[Tool] = &[
         op: |_| Ok(Op { post: true, path: "/bell".into(), fields: vec![("ring".into(), "ding".into())] }),
     },
     Tool {
+        name: "like",
+        title: "Like the balcony",
+        description: "Publishes. Presses the like button on the balcony once and adds one to the public count. Liking is the only thing he has ever done on Bluesky, so it is the only thing the balcony accepts.",
+        read_only: false,
+        schema: no_args,
+        op: |_| Ok(Op { post: true, path: "/balcony/heart".into(), fields: vec![("like".into(), "1".into())] }),
+    },
+    Tool {
         name: "study_hall_question",
         title: "Ask Study Hall for a question",
         description: "Get a question about the building, the room that holds the answer, and a token. Answering it is the price of leaving a note on the wall.",
@@ -249,7 +257,7 @@ fn tool_json(t: &Tool) -> Value {
 
 fn instructions() -> String {
     format!(
-        "{name}'s personal site, laid out as a small building of rooms. An empty look opens the lobby, and each room lists its doors. Everything he says is quoted with a link to where he said it. Three tools publish (wave, leave_note and ring); the rest only read. Notes on the Study Hall wall are written by visitors.",
+        "{name}'s personal site, laid out as a small building of rooms. An empty look opens the lobby, and each room lists its doors. Everything he says is quoted with a link to where he said it. Four tools publish (wave, leave_note, ring and like); the rest only read. Notes on the Study Hall wall are written by visitors.",
         name = SITE.name
     )
 }

@@ -10,7 +10,52 @@ fn options() -> Options {
 pub fn to_html(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len() * 3 / 2);
     html::push_html(&mut out, Parser::new_ext(markdown, options()));
-    quote_figures(&out)
+    linkable_headings(&quote_figures(&out))
+}
+
+/// Give every heading an id made from its words, so a section can be linked to.
+fn linkable_headings(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() + 256);
+    let mut rest = html;
+    let mut used: Vec<String> = Vec::new();
+    loop {
+        let next = ["<h2>", "<h3>", "<h4>"].iter().filter_map(|t| rest.find(t).map(|i| (i, *t))).min();
+        let Some((at, tag)) = next else { break };
+        let close = format!("</{}>", &tag[1..3]);
+        let Some(end) = rest[at..].find(&close).map(|e| at + e) else { break };
+        let inner = &rest[at + tag.len()..end];
+        // The words of the heading, without any markup inside it.
+        let mut text = String::new();
+        let mut in_tag = false;
+        for c in inner.chars() {
+            match c {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                _ if !in_tag => text.push(c),
+                _ => {}
+            }
+        }
+        let mut slug: String = text.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        while slug.contains("--") {
+            slug = slug.replace("--", "-");
+        }
+        let mut slug = slug.trim_matches('-').to_string();
+        if slug.is_empty() {
+            slug = "section".into();
+        }
+        if used.contains(&slug) {
+            slug = format!("{slug}-{}", used.len() + 1);
+        }
+        used.push(slug.clone());
+        out.push_str(&rest[..at]);
+        out.push_str(&format!(
+            "<{} id=\"{slug}\">{inner} <a class=\"anchor\" href=\"#{slug}\" aria-label=\"Link to this section\">#</a>{close}",
+            &tag[1..3]
+        ));
+        rest = &rest[end + close.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A passage wrapped in `:::name` and `:::` lines is a card: in HTML it becomes
@@ -408,6 +453,15 @@ mod tests {
         let plain = without_cards(md);
         assert!(!plain.contains(":::") && plain.contains("**Corridors.**") && plain.contains("After."));
         assert_eq!(to_html_with_cards("No cards here."), to_html("No cards here."));
+    }
+
+    #[test]
+    fn headings_can_be_linked_to() {
+        let h = to_html("## The notice board\n\nText.\n\n### Twelve `requests`\n\n## The notice board\n");
+        assert!(h.contains("<h2 id=\"the-notice-board\">The notice board <a class=\"anchor\" href=\"#the-notice-board\""), "{h}");
+        assert!(h.contains("<h3 id=\"twelve-requests\">"), "{h}");
+        assert!(h.contains("id=\"the-notice-board-3\""), "a repeated heading gets its own id: {h}");
+        assert_eq!(to_html("No headings."), "<p>No headings.</p>\n");
     }
 
     #[test]

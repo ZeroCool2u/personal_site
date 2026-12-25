@@ -21,7 +21,7 @@ label = "Up to Study Hall, if the search did not help"
 id = "empty-search"
 name = "the empty search"
 text = """
-`/search?q=` with nothing after it returns the sixteen listed rooms. The download below them weighs
+`/search?q=` with nothing after it returns the seventeen listed rooms. The download below them weighs
 slightly more. This is deliberate and it is copied from him. In 2019 he asked whether a
 public database had programmatic access, found out that an empty query returned the lot, and then
 went back and edited his own comment so that strangers would know where the button was and how

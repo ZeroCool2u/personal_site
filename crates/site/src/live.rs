@@ -78,6 +78,10 @@ pub async fn fill(body: &str, format: Format, v: &Visit, env: &Env) -> String {
         }
     }
 
+    if body.contains("{{live:heart}}") {
+        let doc = crate::fun::heart_blocks(Doc::new("", "/balcony/heart"), state::hearts(env).await);
+        values.insert("heart", (true, fragment(&doc, format, v)));
+    }
     // Incident 206. Both passages stay blank unless the visitor arrives holding the ticket.
     let pre = |text: String| {
         if format == Format::Html {

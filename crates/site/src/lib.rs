@@ -49,7 +49,7 @@ fn came_from(req: &Request, url: &Url) -> Option<&'static str> {
 /// The methods an address answers. Only three places take a POST.
 fn allowed(path: &str) -> &'static str {
     match path {
-        "/hangar/wave" | "/study-hall/note" | "/bell" => "GET, HEAD, POST, OPTIONS",
+        "/hangar/wave" | "/study-hall/note" | "/bell" | "/balcony/heart" => "GET, HEAD, POST, OPTIONS",
         p if p.starts_with("/study-hall/cell/") && p.ends_with("/revoke") => "POST, OPTIONS",
         _ => "GET, HEAD, OPTIONS",
     }
@@ -305,7 +305,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             Ok(res)
         }
         _ => {
-            let mut res = Response::ok("This site answers GET and HEAD everywhere and POST in three places: the hangar's wave, the Study Hall wall and the front desk bell.\n")?.with_status(405);
+            let mut res = Response::ok("This site answers GET and HEAD everywhere and POST in four places: the hangar's wave, the Study Hall wall, the front desk bell and the balcony's like button.\n")?.with_status(405);
             res.headers_mut().set("allow", allowed(&v.path))?;
             Ok(res)
         }
@@ -321,6 +321,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/search" => search_page(v),
             "/fortune" => fun::fortune_page(v),
             "/bell" => fun::bell_page(v, env).await,
+            "/balcony/heart" => fun::heart_page(v, env).await,
             "/random" => fun::random_room(v),
             "/teapot" => fun::teapot(),
             "/hangar/wave" => desk::wave_draft(v, env).await,
@@ -333,11 +334,12 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
         },
         Some(fields) => match v.path.as_str() {
             "/bell" => fun::bell_ring(v, env).await,
+            "/balcony/heart" => fun::heart_press(v, env).await,
             "/hangar/wave" => desk::wave_send(v, env, &fields).await,
             "/study-hall/note" => desk::note_send(v, env, &fields).await,
             _ => {
                 let doc = Doc::new("Nothing to post here", v.path.clone()).para(
-                    "This address only answers GET. The things on this site that accept a POST are /hangar/wave, /study-hall/note and /bell.",
+                    "This address only answers GET. The things on this site that accept a POST are /hangar/wave, /study-hall/note, /bell and /balcony/heart.",
                 );
                 let mut res = respond_doc(&doc, 405, v)?;
                 res.headers_mut().set("allow", allowed(&v.path))?;

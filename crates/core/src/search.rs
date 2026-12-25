@@ -114,10 +114,10 @@ mod tests {
 
     #[test]
     fn the_front_desk_states_the_right_number_of_rooms() {
-        // desk.md says "the sixteen listed rooms". If the building grows, the sentence has to.
+        // desk.md says "the seventeen listed rooms". If the building grows, the sentence has to.
         let desk = world::room("desk").unwrap();
-        let claim = desk.things.iter().any(|t| t.text.contains("sixteen listed rooms"));
-        assert_eq!(claim, world::listed().count() == 16, "the front desk's count of rooms no longer matches the directory");
+        let claim = desk.things.iter().any(|t| t.text.contains("seventeen listed rooms"));
+        assert_eq!(claim, world::listed().count() == 17, "the front desk's count of rooms no longer matches the directory");
         assert_eq!(search("").len(), world::listed().count());
     }
 }

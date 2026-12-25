@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 450" width="720" height="450" role="group" aria-labelledby="ba-t ba-d" class="bmap">
 <title id="ba-t">Animated cross-section directory of the building</title>
-<desc id="ba-d">Four-floor cross-section with sixteen rooms and inhabitants: Dracula upside down on a fishing line in Chelsea, a roller skater on 2F, a resin globe under Office monitors, a hovering drone and scale figure in the Hangar, gold bars in the Vault, blinking rack LEDs in The Wire, lost goggles in the Lobby, a brass bell at Front Desk, a gliding lift car, night moon and stars, and an unlisted roof pool with a lone swimmer and no stairs.</desc>
+<desc id="ba-d">Four-floor cross-section with seventeen rooms and inhabitants: an iron balcony on the second floor, Dracula upside down on a fishing line in Chelsea, a roller skater on 2F, a resin globe under Office monitors, a hovering drone and scale figure in the Hangar, gold bars in the Vault, blinking rack LEDs in The Wire, lost goggles in the Lobby, a brass bell at Front Desk, a gliding lift car, night moon and stars, and an unlisted roof pool with a lone swimmer and no stairs.</desc>
 <style>
 .bmap{--i:var(--ink,#1D1B18);--b:var(--bg,#F6F3EC);--u:var(--surface,#EDE8DC);--m:var(--muted,#5B554A);--k:var(--link,#1F4E79);--a:var(--amber,#8F5A0A);--c:var(--accent,#9E3623);--g:var(--cockpit,#1D6B4A);--r:var(--border,#D4CCBC);font:600 10.5px ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--i);max-width:100%;height:auto}
 .bmap .bg{fill:var(--b)}
@@ -73,7 +73,7 @@
 <path d="M420 37v367" class="d"/>
 <rect x="58" y="65" width="628" height="7" class="sb"/>
 <path d="M62 70h620" class="r" stroke-dasharray="4 4"/>
-<path d="M46 148h22M46 134h22M46 134v14M54 134v14M62 134v14M46 233h22M46 219h22M46 219v14M54 219v14M62 219v14M50 148l12 71" class="ac" opacity=".8"/>
+<a href="/balcony" class="f2"><rect x="42" y="128" width="28" height="110" class="win"/><path d="M46 148h22M46 134h22M46 134v14M54 134v14M62 134v14M46 233h22M46 219h22M46 219v14M54 219v14M62 219v14M50 148l12 71" class="ac" opacity=".8"/><text x="26" y="246" class="s">balcony</text></a>
 <rect x="68" y="72" width="608" height="340" class="bg"/>
 <rect x="68" y="72" width="608" height="340" class="w"/>
 <path d="M68 157h608M68 242h608M20 327h680" class="w"/>
@@ -100,5 +100,5 @@
 <a href="/vault" class="fb"><rect x="70" y="329" width="324" height="81" class="win"/><text x="86" y="356" class="l">Vault</text><text x="86" y="371" class="s">33 Liberty · free tour</text><circle cx="348" cy="372" r="18" class="ams"/><circle cx="348" cy="372" r="5" class="am"/><path d="M348 354v36M330 372h36" class="ams"/><g class="bars"><path d="M242 409l4-8h16l4 8ZM268 409l4-8h16l4 8ZM294 409l4-8h16l4 8ZM255 400l4-8h16l4 8ZM281 400l4-8h16l4 8ZM268 391l4-8h16l4 8Z" class="am"/><path d="M247 403h14M273 403h14M299 403h14M260 394h14M286 394h14M273 385h14" stroke="var(--b)" stroke-width=".8" opacity=".7"/></g></a>
 <a href="/wire" class="fb"><rect x="446" y="329" width="228" height="81" class="win"/><text x="458" y="356" class="l">The Wire</text><text x="458" y="371" class="s">5 Gbps · colophon</text><rect x="618" y="346" width="44" height="62" class="sb"/><path d="M622 358h36M622 372h36M622 386h36M622 398h36M618 392q-12 0-12 18" class="m"/><g class="led"><circle cx="627" cy="352" r="2" class="ck l1"/><circle cx="634" cy="352" r="2" class="am l2"/><circle cx="627" cy="365" r="2" class="ck l3"/><circle cx="634" cy="365" r="2" class="ck l4"/><circle cx="627" cy="379" r="2" class="am l1"/><circle cx="634" cy="379" r="2" class="ck l2"/><path d="M643 350h12v3h-12ZM643 363h12v3h-12ZM643 377h12v3h-12Z" class="m"/></g></a>
 <g class="car"><rect x="405" y="287" width="30" height="39" rx="1" class="bk" stroke-width="1.5"/><path d="M405 292h30" class="ams" stroke-width="2"/><path d="M411 293v32M417 293v32M423 293v32M429 293v32M405 301l30 14M435 301l-30 14" class="r"/><circle cx="420" cy="296" r="2.2" class="am"/></g>
-<text x="68" y="432" class="s">CROSS-SECTION · SCALE 1:100 · FOUR LISTED FLOORS · 16 ROOMS · LIFT CAR AT G</text>
+<text x="68" y="432" class="s">CROSS-SECTION · SCALE 1:100 · FOUR LISTED FLOORS · 17 ROOMS · LIFT CAR AT G</text>
 </svg>

@@ -43,6 +43,10 @@ h1{margin:0 0 .5rem;font-size:2.35rem;line-height:1.1;font-weight:600;letter-spa
 h2{margin:2.6rem 0 .7rem;font-size:1.22rem;line-height:1.25;font-weight:600}
 h3{margin:2rem 0 .5rem;font-size:1.04rem;font-weight:600}
 h4{margin:1.6rem 0 .4rem;font-family:var(--mono);font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:400}
+.anchor{margin-left:.3rem;font-family:var(--mono);font-size:.7em;font-weight:400;color:var(--border);text-decoration:none;opacity:0;transition:opacity .15s}
+h2:hover .anchor,h3:hover .anchor,h4:hover .anchor,.anchor:focus-visible{opacity:1;color:var(--muted)}
+@media (hover:none){.anchor{opacity:.7}}
+.prose a[href^="http"]:not(.src)::after{content:"\2197";display:inline-block;margin-left:.12em;font-family:var(--sans);font-size:.7em;vertical-align:.25em;text-decoration:none;color:var(--muted)}
 p{margin:0 0 1.05rem;text-wrap:pretty}
 .prose ul,.prose ol{padding-left:1.25rem;margin:0 0 1.05rem}
 .prose li{margin:.28rem 0}

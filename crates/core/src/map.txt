@@ -2,6 +2,7 @@
   ═════════════╧═════════════════════╧═════╧══┆══╧═════════════════════════  CORNICE
   3F | Workshop | Lab | Reading | StudyHall | ┆  | GrudgeList | Errata | SmallChange
   2F | Office (globe) | Studio  | Chelsea   | ┆  | Hangar (tall door · flight log)
+ ]==[ balcony, outside the second floor, facing the street
   G  | Lobby (front door · lost goggles)    |LIFT| Front Desk (manual · theo.sqlite)
   ───┴──────────────────────────────────────┴────┴─────────────────────────  STREET
   B  | Vault (33 Liberty · free tour)       | ┆  | The Wire (5 Gbps · colophon)

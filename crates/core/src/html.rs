@@ -43,6 +43,10 @@ fn open(title: &str, description: &str, path: &str, current_room: &str, ctx: &Ct
     for f in [Format::Markdown, Format::Text, Format::Json] {
         o.push_str(&format!("<link rel=\"alternate\" type=\"{}\" href=\"{}\">\n", f.media_type(), escape(&ctx.here(path, f))));
     }
+    o.push_str(&format!(
+        "<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{}: changes to the building\" href=\"/feed.xml\">\n",
+        escape(SITE.name)
+    ));
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
     o.push_str(&format!("<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body>\n", style_path()));
     // For readers that parse markup rather than render it. An invitation, not an instruction.
@@ -168,7 +172,7 @@ fn close(path: &str, current_room: &str, ctx: &Ctx) -> String {
         escape(&ctx.here(path, Format::Text)),
         escape(&ctx.here(path, Format::Json))
     ));
-    o.push_str("</p>\n<p><a href=\"/directory\">Directory</a> · <a href=\"/theo.sqlite\">Take the whole place home</a> · <a href=\"/wire\">How this is built</a></p>\n");
+    o.push_str("</p>\n<p><a href=\"/directory\">Directory</a> · <a href=\"/theo.sqlite\">Take the whole place home</a> · <a href=\"/feed.xml\">Feed</a> · <a href=\"/wire\">How this is built</a></p>\n");
     o.push_str("</footer>\n</div>\n</body>\n</html>\n");
     o
 }
@@ -290,11 +294,12 @@ pub fn year_2001(page: &str) -> String {
         let end = rest[start..].find('"').map(|e| start + e).unwrap_or(rest.len());
         let target = &rest[start..end];
         let (path, fragment) = target.split_once('#').map(|(p, f)| (p, Some(f))).unwrap_or((target, None));
-        let leaves = ["/static/", "/style.", "/favicon.svg", "/theo.sqlite", "/robots.txt", "/llms.txt", "/sitemap.xml", "/teapot"]
-            .iter()
-            .any(|p| path.starts_with(p))
-            || [".md", ".txt", ".json"].iter().any(|s| path.split('?').next().unwrap_or("").ends_with(s))
-            || path.contains("theme=");
+        let leaves =
+            ["/static/", "/style.", "/feed.xml", "/favicon.svg", "/theo.sqlite", "/robots.txt", "/llms.txt", "/sitemap.xml", "/teapot"]
+                .iter()
+                .any(|p| path.starts_with(p))
+                || [".md", ".txt", ".json"].iter().any(|s| path.split('?').next().unwrap_or("").ends_with(s))
+                || path.contains("theme=");
         out.push_str(path);
         if !leaves {
             out.push_str(if path.contains('?') { "&amp;theme=2001" } else { "?theme=2001" });

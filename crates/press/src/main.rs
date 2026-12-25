@@ -30,7 +30,7 @@ CREATE VIRTUAL TABLE search USING fts5(room UNINDEXED, title, body, tokenize = '
 /// The offline copy has no clock and no visitors, so the few passages that are computed
 /// per request are replaced with a plain note saying what stands there on the site.
 fn offline(text: &str) -> String {
-    const STAND_INS: [(&str, &str); 11] = [
+    const STAND_INS: [(&str, &str); 12] = [
         ("map", "[On the site a cross-section drawing of the building stands here. The rooms and doors tables are the same map.]"),
         ("lift", "[On the site a diagram of the lift stands here. It is drawn from the doors table.]"),
         ("swimmer", "[On the site the swimmer's position stands here, computed from the clock when the page is requested.]"),
@@ -42,6 +42,7 @@ fn offline(text: &str) -> String {
         ("sign", ""),
         ("docket", ""),
         ("incident", ""),
+        ("heart", "[On the site the number of times this room has been liked stands here, with a button.]"),
     ];
     let mut out = text.to_string();
     for (name, note) in STAND_INS {
