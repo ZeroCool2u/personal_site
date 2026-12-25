@@ -71,7 +71,9 @@ These are the owner's assignments, not suggestions.
 
 Markers in a page's Markdown are filled in when it is served: `{{live:lamp}}`,
 `{{live:latch}}`, `{{live:fog}}`, `{{live:relay}}`, and a few facts such as
-`{{live:rustc}}`. `{{list:log}}` expands a list at build time.
+`{{live:rustc}}`. `{{list:log}}` expands a list at build time. `{{live:relay}}` means
+two things: on the home page it is the small receiver (a question box; its mount is
+`scripts/relay_home/mount.html`, its authors' own), and anywhere else the whole one.
 
 ## Things that must stay true
 
@@ -96,6 +98,11 @@ If you change behaviour, keep the claim true or change the claim in the same com
   keep it there, and fix what it lists even when the score does not move.
 - **Audio is never committed.** Recordings are staged from disk at build time
   (`LLM_AUDIO_DIR`); `.gitignore` covers the formats. Do not `git add -f` around it.
+- **Nothing heavy loads until a visitor asks for it.** The home page fetches the
+  receiver's small entry and nothing else; the language model arrives with the first
+  question. A speech model, when one is released, is staged the same way as the audio
+  (`LLM_SPEECH_DIR`: its own folder and manifest, outside git, one file at most 25 MiB)
+  and is downloaded only by a visitor who chooses it, after being told its size.
 - There are a few things on the site for a curious program to find. Keep them working,
   and do not explain them in anything a visitor reads.
 
