@@ -1,116 +1,59 @@
-//! Incident 206: a member of Engineering is missing.
+//! The duck.
 //!
-//! A small hunt for a visitor who reads responses closely. Nothing in it is an instruction
-//! and every step only reads. It goes: a header on the lobby, a comment in robots.txt, four
-//! bytes of the offline edition fetched with an HTTP Range request (which answers
-//! `206 Partial Content`, and that number is the ticket), a docket in the lift, and a
-//! report on the roof. All of the incident is building fiction. None of it quotes him.
+//! A small hunt for a visitor who reads responses closely. Nothing in it is an instruction and
+//! every step only reads. A header on the home page points at robots.txt; a comment there
+//! mentions four bytes of the offline edition; fetching those four bytes with an HTTP Range
+//! request answers `206 Partial Content` and the word DUCK; and `/duck?ticket=206` is where
+//! the duck is.
 
-use crate::fixtures::LIFT;
-use crate::live::LENGTH_MS;
-use crate::world;
+/// What the home page's response headers say.
+pub const NOTICE: &str = "Something in this site is four bytes long. robots.txt knows where.";
 
-/// What the lobby's response headers say.
-pub const INCIDENT: &str = "A member of Engineering is missing. Last seen listening.";
-
-/// The status code of a satisfied Range request, which is the lost-property ticket.
+/// The status code of a satisfied Range request, which is the ticket.
 pub const TICKET: &str = "206";
 
 /// The four bytes at offset 60 of the offline edition: SQLite's `user_version` field.
-pub const SENDER: &str = "DUCK";
+pub const WORD: &str = "DUCK";
 
 /// The same four bytes as the integer SQLite stores there.
 pub const USER_VERSION: u32 = u32::from_be_bytes(*b"DUCK");
 
-/// The statement the night vacuum left in robots.txt. Comments only: no crawler rule depends on it.
-pub fn vacuum_statement() -> String {
-    "# Statement of the night vacuum, re: incident 206\n\
-     # Four damp letters in /theo.sqlite\n\
-     # Range: bytes=60-63\n\
-     # Lift docket: /lift?ticket={status}&sender={letters}\n\
-     # The roof is outside the jurisdiction of this appliance.\n"
+/// What robots.txt says about it. Comments only: no crawler rule depends on these lines.
+pub fn robots_note() -> String {
+    "# There are four letters at bytes 60 to 63 of /theo.sqlite.\n\
+     # A request for just those bytes is answered with a status code.\n\
+     # That code is a ticket: /duck?ticket={code}\n"
         .to_string()
 }
 
-/// The room the lift was last sent from that no door leads into, as a path.
-fn origin_path() -> Option<String> {
-    world::ROOMS
-        .iter()
-        .find(|r| r.doors.iter().any(|d| d.to == LIFT) && !world::ROOMS.iter().any(|o| o.doors.iter().any(|d| d.to == r.id)))
-        .map(|r| r.path())
-}
-
-/// The lift's carbon copy, shown only to a visitor holding the ticket and the sender's name.
-pub fn docket(ticket: Option<&str>, sender: Option<&str>) -> Option<String> {
-    if ticket != Some(TICKET) || sender.map(|s| s.trim().to_ascii_uppercase()).as_deref() != Some(SENDER) {
-        return None;
+/// What is at /duck for a visitor holding the ticket, and what is there without it.
+pub fn duck(ticket: Option<&str>) -> (bool, String) {
+    if ticket == Some(TICKET) {
+        (
+            true,
+            "             __\n          __(o )>\n          \\ <_. )\n           `---'\n\nYou asked a database for four bytes and it said 206 and DUCK.\nMost people stop at the page. You read the response.\n\nThe duck lives in the user_version field of the SQLite header,\nwhich the format reserves for whoever made the file.\nI made the file."
+                .to_string(),
+        )
+    } else {
+        (false, "There is a duck, but not here, and not without a ticket. robots.txt has the directions.".to_string())
     }
-    let origin = origin_path()?;
-    Some(format!(
-        "LIFT DOCKET {TICKET}\n\nSender       {SENDER}\nOrigin       {origin}?ticket={TICKET}\nCargo        One pair of swimming goggles\nPassengers   0\n\nThe sender remained at the origin\non engineering business."
-    ))
-}
-
-fn thousands(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// The recovered incident report, shown on the roof to a visitor holding the ticket.
-pub fn report(ticket: Option<&str>) -> Option<String> {
-    if ticket != Some(TICKET) {
-        return None;
-    }
-    let seconds = (LENGTH_MS / 1000.0) as u64;
-    let intended = seconds as f64 / 1_000_000.0;
-    Some(format!(
-        "             __\n          __(o )>\n          \\ <_. )\n           `---'\n\nENGINEERING TICKET {TICKET}\n\nOne rubber duck. One swimmer. One booking.\n\nDuration entered           {:>13}\nSwimmer's units             microseconds\nReservation system's units       seconds\n\nThe swimmer meant {intended:.4} seconds a length\nand stopped halfway through explaining\nthe problem to the duck.\n\nThe duck has been promoted.\n\nNext turn: 25 December 2036.",
-        thousands(seconds)
-    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::live::LAUNCH_MS;
 
     #[test]
     fn the_duck_is_four_bytes_and_one_integer() {
         assert_eq!(USER_VERSION, 1_146_438_475);
         assert_eq!(&USER_VERSION.to_be_bytes(), b"DUCK");
-        assert!(vacuum_statement().lines().all(|l| l.starts_with('#')), "the vacuum only comments; it sets no rule for crawlers");
-        assert!(vacuum_statement().contains("bytes=60-63"));
+        assert!(robots_note().lines().all(|l| l.starts_with('#')), "comments only; no rule for crawlers");
     }
 
     #[test]
-    fn the_docket_needs_both_the_ticket_and_the_sender() {
-        assert!(docket(None, None).is_none());
-        assert!(docket(Some("206"), None).is_none());
-        assert!(docket(Some("200"), Some("DUCK")).is_none());
-        assert!(docket(Some("206"), Some("GOOSE")).is_none());
-        let d = docket(Some("206"), Some("duck")).unwrap();
-        let hidden = world::ROOMS.iter().find(|r| r.hidden).unwrap();
-        assert!(d.contains(&format!("Origin       {}?ticket=206", hidden.path())), "{d}");
-    }
-
-    #[test]
-    fn the_arithmetic_in_the_report_is_real() {
-        assert!(report(None).is_none() && report(Some("418")).is_none());
-        let r = report(Some("206")).unwrap();
-        // Christmas 2026 to Christmas 2036 is 3,653 days.
-        assert_eq!(LENGTH_MS as u64, 3_653 * 86_400_000);
-        assert!(r.contains("315,619,200"), "{r}");
-        assert!(r.contains("315.6192 seconds"));
-        // 2036-12-25T00:00:00Z
-        assert_eq!(LAUNCH_MS + LENGTH_MS as u64, 2_113_776_000_000);
-        assert_eq!(thousands(1_000), "1,000");
-        assert_eq!(thousands(999), "999");
+    fn the_duck_wants_the_ticket() {
+        assert!(!duck(None).0 && !duck(Some("200")).0);
+        let (found, text) = duck(Some("206"));
+        assert!(found && text.contains("(o )>") && text.contains("206"));
     }
 }

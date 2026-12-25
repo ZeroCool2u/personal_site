@@ -1,15 +1,15 @@
 name = "Theo Linnemann"
-tagline = "Welcome to my corner of our internet."
+tagline = "My corner of our internet."
 base_url = "https://www.theolinnemann.com"
 email = "theo@theolinnemann.com"
 
-# The building leaves a light on for its one guest. It decides which room from his most
-# recent public activity: the subject of his latest Hacker News comment, and his latest
-# Bluesky like. Day-level only. Nothing is quoted, named or linked.
-# Set whereabouts to false to switch it off.
-hn_user = "ZeroCool2u"
-bluesky_did = "did:plc:fzkjealqpmqsu3ekeroom4di"
-whereabouts = false
+# While draft is true the site says so on every page, asks search engines to stay away, and
+# marks every passage that somebody else drafted and I have not confirmed.
+# `cargo run -p press -- todo content` lists them. The build refuses draft = false while any remain.
+draft = true
+
+# Whether visitors may sign the guestbook.
+guestbook = true
 
 [[links]]
 label = "GitHub"
@@ -22,27 +22,3 @@ url = "https://www.linkedin.com/in/theolinnemann/"
 [[links]]
 label = "Bluesky"
 url = "https://bsky.app/profile/theolinnemann.com"
-
-[[links]]
-label = "Hacker News"
-url = "https://news.ycombinator.com/user?id=ZeroCool2u"
-
-[[floors]]
-id = "roof"
-name = "Roof"
-
-[[floors]]
-id = "third"
-name = "Third floor"
-
-[[floors]]
-id = "second"
-name = "Second floor"
-
-[[floors]]
-id = "ground"
-name = "Ground floor"
-
-[[floors]]
-id = "basement"
-name = "Basement"

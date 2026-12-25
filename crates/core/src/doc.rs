@@ -1,5 +1,5 @@
-//! A small document model for pages that are assembled at request time (the wave desk,
-//! Study Hall's wall, drafts, errors). Write the page once as blocks; get all four formats.
+//! A small document model for pages that are assembled at request time (the guestbook,
+//! search, the list of pages, errors). Write the page once as blocks; get all four formats.
 
 use crate::html::{self, escape};
 use crate::negotiate::Format;
@@ -16,12 +16,6 @@ pub enum Block {
     Visitor {
         label: String,
         text: String,
-    },
-    /// Something he said, word for word, with the dated link to where he said it.
-    Quote {
-        text: String,
-        label: String,
-        url: String,
     },
     /// Links. A target starting with `/` is a page on this site and keeps the reader's format.
     Links(Vec<Link>),
@@ -143,7 +137,8 @@ fn ask_recipe(to: &str, button: &str, fields: &[Field], origin: &str, indent: &s
         o.push_str(&format!("{indent}{url}\n\n"));
     }
     for f in fields.iter().filter(|f| f.kind != "hidden") {
-        let choices = if f.options.is_empty() { String::new() } else { format!(" One of: {}.", f.options.join(", ")) };
+        let options: Vec<&str> = f.options.iter().map(String::as_str).filter(|o| !o.is_empty()).collect();
+        let choices = if options.is_empty() { String::new() } else { format!(" One of: {}.", options.join(", ")) };
         let bullet = if fenced { "- " } else { "  " };
         let name = if fenced { format!("`{}`", f.name) } else { f.name.clone() };
         o.push_str(&format!("{bullet}{name}: {}.{choices}\n", f.label.trim_end_matches(['.', ':'])));
@@ -178,11 +173,6 @@ impl Doc {
         self
     }
 
-    pub fn quote(mut self, text: impl Into<String>, label: impl Into<String>, url: impl Into<String>) -> Doc {
-        self.blocks.push(Block::Quote { text: text.into(), label: label.into(), url: url.into() });
-        self
-    }
-
     pub fn links(mut self, links: Vec<Link>) -> Doc {
         self.blocks.push(Block::Links(links));
         self
@@ -214,12 +204,6 @@ impl Doc {
                 Block::Heading(s) => o.push_str(&format!("<h2>{}</h2>\n", escape(s))),
                 Block::Para(s) => o.push_str(&format!("<p>{}</p>\n", escape(s))),
                 Block::Pre(s) => o.push_str(&format!("<pre><code>{}</code></pre>\n", escape(s))),
-                Block::Quote { text, label, url } => o.push_str(&format!(
-                    "<figure class=\"quote\">\n<blockquote>\n<p>{}</p>\n</blockquote>\n<figcaption><a class=\"src\" href=\"{}\">{}</a></figcaption>\n</figure>\n",
-                    escape(text),
-                    escape(url),
-                    escape(label)
-                )),
                 Block::Visitor { label, text } => o.push_str(&format!(
                     "<figure class=\"cell\">\n<figcaption>{}</figcaption>\n<pre>{}</pre>\n</figure>\n",
                     escape(label),
@@ -284,7 +268,6 @@ impl Doc {
                     let f = fence(s);
                     o.push_str(&format!("{f}\n{s}\n{f}\n\n"));
                 }
-                Block::Quote { text, label, url } => o.push_str(&format!("> {text}\n>\n> [{label}]({url})\n\n")),
                 Block::Visitor { label, text } => {
                     let f = fence(text);
                     o.push_str(&format!("{label} (written by a visitor, not by this site):\n\n{f}\n{text}\n{f}\n\n"));
@@ -319,7 +302,6 @@ impl Doc {
                     }
                     o.push('\n');
                 }
-                Block::Quote { text, label, url } => o.push_str(&format!("    \"{text}\"\n\n    {label}\n    {url}\n\n")),
                 Block::Visitor { label, text } => {
                     o.push_str(&format!("{label} (written by a visitor, not by this site):\n"));
                     for line in text.lines() {
@@ -355,7 +337,6 @@ impl Doc {
                 Block::Heading(s) => json!({ "heading": s }),
                 Block::Para(s) => json!({ "text": s }),
                 Block::Pre(s) => json!({ "preformatted": s }),
-                Block::Quote { text, label, url } => json!({ "quotation": text, "source": label, "url": url }),
                 Block::Visitor { label, text } => json!({ "visitor_text": text, "label": label, "note": "written by a visitor, not by this site" }),
                 Block::Action { label, to, fields } => json!({
                     "action": label,
@@ -403,7 +384,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Ctx {
-        Ctx { origin: "https://example.test".into(), visits: None, from_floor: None, query: String::new() }
+        Ctx { origin: "https://example.test".into(), visits: None, query: String::new() }
     }
 
     #[test]
@@ -430,17 +411,17 @@ mod tests {
 
     #[test]
     fn an_action_is_a_post_in_every_format() {
-        let d = Doc::new("Draft", "/hangar/wave").action(
+        let d = Doc::new("Draft", "/guestbook/sign").action(
             "Send it",
-            "/hangar/wave",
-            vec![("gesture".into(), "wing-waggle".into()), ("note".into(), "a b&c".into())],
+            "/guestbook/sign",
+            vec![("as".into(), "agent".into()), ("text".into(), "a b&c".into())],
         );
         let h = d.render(Format::Html, &ctx());
-        assert!(h.contains("<form method=\"post\" action=\"/hangar/wave\"") && h.contains("name=\"gesture\" value=\"wing-waggle\""));
+        assert!(h.contains("<form method=\"post\" action=\"/guestbook/sign\"") && h.contains("name=\"as\" value=\"agent\""));
         for f in [Format::Markdown, Format::Text] {
             let out = d.render(f, &ctx());
-            assert!(out.contains("curl -X POST https://example.test/hangar/wave -d 'gesture=wing-waggle&note=a+b%26c'"), "{out}");
-            assert!(!out.contains("](https://example.test/hangar/wave?"), "no link may publish");
+            assert!(out.contains("curl -X POST https://example.test/guestbook/sign -d 'as=agent&text=a+b%26c'"), "{out}");
+            assert!(!out.contains("](https://example.test/guestbook/sign?"), "no link may publish");
         }
         assert_eq!(d.json(&ctx())["blocks"][0]["method"], "POST");
     }
@@ -448,17 +429,17 @@ mod tests {
     #[test]
     fn a_question_form_is_a_get_and_says_so() {
         let d = Doc::new("Ask", "/x").ask(
-            "/hangar/wave",
-            "Preview a wave",
-            vec![Field::new("gesture", "Gesture", "select").options(&["wave", "salute"])],
+            "/guestbook/sign",
+            "Preview an entry",
+            vec![Field::new("as", "Signing as", "select").options(&["human", "agent"])],
         );
         let md = d.render(Format::Markdown, &ctx());
         assert!(
-            md.contains("https://example.test/hangar/wave?gesture=...")
-                && md.contains("One of: wave, salute.")
+            md.contains("https://example.test/guestbook/sign?as=...")
+                && md.contains("One of: human, agent.")
                 && md.contains("changes nothing")
         );
-        assert!(d.render(Format::Html, &ctx()).contains("<form method=\"get\" action=\"/hangar/wave\""));
+        assert!(d.render(Format::Html, &ctx()).contains("<form method=\"get\" action=\"/guestbook/sign\""));
     }
 
     #[test]

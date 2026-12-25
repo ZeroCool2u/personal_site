@@ -1,5 +1,5 @@
 //! The press reads `content/`, checks it against the site's rules, and renders every
-//! room into every format. It runs at build time, on the machine doing the build.
+//! page into every format. It runs at build time, on the machine doing the build.
 
 pub mod check;
 pub mod codegen;

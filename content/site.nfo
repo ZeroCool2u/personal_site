@@ -1,0 +1,35 @@
+ ┌──────────────────────────────────────────────────────────────┐
+ │  theolinnemann.com                                    v2.0   │
+ │  "my corner of our internet"                                 │
+ └──────────────────────────────────────────────────────────────┘
+
+ ── RELEASE iNFO ─────────────────────────────────────────────────
+
+   Supplier ........: me
+   Packager ........: four language models, supervised
+   Platform ........: Rust {rustc} on a Cloudflare Worker
+   JavaScript ......: 0 bytes
+   Pages ...........: {pages}
+   Size ............: {sqlite_bytes} bytes, as one SQLite file
+   Built ...........: {built}
+
+ ── INSTALL NOTES ────────────────────────────────────────────────
+
+   1. curl {origin}/theo.sqlite -o theo.sqlite
+   2. There is no step 2. It's a website.
+
+ ── CHANGELOG ────────────────────────────────────────────────────
+
+   v1.0  Four models built an eighteen-room hotel about me over
+         Christmas. Rejected by owner.
+   v2.0  Normal website.
+
+ ── KNOWN iSSUES ─────────────────────────────────────────────────
+
+   - {waiting} passage(s) written for me that I haven't confirmed.
+   - The teapot is not a teapot.
+   - There is a duck. It is not on any page.
+
+ ── GREETZ ───────────────────────────────────────────────────────
+
+   Everyone who put a hit counter on a page in 2001 and meant it.

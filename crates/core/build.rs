@@ -22,12 +22,15 @@ fn main() {
     println!("cargo:rerun-if-changed=src/style.css");
     let hash = css.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0000_0100_0000_01b3));
     println!("cargo:rustc-env=SITE_STYLE_HASH={:010x}", hash & 0xff_ffff_ffff);
-    // The colophon states which compiler built the site, so ask the one doing it.
+    // The site states which compiler built it, so ask the one doing it.
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
     let version =
         std::process::Command::new(rustc).arg("--version").output().ok().and_then(|o| String::from_utf8(o.stdout).ok()).unwrap_or_default();
     let short = version.split_whitespace().nth(1).unwrap_or("nightly").to_string();
     println!("cargo:rustc-env=SITE_RUSTC={short}");
+    // The day the site was built, as the build script was told it. See scripts/build-rust.sh.
+    println!("cargo:rerun-if-env-changed=SNAPSHOT_DATE");
+    println!("cargo:rustc-env=SITE_BUILT={}", std::env::var("SNAPSHOT_DATE").unwrap_or_else(|_| "an unrecorded day".into()));
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("world.rs");
     std::fs::write(out, press::codegen::rust(&world)).unwrap();
 }

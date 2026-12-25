@@ -3,14 +3,14 @@
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 
 fn options() -> Options {
-    // No smart punctuation: quotations stay exactly as their author typed them.
+    // No smart punctuation: the words stay exactly as their author typed them.
     Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_FOOTNOTES
 }
 
 pub fn to_html(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len() * 3 / 2);
     html::push_html(&mut out, Parser::new_ext(markdown, options()));
-    linkable_headings(&quote_figures(&out))
+    linkable_headings(&out)
 }
 
 /// Give every heading an id made from its words, so a section can be linked to.
@@ -53,105 +53,6 @@ fn linkable_headings(html: &str) -> String {
             &tag[1..3]
         ));
         rest = &rest[end + close.len()..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// A passage wrapped in `:::name` and `:::` lines is a card: in HTML it becomes
-/// `<aside class="name">`, so the stylesheet can pin it to a board. The other formats have
-/// no boards, so [`without_cards`] simply removes the two marker lines.
-pub fn to_html_with_cards(markdown: &str) -> String {
-    let mut out = String::new();
-    let mut plain = String::new();
-    let mut card: Option<(String, String)> = None;
-    // The class of the board currently open, if the last thing written was a card.
-    let mut board: Option<String> = None;
-    for line in markdown.lines() {
-        match (line.trim().strip_prefix(":::"), card.take()) {
-            (Some(name), None) if !name.trim().is_empty() => {
-                // Cards separated only by blank lines are pinned to the same board.
-                if !plain.trim().is_empty() {
-                    if board.take().is_some() {
-                        out.push_str("</div>\n");
-                    }
-                    out.push_str(&to_html(&plain));
-                }
-                plain.clear();
-                card = Some((name.trim().to_string(), String::new()));
-            }
-            (Some(_), Some((name, body))) => {
-                let class: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
-                if board.as_deref() != Some(class.as_str()) {
-                    if board.take().is_some() {
-                        out.push_str("</div>\n");
-                    }
-                    out.push_str(&format!("<div class=\"{class}-board\">\n"));
-                    board = Some(class.clone());
-                }
-                out.push_str(&format!("<aside class=\"{class}\">\n{}</aside>\n", to_html(&body)));
-            }
-            (_, Some((name, mut body))) => {
-                body.push_str(line);
-                body.push('\n');
-                card = Some((name, body));
-            }
-            (_, None) => {
-                plain.push_str(line);
-                plain.push('\n');
-            }
-        }
-    }
-    if let Some((_, body)) = card {
-        plain.push_str(&body);
-    }
-    if board.is_some() {
-        out.push_str("</div>\n");
-    }
-    out.push_str(&to_html(&plain));
-    out
-}
-
-/// The same Markdown with the card markers taken out.
-pub fn without_cards(markdown: &str) -> String {
-    let mut out = String::with_capacity(markdown.len());
-    for line in markdown.lines() {
-        if !line.trim().starts_with(":::") {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    out
-}
-
-/// Turn each sourced quotation into a figure: his words in the blockquote, the dated
-/// link to where he said them in the caption. A quotation without a source line is left
-/// as it is, and the voice check refuses it before this ever matters.
-fn quote_figures(html: &str) -> String {
-    let (open, close) = ("<blockquote>", "</blockquote>");
-    let mut out = String::with_capacity(html.len() + 256);
-    let mut rest = html;
-    while let Some(start) = rest.find(open) {
-        out.push_str(&rest[..start]);
-        let Some(len) = rest[start..].find(close) else { break };
-        let inner = &rest[start + open.len()..start + len];
-        rest = &rest[start + len + close.len()..];
-        let trimmed = inner.trim_end();
-        match trimmed.rfind("<p>") {
-            Some(at) if trimmed[at..].starts_with("<p><a href=") && trimmed.ends_with("</p>") => {
-                let caption = trimmed[at + 3..trimmed.len() - 4].replacen("<a href=", "<a class=\"src\" href=", 1);
-                out.push_str("<figure class=\"quote\">\n<blockquote>");
-                out.push_str(trimmed[..at].trim_end());
-                out.push_str("\n</blockquote>\n<figcaption>");
-                out.push_str(&caption);
-                out.push_str("</figcaption>\n</figure>");
-            }
-            _ => {
-                out.push_str(open);
-                out.push_str(inner);
-                out.push_str(close);
-            }
-        }
     }
     out.push_str(rest);
     out
@@ -423,36 +324,6 @@ mod tests {
     fn code_blocks_are_indented_and_not_wrapped() {
         let t = to_text("```sql\nSELECT id FROM rooms\nEXCEPT\nSELECT destination FROM doors\n```");
         assert_eq!(t, "    SELECT id FROM rooms\n    EXCEPT\n    SELECT destination FROM doors\n");
-    }
-
-    #[test]
-    fn a_sourced_quotation_becomes_a_figure_with_a_caption() {
-        let h = to_html("> gg no re\n>\n> [Hacker News, 22 July 2017](https://example.test/1) · complete\n\nAfter.");
-        assert!(h.contains("<figure class=\"quote\">\n<blockquote>\n<p>gg no re</p>\n</blockquote>"), "{h}");
-        assert!(
-            h.contains(
-                "<figcaption><a class=\"src\" href=\"https://example.test/1\">Hacker News, 22 July 2017</a> · complete</figcaption>"
-            ),
-            "{h}"
-        );
-        assert!(h.contains("<p>After.</p>"));
-        assert!(to_html("> no source here").contains("<blockquote>"));
-    }
-
-    #[test]
-    fn cards_wrap_in_html_and_vanish_everywhere_else() {
-        let md = "Before.\n\n:::notice\n**Corridors.** Skating is permitted.\n\n> gg no re\n>\n> [HN, 22 July 2017](https://example.test/1)\n:::\n\nAfter.\n";
-        let h = to_html_with_cards(md);
-        assert!(h.contains("<p>Before.</p>\n<div class=\"notice-board\">\n<aside class=\"notice\">\n<p><strong>Corridors.</strong> Skating is permitted.</p>"), "{h}");
-        assert!(h.contains("<figure class=\"quote\">") && h.contains("</aside>\n</div>\n<p>After.</p>"), "{h}");
-        // Two cards in a row share one board; a paragraph between them starts a new one.
-        let two = to_html_with_cards(":::notice\nOne.\n:::\n\n:::notice\nTwo.\n:::\n\nBetween.\n\n:::notice\nThree.\n:::\n");
-        assert_eq!(two.matches("<div class=\"notice-board\">").count(), 2, "{two}");
-        assert_eq!(two.matches("</div>").count(), 2);
-        assert!(two.contains("</aside>\n<aside class=\"notice\">\n<p>Two.</p>"));
-        let plain = without_cards(md);
-        assert!(!plain.contains(":::") && plain.contains("**Corridors.**") && plain.contains("After."));
-        assert_eq!(to_html_with_cards("No cards here."), to_html("No cards here."));
     }
 
     #[test]

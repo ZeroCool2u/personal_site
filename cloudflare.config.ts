@@ -3,11 +3,12 @@ import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
 	worker: {
-		name: "www",
+		// The site is "www". A draft goes up beside it under another name: WORKER_NAME=corner.
+		name: process.env.WORKER_NAME ?? "www",
 		compatibilityDate: "2026-12-17",
 		entrypoint,
-		// Pages are rendered by the Worker, and so is the offline database, because the
-		// Worker answers Range requests for it. Only /static and the icon come from storage.
+		// Pages are rendered by the Worker, and so is the SQLite file, because the Worker
+		// answers Range requests for it. Only /static and the icon come from storage.
 		assets: {
 			htmlHandling: "none",
 			notFoundHandling: "none",

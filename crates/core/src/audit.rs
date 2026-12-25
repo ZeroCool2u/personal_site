@@ -1,46 +1,101 @@
 //! Small jokes that have to be exactly right to be jokes at all.
 //!
-//! The night audit is a hotel bill for the page, and it charges for the paper it is printed
-//! on. The teapot holds 418 bytes. Both are weighed by tests, because a bill that does not
-//! add up is not funny, it is only wrong.
+//! Every page says what it weighs, and the figure counts the sentence that states it. The
+//! page offers to optimise itself by deleting that sentence, and says exactly how much that
+//! saves. The teapot holds 418 bytes. All of it is weighed by tests, because a number that
+//! is nearly right is not funny, it is only wrong.
 
+use crate::html::{WEIGHT_SLOT, escape, thousands};
 use crate::negotiate::Format;
 
-const HTML_OPEN: &str = "<!doctype html>\n";
-
-fn receipt(format: Format, room: usize, receipt: usize) -> String {
-    let lines = format!(
-        "      NIGHT AUDIT\nRoom          {room:>9} bytes\nThis receipt  {receipt:>9} bytes\nTotal         {:>9} bytes\nPaid in full with one GET.\n",
-        room + receipt
-    );
-    match format {
-        Format::Html => format!("<!--\n{lines}-->\n"),
-        Format::Markdown => format!("\n```text\n{lines}```\n"),
-        _ => format!("\n{}\n{lines}", "-".repeat(60)),
+/// The address of the same page without its weight, or with it.
+fn with_lean(here: &str, lean: bool) -> String {
+    match (lean, here.contains('?')) {
+        (false, _) => here.to_string(),
+        (true, true) => format!("{here}&lean=1"),
+        (true, false) => format!("{here}?lean=1"),
     }
 }
 
-/// Add the bill to a finished page. The figures are in bytes, as sent, before any compression
-/// in transit, and the total includes the bill itself. JSON is left alone: it is for programs,
-/// and programs do not tip.
-pub fn night_audit(body: &str, format: Format) -> String {
-    if format == Format::Json || (format == Format::Html && !body.starts_with(HTML_OPEN)) {
-        return body.to_string();
-    }
-    // Every number is printed nine characters wide, so the bill weighs the same whatever it says.
-    let weight = receipt(format, 0, 0).len();
-    let bill = receipt(format, body.len(), weight);
-    debug_assert_eq!(bill.len(), weight);
+/// What the page carries when it states its weight, and what it carries when it has been
+/// "optimised". `n` is the difference between the two finished pages.
+fn notes(format: Format, w: usize, n: usize, here: &str) -> (String, String) {
+    let (w, n) = (thousands(w as u64), thousands(n as u64));
     match format {
-        Format::Html => format!("{HTML_OPEN}{bill}{}", &body[HTML_OPEN.len()..]),
-        _ => format!("{body}{bill}"),
+        Format::Html => (
+            format!(
+                "<p class=\"weight\">This page weighs <b>{w}</b> bytes, counting this sentence. <a href=\"{}\" rel=\"nofollow\">Optimize this page (&minus;{n} bytes)</a></p>",
+                escape(&with_lean(here, true))
+            ),
+            format!("<p class=\"weight\"><a href=\"{}\" rel=\"nofollow\">Reintroduce regression (+{n} bytes)</a></p>", escape(here)),
+        ),
+        Format::Markdown => (
+            format!("\nThis page weighs {w} bytes, counting this sentence. [Optimize this page (-{n} bytes)]({})\n", with_lean(here, true)),
+            format!("\n[Reintroduce regression (+{n} bytes)]({here})\n"),
+        ),
+        _ => (format!("\nThis page weighs {w} bytes, counting this sentence.\n"), String::new()),
     }
 }
 
-/// What the page says it weighs, read back off the bill. For tests and for the curious.
-pub fn billed_total(page: &str) -> Option<usize> {
-    let line = page.lines().find(|l| l.starts_with("Total "))?;
-    line.split_whitespace().nth(1)?.parse().ok()
+/// Write the page's weight into a finished page. The figure is the size of the body in bytes
+/// as sent, before any compression in transit. `here` is this page's own address, and `lean`
+/// says whether the visitor asked for the optimised page. JSON is left alone: it is for
+/// programs, and programs can count.
+pub fn weigh(body: &str, format: Format, here: &str, lean: bool) -> String {
+    // In the text formats the note goes on the end, one blank line below whatever came last.
+    let tidied;
+    let body = match format {
+        Format::Markdown | Format::Text => {
+            tidied = format!("{}\n", body.trim_end());
+            tidied.as_str()
+        }
+        _ => body,
+    };
+    let base = match format {
+        Format::Json => return body.to_string(),
+        Format::Html if !body.contains(WEIGHT_SLOT) => return body.to_string(),
+        Format::Html => body.len() - WEIGHT_SLOT.len(),
+        _ => body.len(),
+    };
+    // The saving is printed once on each page, so its own digits cancel out. The weight is
+    // printed only on the full page, so it has to be found by trying: a longer number makes a
+    // heavier page. It settles in two or three goes.
+    let mut w = base;
+    let (mut full, mut slim) = notes(format, w, 0, here);
+    for _ in 0..8 {
+        let n = full.len() - slim.len();
+        (full, slim) = notes(format, w, n, here);
+        let total = base + full.len();
+        if total == w {
+            break;
+        }
+        w = total;
+        (full, slim) = notes(format, w, n, here);
+    }
+    let note = if lean { slim } else { full };
+    match format {
+        Format::Html => body.replacen(WEIGHT_SLOT, &note, 1),
+        _ => format!("{body}{note}"),
+    }
+}
+
+/// What a page says it weighs, read back off the page. For tests and for the curious.
+pub fn stated_weight(page: &str) -> Option<usize> {
+    let after = page.split("This page weighs ").nth(1)?;
+    let digits: String = after
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit() || *c == ',')
+        .filter(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// What a page says optimising it saves (or what bringing the regression back costs).
+pub fn stated_saving(page: &str) -> Option<usize> {
+    let after = page.split("Optimize this page (").nth(1).or_else(|| page.split("Reintroduce regression (").nth(1))?;
+    let digits: String = after.chars().take_while(|c| *c != ')').filter(char::is_ascii_digit).collect();
+    digits.parse().ok()
 }
 
 /// The capacity of the teapot, in bytes. See RFC 2324, and then see the Content-Length.
@@ -55,12 +110,9 @@ pub fn teapot() -> String {
     `---'\\       /
           `-----'
 
-This building does not have a teapot. It has a way of
-not having a teapot, which is the next best thing and
-considerably cheaper.
-
-You asked for a teapot and were told 200 OK, which
-looks like a missed joke. Weigh the reply.
+This server is not a teapot and will not pretend to
+be one. It says 200 OK, which looks like a missed
+joke. Weigh the reply.
 
 Water level:
 ";
@@ -76,49 +128,62 @@ Water level:
     format!("{pot}{water}\n")
 }
 
-/// 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st.
-pub fn ordinal(n: u64) -> String {
-    let suffix = match (n % 10, n % 100) {
-        (_, 11..=13) => "th",
-        (1, _) => "st",
-        (2, _) => "nd",
-        (3, _) => "rd",
-        _ => "th",
-    };
-    format!("{n}{suffix}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_bill_adds_up_to_the_byte_and_charges_for_itself() {
-        let pages = [
+    fn bodies() -> Vec<(Format, String)> {
+        vec![
             (
                 Format::Html,
-                "<!doctype html>\n<html lang=\"en\"><body><p>Zero Cool · naïve café · “gg no re”</p></body></html>\n".to_string(),
+                format!(
+                    "<!doctype html>\n<html lang=\"en\"><body><p>Zero Cool · naïve café</p><footer>{WEIGHT_SLOT}</footer></body></html>\n"
+                ),
             ),
-            (Format::Markdown, "# Lobby\n\nOne pair of goggles. Still wet.\n".to_string()),
-            (Format::Text, "LOBBY\n=====\nOne pair of goggles · still wet.\n".repeat(400)),
-        ];
-        for (format, body) in pages {
-            let page = night_audit(&body, format);
-            assert_eq!(billed_total(&page), Some(page.len()), "{format:?}: the total on the bill is not what the page weighs");
-            assert!(page.contains(&format!("Room          {:>9} bytes", body.len())));
-            assert!(page.contains("Paid in full with one GET."));
-            let bill = page.len() - body.len();
-            assert!(page.contains(&format!("This receipt  {bill:>9} bytes")), "the bill must charge for its own paper");
+            (Format::Html, format!("<!doctype html>\n<html><body>{}{WEIGHT_SLOT}</body></html>\n", "<p>padding</p>".repeat(700))),
+            (Format::Markdown, "# Home\n\nWelcome to my corner of our internet.\n".to_string()),
+            (Format::Markdown, "x".repeat(99_950)),
+            (Format::Text, "HOME\n====\nWelcome.\n".repeat(400)),
+        ]
+    }
+
+    #[test]
+    fn the_weight_on_the_page_is_what_the_page_weighs() {
+        for (format, body) in bodies() {
+            for here in ["https://example.test/work", "/work?theme=2001"] {
+                let page = weigh(&body, format, here, false);
+                assert_eq!(stated_weight(&page), Some(page.len()), "{format:?}: the page misstates its own weight");
+                assert!(!page.contains(WEIGHT_SLOT));
+            }
         }
     }
 
     #[test]
-    fn the_bill_goes_straight_after_the_doctype_and_never_into_json() {
-        let page = night_audit("<!doctype html>\n<html></html>\n", Format::Html);
-        assert!(page.starts_with("<!doctype html>\n<!--\n      NIGHT AUDIT\n"));
-        assert!(page.ends_with("-->\n<html></html>\n"));
-        assert_eq!(night_audit("{\"a\":1}", Format::Json), "{\"a\":1}");
-        assert_eq!(night_audit("<p>a fragment</p>", Format::Html), "<p>a fragment</p>");
+    fn optimising_the_page_saves_exactly_what_it_says() {
+        for (format, body) in bodies().into_iter().filter(|(f, _)| *f != Format::Text) {
+            let full = weigh(&body, format, "/work", false);
+            let lean = weigh(&body, format, "/work", true);
+            let saving = full.len() - lean.len();
+            assert_eq!(stated_saving(&full), Some(saving), "{format:?}: the offer");
+            assert_eq!(stated_saving(&lean), Some(saving), "{format:?}: the regression");
+            assert!(full.contains("lean=1") && !lean.contains("lean=1"));
+            assert!(lean.contains("Reintroduce regression") && !lean.contains("This page weighs"));
+        }
+    }
+
+    #[test]
+    fn the_optimised_page_keeps_the_rest_of_its_address() {
+        let page = weigh(&format!("<!doctype html>\n{WEIGHT_SLOT}"), Format::Html, "/work?theme=2001", false);
+        assert!(page.contains("href=\"/work?theme=2001&amp;lean=1\""), "{page}");
+        assert!(
+            weigh(&format!("<!doctype html>\n{WEIGHT_SLOT}"), Format::Html, "/work?theme=2001", true).contains("href=\"/work?theme=2001\"")
+        );
+    }
+
+    #[test]
+    fn json_and_fragments_are_left_alone() {
+        assert_eq!(weigh("{\"a\":1}", Format::Json, "/x", false), "{\"a\":1}");
+        assert_eq!(weigh("<p>a fragment</p>", Format::Html, "/x", false), "<p>a fragment</p>");
     }
 
     #[test]
@@ -128,11 +193,5 @@ mod tests {
         assert!(pot.is_ascii() && pot.ends_with("~\n") && pot.contains("4 1 8"));
         assert!(pot.starts_with("            ___\n          _(___)_\n"), "the lid sits on the pot");
         assert!(pot.lines().all(|l| l.len() <= 56));
-    }
-
-    #[test]
-    fn ordinals() {
-        let got: Vec<String> = [1, 2, 3, 4, 11, 12, 13, 21, 22, 72, 101, 111].into_iter().map(ordinal).collect();
-        assert_eq!(got, ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "72nd", "101st", "111th"]);
     }
 }

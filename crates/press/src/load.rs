@@ -48,71 +48,32 @@ pub fn split_front(source: &str) -> Option<(&str, &str)> {
     Some((front, body))
 }
 
+/// What stands in the text where a passage is waiting for its author. It survives rendering
+/// untouched and is swapped for something readable in each format afterwards.
+pub const WAITING: &str = "\u{27e6}waiting\u{27e7}";
+
+/// A list as Markdown: newest first when the entries are dated, otherwise as written.
 fn list_markdown(list: &List) -> String {
-    let mut out = String::new();
-    for item in &list.items {
-        out.push_str("- ");
-        if item.url.is_empty() {
-            out.push_str(&format!("**{}**", item.name));
-        } else {
-            out.push_str(&format!("[{}]({})", item.name, item.url));
-        }
-        if !item.note.is_empty() {
-            out.push_str(&format!(": {}", item.note));
-        }
-        if !item.date.is_empty() {
-            out.push_str(&format!(" ({})", item.date));
-        }
-        out.push('\n');
-    }
-    out
-}
-
-/// Corrections as a Markdown list: the old text struck through, then what is true.
-fn corrections_markdown(corrections: &[Correction], room: Option<&str>) -> String {
-    let mut out = String::new();
-    for c in corrections {
-        let whence = room.map(|r| format!(" In the {r}.")).unwrap_or_default();
-        out.push_str(&format!("- {}.{whence} ~~{}~~ {}\n", c.date, c.was.trim(), c.now.trim()));
-    }
-    out
-}
-
-fn title_of<'a>(fronts: &'a [Front], id: &str) -> &'a str {
-    fronts.iter().find(|f| f.id == id).map(|f| f.title.as_str()).unwrap_or("?")
-}
-
-/// The rooms a room's doors lead to, and the rooms with a door leading into it. Both are read
-/// off the real graph, so a page that shows them cannot disagree with the building.
-fn door_list(fronts: &[Front], direction: &str, room: &str, whence: &str) -> Result<String, LoadError> {
-    let Some(front) = fronts.iter().find(|f| f.id == room) else {
-        return err(format!("{whence}: {{{{doors:{direction}:{room}}}}} names a room that does not exist"));
-    };
-    let mut ids: Vec<&str> = match direction {
-        "out" => front.doors.iter().map(|d| d.to.as_str()).collect(),
-        "in" => fronts.iter().filter(|f| f.doors.iter().any(|d| d.to == room)).map(|f| f.id.as_str()).collect(),
-        other => {
-            return err(format!("{whence}: unknown door direction {other:?}; use in or out"));
-        }
-    };
-    // Doors out keep the order they were written in, like buttons on a panel.
-    // Doors in are listed in building order.
-    if direction == "in" {
-        ids.sort_by_key(|id| fronts.iter().position(|f| f.id == *id));
+    let mut items: Vec<&Item> = list.items.iter().collect();
+    if items.iter().all(|i| !i.date.is_empty()) {
+        items.sort_by(|a, b| b.date.cmp(&a.date));
     }
     let mut out = String::new();
-    for id in ids {
-        out.push_str(&format!("- {}\n", title_of(fronts, id)));
+    for it in items {
+        let waiting = if it.unconfirmed { format!("{WAITING} ") } else { String::new() };
+        let name = if it.url.is_empty() { format!("**{}**", it.name) } else { format!("[{}]({})", it.name, it.url) };
+        let note = if it.note.is_empty() { String::new() } else { format!(": {}", it.note) };
+        out.push_str(&format!("- {waiting}{name}{note}\n"));
     }
     if out.is_empty() {
-        out.push_str("- (none)\n");
+        out.push_str("Nothing here yet.\n");
     }
-    Ok(out)
+    out
 }
 
-/// Replace `{{list:id}}` with that list as Markdown, and `{{doors:in:room}}` or
-/// `{{doors:out:room}}` with the rooms on the other side of that room's doors.
-fn expand(markdown: &str, lists: &[List], fronts: &[Front], whence: &str) -> Result<String, LoadError> {
+/// Replace `{{list:id}}` with that list as Markdown. `{{live:name}}` is left for the Worker,
+/// which fills it in when the page is requested.
+fn expand(markdown: &str, lists: &[List], whence: &str) -> Result<String, LoadError> {
     let mut out = String::with_capacity(markdown.len());
     let mut rest = markdown;
     while let Some(start) = rest.find("{{") {
@@ -129,24 +90,8 @@ fn expand(markdown: &str, lists: &[List], fronts: &[Front], whence: &str) -> Res
                 };
                 out.push_str(&list_markdown(list));
             }
-            ["doors", direction, room] => out.push_str(&door_list(fronts, direction, room, whence)?),
-            // Every correction in the building, newest first, for the Errata room.
-            ["corrections", "all"] => {
-                let mut all: Vec<(&Correction, &str)> =
-                    fronts.iter().flat_map(|f| f.corrections.iter().map(move |c| (c, f.title.as_str()))).collect();
-                all.sort_by(|a, b| b.0.date.cmp(&a.0.date));
-                if all.is_empty() {
-                    out.push_str("No corrections yet.\n");
-                }
-                for (c, title) in all {
-                    out.push_str(&corrections_markdown(std::slice::from_ref(c), Some(title)));
-                }
-            }
-            // Filled in by the Worker when the page is requested; see core::live.
             ["live", _] => out.push_str(&rest[start..start + 2 + end + 2]),
-            _ => {
-                return err(format!("{whence}: unknown marker {{{{{}}}}}", &after[..end]));
-            }
+            _ => return err(format!("{whence}: unknown marker {{{{{}}}}}", &after[..end])),
         }
         rest = &after[end + 2..];
     }
@@ -154,69 +99,111 @@ fn expand(markdown: &str, lists: &[List], fronts: &[Front], whence: &str) -> Res
     Ok(out)
 }
 
-pub fn load(content: &Path) -> Result<World, LoadError> {
-    let site: Site = toml::from_str(&read(&content.join("site.toml"))?).map_err(|e| LoadError(format!("site.toml: {e}")))?;
+/// Find the passages marked `[THEO]` or `[THEO: note]`, note them down, and leave the
+/// [`WAITING`] mark where each marker stood. `first_line` is the line the body starts on.
+pub fn take_marks(body: &str, file: &str, first_line: usize) -> (String, Vec<Open>) {
+    let mut out = String::with_capacity(body.len());
+    let mut open = Vec::new();
+    for (i, line) in body.lines().enumerate() {
+        // The marker opens a paragraph or a list item.
+        let indent = line.len() - line.trim_start().len();
+        let (lead, rest) = line.split_at(indent);
+        let (bullet, rest) = match rest.split_once(' ') {
+            Some((b, r))
+                if b == "-" || b == "*" || (b.ends_with('.') && b[..b.len() - 1].chars().all(|c| c.is_ascii_digit()) && b.len() > 1) =>
+            {
+                (format!("{b} "), r)
+            }
+            _ => (String::new(), rest),
+        };
+        let marked =
+            rest.strip_prefix("[THEO").and_then(|r| r.split_once(']')).filter(|(note, _)| note.is_empty() || note.starts_with(':'));
+        match marked {
+            Some((note, text)) => {
+                let text = text.trim();
+                let note = note.trim_start_matches(':').trim().to_string();
+                // A marker with nothing after it is a question for the author and no draft:
+                // it goes on his list and nothing is printed on the page.
+                if text.is_empty() {
+                    open.push(Open {
+                        file: file.to_string(),
+                        line: first_line + i,
+                        note,
+                        text: "(nothing drafted: a question for you)".into(),
+                    });
+                    out.push('\n');
+                    continue;
+                }
+                open.push(Open { file: file.to_string(), line: first_line + i, note, text: text.chars().take(72).collect() });
+                out.push_str(&format!("{lead}{bullet}{WAITING} {text}\n"));
+            }
+            None => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    (out, open)
+}
 
+/// The mark in HTML: the passage is tinted and labelled. A visitor sees that it is a draft;
+/// the note to the author stays in the content file.
+fn mark_html(html: &str) -> String {
+    let label = "<span class=\"waiting-mark\">not confirmed</span> ";
+    html.replace(&format!("<p>{WAITING} "), &format!("<p class=\"waiting\">{label}"))
+        .replace(&format!("<li>{WAITING} "), &format!("<li class=\"waiting\">{label}"))
+        .replace(&format!("{WAITING} "), label)
+        .replace(WAITING, label)
+}
+
+/// The mark in Markdown and plain text.
+fn mark_plain(text: &str) -> String {
+    text.replace(&format!("{WAITING} "), "(draft, not confirmed) ").replace(WAITING, "(draft, not confirmed)")
+}
+
+pub fn load(content: &Path) -> Result<World, LoadError> {
+    let mut site: Site = toml::from_str(&read(&content.join("site.toml"))?).map_err(|e| LoadError(format!("site.toml: {e}")))?;
+    let nfo = content.join("site.nfo");
+    if nfo.exists() {
+        site.nfo = read(&nfo)?;
+    }
+
+    let mut open = Vec::new();
     let mut lists = Vec::new();
     for path in sorted_files(&content.join("lists"), "toml")? {
         let list: List = toml::from_str(&read(&path)?).map_err(|e| LoadError(format!("{}: {e}", path.display())))?;
+        let file = format!("lists/{}", path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
+        for it in list.items.iter().filter(|it| it.unconfirmed) {
+            open.push(Open {
+                file: file.clone(),
+                line: 0,
+                note: "a suggested link; keep it, change the note, or delete it".into(),
+                text: it.name.clone(),
+            });
+        }
         lists.push(list);
     }
 
-    // First pass: read every room's header, so that generated passages can see the whole building.
-    let mut parsed: Vec<(Front, String, String)> = Vec::new();
-    for path in sorted_files(&content.join("rooms"), "md")? {
+    let mut pages = Vec::new();
+    for path in sorted_files(&content.join("pages"), "md")? {
         let source = read(&path)?;
         let whence = path.display().to_string();
+        let file = format!("pages/{}", path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
         let Some((front, body)) = split_front(&source) else {
             return err(format!("{whence}: missing +++ front matter"));
         };
+        let first_line = source[..source.len() - body.len()].lines().count() + 1;
         let front: Front = toml::from_str(front).map_err(|e| LoadError(format!("{whence}: {e}")))?;
-        parsed.push((front, body.trim().to_string(), whence));
+        let (body, marks) = take_marks(body.trim(), &file, first_line);
+        open.extend(marks);
+        let marked = expand(body.trim(), &lists, &whence)?;
+        let html = mark_html(&render::to_html(&marked));
+        let markdown = mark_plain(&marked);
+        let text = render::to_text(&markdown);
+        pages.push(Page { front, source, markdown, html, text });
     }
-    // Building order: top floor first, then each floor's rooms in their stated order.
-    let rank = |f: &Front| (site.floors.iter().position(|x| x.id == f.floor).unwrap_or(usize::MAX), f.order, f.id.clone());
-    parsed.sort_by_key(|(f, _, _)| rank(f));
-    let fronts: Vec<Front> = parsed.iter().map(|(f, _, _)| f.clone()).collect();
-
-    let mut rooms = Vec::new();
-    for (front, body, whence) in parsed {
-        let mut markdown = expand(&body, &lists, &fronts, &whence)?;
-        if !front.corrections.is_empty() {
-            markdown.push_str("\n\n## Corrections\n\n");
-            markdown.push_str(&corrections_markdown(&front.corrections, None));
-        }
-        let mut things = Vec::new();
-        for t in &front.things {
-            let md = expand(t.text.trim(), &lists, &fronts, &whence)?;
-            things.push(Thing {
-                id: t.id.clone(),
-                name: t.name.clone(),
-                html: render::to_html(&md),
-                text: render::to_text(&md),
-                markdown: md,
-            });
-        }
-        // Cards are an HTML nicety; the Markdown and plain text carry the same words without them.
-        let html = render::to_html_with_cards(&markdown);
-        let markdown = render::without_cards(&markdown);
-        rooms.push(Room { html, text: render::to_text(&markdown), markdown, things, front });
-    }
-    let floor_rank = |id: &str| site.floors.iter().position(|f| f.id == id).unwrap_or(usize::MAX);
-    rooms.sort_by(|a, b| {
-        (floor_rank(&a.front.floor), a.front.order, a.front.id.as_str()).cmp(&(
-            floor_rank(&b.front.floor),
-            b.front.order,
-            b.front.id.as_str(),
-        ))
-    });
-    let questions_path = content.join("questions.toml");
-    let questions = if questions_path.exists() {
-        toml::from_str::<Questions>(&read(&questions_path)?).map_err(|e| LoadError(format!("questions.toml: {e}")))?.questions
-    } else {
-        Vec::new()
-    };
-    Ok(World { site, rooms, lists, questions })
+    pages.sort_by(|a, b| (a.front.order, a.front.id.as_str()).cmp(&(b.front.order, b.front.id.as_str())));
+    Ok(World { site, pages, lists, open })
 }
 
 #[cfg(test)]
@@ -231,45 +218,49 @@ mod tests {
         assert!(split_front("no front matter").is_none());
     }
 
+    fn item(name: &str, date: &str) -> Item {
+        Item { name: name.into(), note: "worth it".into(), url: "https://example.org".into(), date: date.into(), unconfirmed: false }
+    }
+
     #[test]
-    fn lists_expand() {
+    fn lists_expand_newest_first() {
         let lists = vec![List {
-            id: "tools".into(),
+            id: "links".into(),
             title: "T".into(),
             blurb: String::new(),
-            items: vec![Item { name: "Cargo".into(), note: "the yardstick".into(), url: String::new(), date: String::new() }],
+            items: vec![item("Old", "2026-01-01"), item("New", "2026-12-01")],
         }];
-        let out = expand("Before\n\n{{list:tools}}\nAfter", &lists, &[], "test").unwrap();
-        assert_eq!(out, "Before\n\n- **Cargo**: the yardstick\n\nAfter");
-        assert!(expand("{{list:nope}}", &lists, &[], "test").is_err());
-    }
-
-    fn front(id: &str, doors: &[&str]) -> Front {
-        Front {
-            id: id.into(),
-            title: id.to_uppercase(),
-            floor: "g".into(),
-            blurb: "b".into(),
-            does: "d".into(),
-            updated: "u".into(),
-            order: 0,
-            hidden: false,
-            doors: doors.iter().map(|d| Door { to: (*d).into(), label: "l".into() }).collect(),
-            things: vec![],
-            sources: vec![],
-            number: String::new(),
-            hanger: String::new(),
-            corrections: vec![],
-        }
+        let out = expand("Before\n\n{{list:links}}\nAfter", &lists, "test").unwrap();
+        assert_eq!(out, "Before\n\n- [New](https://example.org): worth it\n- [Old](https://example.org): worth it\n\nAfter");
+        assert!(expand("{{list:nope}}", &lists, "test").is_err());
+        assert!(expand("{{bogus}}", &lists, "test").is_err());
+        assert_eq!(expand("It is {{live:now}}.", &lists, "test").unwrap(), "It is {{live:now}}.");
     }
 
     #[test]
-    fn door_markers_are_read_off_the_real_graph() {
-        let fronts = vec![front("lobby", &["lift"]), front("lift", &["lobby"]), front("roof", &["lift"])];
-        // The lift has one button and two origins.
-        assert_eq!(expand("{{doors:out:lift}}", &[], &fronts, "t").unwrap(), "- LOBBY\n");
-        assert_eq!(expand("{{doors:in:lift}}", &[], &fronts, "t").unwrap(), "- LOBBY\n- ROOF\n");
-        assert_eq!(expand("{{doors:in:roof}}", &[], &fronts, "t").unwrap(), "- (none)\n");
-        assert!(expand("{{doors:in:attic}}", &[], &fronts, "t").is_err());
+    fn passages_waiting_for_their_author_are_found_and_counted() {
+        let body = "I work at a bank.\n\n[THEO] I swim.\n\n[THEO: 2019 wording. Still true?] I climb, and run.\n\n- [THEO] A link I might like\n- A link I do like\n1. [THEO] First\n";
+        let (out, open) = take_marks(body, "pages/home.md", 10);
+        assert_eq!(open.len(), 4);
+        assert_eq!((open[0].line, open[0].note.as_str(), open[0].text.as_str()), (12, "", "I swim."));
+        assert_eq!((open[1].line, open[1].note.as_str()), (14, "2019 wording. Still true?"));
+        assert!(out.contains(&format!("- {WAITING} A link I might like")) && out.contains(&format!("1. {WAITING} First")));
+        assert!(!out.contains("[THEO") && !out.contains("2019 wording"), "the note to the author never reaches a page");
+        // A marker with nothing drafted after it is a question: listed, never printed.
+        let (out, open) = take_marks("Before.\n\n[THEO: Anything to add?] \n\nAfter.", "f", 1);
+        assert_eq!((open.len(), open[0].line, open[0].note.as_str()), (1, 3, "Anything to add?"));
+        assert!(!out.contains(WAITING) && out.contains("Before.") && out.contains("After."));
+        // A bracket that is not the marker is left alone.
+        assert_eq!(take_marks("[THEORY] is fine", "f", 1).1, vec![]);
+    }
+
+    #[test]
+    fn the_mark_reads_properly_in_every_format() {
+        let (md, _) = take_marks("[THEO] I swim.\n\n- [THEO] A link", "f", 1);
+        let html = mark_html(&render::to_html(&md));
+        assert!(html.contains("<p class=\"waiting\"><span class=\"waiting-mark\">not confirmed</span> I swim.</p>"), "{html}");
+        assert!(html.contains("<li class=\"waiting\">"), "{html}");
+        assert!(!html.contains(WAITING));
+        assert_eq!(mark_plain(&md), "(draft, not confirmed) I swim.\n\n- (draft, not confirmed) A link\n");
     }
 }

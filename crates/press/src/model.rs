@@ -9,19 +9,20 @@ pub struct Site {
     pub tagline: String,
     pub base_url: String,
     pub email: String,
-    /// His Hacker News account and Bluesky identifier, both public. The building reads his
-    /// most recent public activity from them to say where he was last heard and seen.
+    /// While this is true the site says so on every page, asks not to be indexed, and shows
+    /// which sentences are still waiting for their author. Set it to false to publish; the
+    /// build then refuses to go ahead while any sentence is still waiting.
     #[serde(default)]
-    pub hn_user: String,
+    pub draft: bool,
+    /// Whether visitors may sign the guestbook.
     #[serde(default)]
-    pub bluesky_did: String,
-    /// Set this to false and the building stops keeping track of him.
-    #[serde(default)]
-    pub whereabouts: bool,
+    pub guestbook: bool,
     #[serde(default)]
     pub links: Vec<Link>,
+    /// The release card at `/site.nfo`, read from `content/site.nfo`. The words are the
+    /// author's; the numbers in braces are filled in when it is requested.
     #[serde(default)]
-    pub floors: Vec<Floor>,
+    pub nfo: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -30,78 +31,46 @@ pub struct Link {
     pub url: String,
 }
 
-/// Floors only order and label the rooms; they have no pages of their own.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Floor {
-    pub id: String,
-    pub name: String,
-}
-
-/// The TOML block at the top of `content/rooms/*.md`.
+/// The TOML block at the top of `content/pages/*.md`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Front {
     pub id: String,
     pub title: String,
-    pub floor: String,
-    /// One line: what is in here.
-    pub blurb: String,
-    /// One line: what the room does. A room that does nothing does not get built.
-    pub does: String,
+    /// One line: what is on this page.
+    pub summary: String,
     pub updated: String,
+    /// Position in the menu. Lower comes first.
     #[serde(default)]
     pub order: i32,
-    /// A hidden room is left out of the directory and has no doors leading to it.
+    /// An unlisted page is left out of the menu, the feed and the sitemap. It still works.
     #[serde(default)]
-    pub hidden: bool,
+    pub unlisted: bool,
+    /// The HTTP status the page is served with. Nearly always 200; one page has a reason not to be.
+    #[serde(default = "ok")]
+    pub status: u16,
+    /// Things on this page a reader can check for themselves.
     #[serde(default)]
-    pub doors: Vec<Door>,
-    #[serde(default)]
-    pub things: Vec<ThingFront>,
-    #[serde(default)]
-    pub sources: Vec<Source>,
-    /// The number on the brass plate, in hotel style. The room with no way in has none.
-    #[serde(default)]
-    pub number: String,
-    /// What the card on the door handle says. Six words at most.
-    #[serde(default)]
-    pub hanger: String,
-    /// Things this room used to say and no longer does. They are printed, struck through,
-    /// under the room. Nothing is quietly fixed.
-    #[serde(default)]
-    pub corrections: Vec<Correction>,
+    pub checks: Vec<Check>,
 }
 
+fn ok() -> u16 {
+    200
+}
+
+/// A claim that comes with a way to check it. Only for things where checking is the fun
+/// part: a byte count, a header, a status code. Never for biography.
 #[derive(Debug, Clone, Deserialize)]
-pub struct Correction {
-    pub date: String,
-    /// What was said. Shown struck through.
-    pub was: String,
-    /// What is true.
-    pub now: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct Door {
-    pub to: String,
-    pub label: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ThingFront {
-    pub id: String,
-    pub name: String,
-    pub text: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct Source {
-    pub label: String,
-    pub url: String,
+pub struct Check {
+    pub claim: String,
+    /// A command to run. `{origin}` becomes the address the visitor used.
+    pub run: String,
+    /// What the command prints when the claim holds.
     #[serde(default)]
-    pub date: String,
+    pub expect: String,
 }
 
-/// A list a room can embed with `{{list:id}}`. Lives in `content/lists/*.toml`.
+/// A list a page can embed with `{{list:id}}`. Lives in `content/lists/*.toml`.
+/// Adding a link to the site is adding four lines to one of these.
 #[derive(Debug, Clone, Deserialize)]
 pub struct List {
     pub id: String,
@@ -121,40 +90,30 @@ pub struct Item {
     pub url: String,
     #[serde(default)]
     pub date: String,
-}
-
-/// A question whose answer is somewhere in the building. Answering one is the price of
-/// leaving a note in Study Hall. Lives in `content/questions.toml`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Question {
-    pub id: String,
-    pub ask: String,
-    /// Any of these, found anywhere in the visitor's answer, counts.
-    pub answers: Vec<String>,
-    /// The room where the answer can be read.
-    pub room: String,
-}
-
-#[derive(Debug, Clone, Deserialize, Default)]
-pub struct Questions {
+    /// True while this entry is a suggestion nobody has confirmed. See [`Open`].
     #[serde(default)]
-    pub questions: Vec<Question>,
+    pub unconfirmed: bool,
 }
 
-/// A room after rendering.
-#[derive(Debug, Clone)]
-pub struct Room {
-    pub front: Front,
-    pub markdown: String,
-    pub html: String,
+/// A passage somebody else drafted and the author has not confirmed yet. In the content it
+/// is a paragraph that begins with `[THEO]` or `[THEO: a note to him]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Open {
+    /// The file it is in, relative to `content/`.
+    pub file: String,
+    pub line: usize,
+    /// The editor's note to the author, if there is one. Never shown to visitors.
+    pub note: String,
+    /// The start of the passage, for finding it.
     pub text: String,
-    pub things: Vec<Thing>,
 }
 
+/// A page after rendering.
 #[derive(Debug, Clone)]
-pub struct Thing {
-    pub id: String,
-    pub name: String,
+pub struct Page {
+    pub front: Front,
+    /// The file exactly as it was written, front matter included.
+    pub source: String,
     pub markdown: String,
     pub html: String,
     pub text: String,
@@ -163,13 +122,19 @@ pub struct Thing {
 #[derive(Debug, Clone)]
 pub struct World {
     pub site: Site,
-    pub rooms: Vec<Room>,
+    pub pages: Vec<Page>,
     pub lists: Vec<List>,
-    pub questions: Vec<Question>,
+    /// Everything still waiting for the author.
+    pub open: Vec<Open>,
 }
 
 impl World {
-    pub fn room(&self, id: &str) -> Option<&Room> {
-        self.rooms.iter().find(|r| r.front.id == id)
+    pub fn page(&self, id: &str) -> Option<&Page> {
+        self.pages.iter().find(|p| p.front.id == id)
+    }
+
+    /// Pages in the menu, in order.
+    pub fn listed(&self) -> impl Iterator<Item = &Page> {
+        self.pages.iter().filter(|p| !p.front.unlisted)
     }
 }

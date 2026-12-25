@@ -1,172 +1,123 @@
 //! The rules the content has to obey before anything is built.
 //!
-//! These are the site's invariants. If one fails, the build fails; nothing half-right ships.
+//! If one fails, the build fails; nothing half-right ships.
 
 use crate::model::World;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 
-/// The one room every visitor starts in.
-pub const ENTRANCE: &str = "lobby";
+/// The page at `/`.
+pub const ENTRANCE: &str = "home";
+
+/// Addresses the Worker answers that are not content pages. A page may link to them.
+pub const BUILT_IN: &[&str] = &[
+    "all",
+    "search",
+    "guestbook",
+    "teapot",
+    "duck",
+    "random",
+    "bill",
+    "wire",
+    "site.nfo",
+    "theo.sqlite",
+    "feed.xml",
+    "llms.txt",
+    "robots.txt",
+    "sitemap.xml",
+    "mcp",
+    "todo",
+];
+
+/// Site-relative link targets in a piece of Markdown: `](/work)` gives `work`.
+fn internal_links(markdown: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = markdown;
+    while let Some(at) = rest.find("](/") {
+        let after = &rest[at + 3..];
+        let end = after.find(')').unwrap_or(after.len());
+        let target = &after[..end];
+        found.push(target.split(['?', '#']).next().unwrap_or("").trim_end_matches('/').to_string());
+        rest = &after[end..];
+    }
+    found
+}
 
 pub fn check(world: &World) -> Vec<String> {
     let mut problems = Vec::new();
-    let ids: BTreeSet<&str> = world.rooms.iter().map(|r| r.front.id.as_str()).collect();
+    let ids: BTreeSet<&str> = world.pages.iter().map(|p| p.front.id.as_str()).collect();
 
-    if ids.len() != world.rooms.len() {
-        problems.push("two rooms share an id".to_string());
+    if ids.len() != world.pages.len() {
+        problems.push("two pages share an id".to_string());
     }
     if !ids.contains(ENTRANCE) {
-        problems.push(format!("there is no room with id {ENTRANCE:?}"));
+        problems.push(format!("there is no page with id {ENTRANCE:?}"));
+    }
+    for (what, value) in [("name", &world.site.name), ("tagline", &world.site.tagline), ("base_url", &world.site.base_url)] {
+        if value.trim().is_empty() {
+            problems.push(format!("site.toml: {what} is empty"));
+        }
     }
 
-    let mut inbound: BTreeMap<&str, usize> = ids.iter().map(|id| (*id, 0)).collect();
-    for room in &world.rooms {
-        let f = &room.front;
+    for page in &world.pages {
+        let f = &page.front;
         let ok_id = !f.id.is_empty() && f.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
         if !ok_id {
-            problems.push(format!("room id {:?} must be lowercase letters, digits and hyphens", f.id));
+            problems.push(format!("page id {:?} must be lowercase letters, digits and hyphens", f.id));
         }
-        if !world.site.floors.iter().any(|fl| fl.id == f.floor) {
-            problems.push(format!("{}: floor {:?} is not listed in site.toml", f.id, f.floor));
+        if BUILT_IN.contains(&f.id.as_str()) {
+            problems.push(format!("{}: that address is already taken by the site itself", f.id));
         }
-        for (what, value) in [("title", &f.title), ("blurb", &f.blurb), ("does", &f.does), ("updated", &f.updated)] {
+        for (what, value) in [("title", &f.title), ("summary", &f.summary), ("updated", &f.updated)] {
             if value.trim().is_empty() {
                 problems.push(format!("{}: {what} is empty", f.id));
             }
         }
-        if f.doors.is_empty() {
-            problems.push(format!("{}: a room with no way out is a trap, and there are no traps here", f.id));
+        if page.markdown.trim().is_empty() {
+            problems.push(format!("{}: the page is empty", f.id));
         }
-        for door in &f.doors {
-            if !ids.contains(door.to.as_str()) {
-                problems.push(format!("{}: a door leads to {:?}, which does not exist", f.id, door.to));
-            } else if door.to == f.id {
-                problems.push(format!("{}: a door leads back into the same room", f.id));
-            } else {
-                *inbound.entry(door.to.as_str()).or_default() += 1;
-            }
-            if door.label.trim().is_empty() {
-                problems.push(format!("{}: the door to {:?} has no label", f.id, door.to));
-            }
-        }
-        let mut thing_ids = BTreeSet::new();
-        for thing in &room.things {
-            if !thing_ids.insert(thing.id.as_str()) {
-                problems.push(format!("{}: two things share the id {:?}", f.id, thing.id));
+        for target in internal_links(&page.markdown) {
+            let first = target.split('/').next().unwrap_or("");
+            // A page may be linked to in a particular format, or as the file it was typed in.
+            let bare = [".md", ".txt", ".json", ".src"].iter().find_map(|s| target.strip_suffix(s)).unwrap_or(&target);
+            let known = target.is_empty()
+                || BUILT_IN.contains(&first)
+                || first == "static"
+                || bare == "index"
+                || ids.contains(bare)
+                || BUILT_IN.contains(&bare.split('/').next().unwrap_or(""));
+            if !known {
+                problems.push(format!("{}: a link goes to /{target}, which does not exist", f.id));
             }
         }
-        for source in &f.sources {
-            if !source.url.starts_with("https://") {
-                problems.push(format!("{}: source {:?} is not an https link", f.id, source.label));
+        if !(200..300).contains(&f.status) {
+            problems.push(format!("{}: status {} is not a success, and a page that exists should say so", f.id, f.status));
+        }
+        for c in &f.checks {
+            if c.claim.trim().is_empty() || c.run.trim().is_empty() {
+                problems.push(format!("{}: a check needs both a claim and a command to run", f.id));
             }
         }
-        if room.markdown.trim().is_empty() {
-            problems.push(format!("{}: the room is empty", f.id));
+        problems.extend(crate::voice::check(&page.markdown, &f.id));
+        problems.extend(crate::voice::check(&f.summary, &format!("{} (summary)", f.id)));
+    }
+
+    for list in &world.lists {
+        for item in &list.items {
+            if !item.url.is_empty() && !item.url.starts_with("https://") && !item.url.starts_with('/') {
+                problems.push(format!("lists/{}: {:?} is not an https link", list.id, item.name));
+            }
+            if !item.date.is_empty() && (item.date.len() != 10 || item.date.as_bytes()[4] != b'-' || item.date.as_bytes()[7] != b'-') {
+                problems.push(format!("lists/{}: the date on {:?} should look like 2026-12-25", list.id, item.name));
+            }
         }
     }
 
-    // Exactly one room has no way in, and it is the hidden one.
-    let orphans: Vec<&str> = inbound.iter().filter(|(id, n)| **n == 0 && **id != ENTRANCE).map(|(id, _)| *id).collect();
-    let hidden: Vec<&str> = world.rooms.iter().filter(|r| r.front.hidden).map(|r| r.front.id.as_str()).collect();
-    if hidden.len() != 1 {
-        problems.push(format!("exactly one room should be hidden; found {}: {hidden:?}", hidden.len()));
-    }
-    if orphans != hidden {
-        problems.push(format!("the rooms with no way in ({orphans:?}) should be exactly the hidden room ({hidden:?})"));
-    }
-
-    // Everything else can be reached on foot from the entrance.
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    let mut queue: VecDeque<&str> = VecDeque::from([ENTRANCE]);
-    while let Some(id) = queue.pop_front() {
-        if !seen.insert(id) {
-            continue;
-        }
-        if let Some(room) = world.room(id) {
-            for door in &room.front.doors {
-                queue.push_back(door.to.as_str());
-            }
-        }
-    }
-    for room in &world.rooms {
-        if !room.front.hidden && !seen.contains(room.front.id.as_str()) {
-            problems.push(format!("{}: cannot be reached from the lobby", room.front.id));
-        }
-    }
-    // From every room, the hidden one included, there is a way back to the lobby.
-    for room in &world.rooms {
-        let mut seen_back: BTreeSet<&str> = BTreeSet::new();
-        let mut queue: VecDeque<&str> = VecDeque::from([room.front.id.as_str()]);
-        let mut home = false;
-        while let Some(id) = queue.pop_front() {
-            if id == ENTRANCE {
-                home = true;
-                break;
-            }
-            if !seen_back.insert(id) {
-                continue;
-            }
-            if let Some(r) = world.room(id) {
-                for door in &r.front.doors {
-                    queue.push_back(door.to.as_str());
-                }
-            }
-        }
-        if !home {
-            problems.push(format!("{}: there is no way back to the lobby from here", room.front.id));
-        }
-    }
-    // The words obey the house rules.
-    for room in &world.rooms {
-        problems.extend(crate::voice::check(&room.markdown, &room.front.id));
-        problems.extend(crate::voice::check(&room.front.blurb, &format!("{} (blurb)", room.front.id)));
-        problems.extend(crate::voice::check(&room.front.does, &format!("{} (does)", room.front.id)));
-        problems.extend(crate::voice::check(&room.front.hanger, &format!("{} (hanger)", room.front.id)));
-        // Every door in the directory has a plate and a card. The door that was never cut has neither number.
-        let f = &room.front;
-        if f.hidden && !f.number.is_empty() {
-            problems.push(format!("{}: the room with no way in has no number on its door", f.id));
-        }
-        if !f.hidden && (f.number.is_empty() || f.hanger.is_empty()) {
-            problems.push(format!("{}: a listed room needs a number and a door hanger", f.id));
-        }
-        if f.hanger.split_whitespace().count() > 6 {
-            problems.push(format!("{}: a door hanger holds six words at most: {:?}", f.id, f.hanger));
-        }
-        for thing in &room.things {
-            problems.extend(crate::voice::check(&thing.markdown, &format!("{}/{}", room.front.id, thing.id)));
-        }
-    }
-    // Every question can be answered by reading the room it names.
-    let mut question_ids = BTreeSet::new();
-    for q in &world.questions {
-        if !question_ids.insert(q.id.as_str()) {
-            problems.push(format!("question {:?} appears twice", q.id));
-        }
-        if q.answers.iter().all(|a| a.trim().is_empty()) {
-            problems.push(format!("question {:?} has no accepted answer", q.id));
-        }
-        match world.room(&q.room) {
-            None => problems.push(format!("question {:?} points at a room that does not exist: {:?}", q.id, q.room)),
-            Some(room) => {
-                let mut haystack = room.text.to_lowercase();
-                for t in &room.things {
-                    haystack.push_str(&t.text.to_lowercase());
-                }
-                if !q.answers.iter().any(|a| !a.trim().is_empty() && haystack.contains(&a.to_lowercase())) {
-                    problems.push(format!(
-                        "question {:?}: none of its answers can be read in the {} room, so nobody could answer it fairly",
-                        q.id, q.room
-                    ));
-                }
-            }
-        }
-    }
-    // Every room says where its facts come from.
-    for room in &world.rooms {
-        if room.front.sources.is_empty() {
-            problems.push(format!("{}: no sources; every room is credited to at least one", room.front.id));
-        }
+    // Nothing that somebody else drafted is published until its author has confirmed it.
+    if !world.site.draft && !world.open.is_empty() {
+        problems.push(format!(
+            "draft = false, but {} passage(s) are still waiting for their author. Run `cargo run -p press -- todo content` to list them; confirm each by deleting its [THEO] marker, or delete the passage.",
+            world.open.len()
+        ));
     }
     problems
 }
@@ -176,96 +127,71 @@ mod tests {
     use super::*;
     use crate::model::*;
 
-    fn room(id: &str, hidden: bool, doors: &[&str]) -> Room {
-        Room {
+    fn page(id: &str, markdown: &str) -> Page {
+        Page {
             front: Front {
                 id: id.into(),
-                title: id.into(),
-                floor: "g".into(),
-                blurb: "b".into(),
-                does: "d".into(),
+                title: id.to_uppercase(),
+                summary: "s".into(),
                 updated: "2026-12-25".into(),
                 order: 0,
-                hidden,
-                doors: doors.iter().map(|d| Door { to: (*d).into(), label: "door".into() }).collect(),
-                things: vec![],
-                sources: vec![Source { label: "s".into(), url: "https://example.test".into(), date: String::new() }],
-                number: if hidden { String::new() } else { "101".into() },
-                hanger: "Knock twice.".into(),
-                corrections: vec![],
+                unlisted: false,
+                status: 200,
+                checks: vec![],
             },
-            markdown: "x".into(),
-            html: "x".into(),
-            text: "x".into(),
-            things: vec![],
+            source: String::new(),
+            html: String::new(),
+            text: String::new(),
+            markdown: markdown.into(),
         }
     }
 
-    fn world(rooms: Vec<Room>) -> World {
+    fn world(pages: Vec<Page>) -> World {
         World {
             site: Site {
-                name: "n".into(),
-                tagline: "t".into(),
+                name: "N".into(),
+                tagline: "T".into(),
                 base_url: "https://example.test".into(),
-                email: "e".into(),
-                hn_user: String::new(),
-                bluesky_did: String::new(),
-                whereabouts: false,
+                email: String::new(),
+                draft: true,
+                guestbook: false,
                 links: vec![],
-                floors: vec![Floor { id: "g".into(), name: "G".into() }],
+                nfo: String::new(),
             },
-            rooms,
+            pages,
             lists: vec![],
-            questions: vec![],
+            open: vec![],
         }
     }
 
     #[test]
-    fn every_listed_door_has_a_plate_and_a_short_card() {
-        let mut w = world(vec![room("lobby", false, &["a"]), room("a", false, &["lobby"]), room("roof", true, &["lobby"])]);
-        w.rooms[1].front.number.clear();
-        assert!(check(&w).iter().any(|p| p.contains("needs a number")));
-        w.rooms[1].front.number = "102".into();
-        w.rooms[1].front.hanger = "one two three four five six seven".into();
-        assert!(check(&w).iter().any(|p| p.contains("six words")));
-        w.rooms[1].front.hanger = "Knock.".into();
-        w.rooms[2].front.number = "401".into();
-        assert!(check(&w).iter().any(|p| p.contains("no number on its door")));
-    }
-
-    #[test]
-    fn a_sound_building_passes() {
-        let w = world(vec![room("lobby", false, &["lift"]), room("lift", false, &["lobby"]), room("roof", true, &["lift"])]);
+    fn a_sound_site_passes() {
+        let w = world(vec![
+            page("home", "Hi. See [my work](/work), [as text](/work.txt), [its source](/work.src) or [everything](/all)."),
+            page("work", "I work. [Home](/) and [home again](/index.md)"),
+        ]);
         assert_eq!(check(&w), Vec::<String>::new());
     }
 
     #[test]
-    fn a_door_into_the_hidden_room_is_caught() {
-        let w = world(vec![room("lobby", false, &["roof"]), room("roof", true, &["lobby"])]);
-        assert!(check(&w).iter().any(|p| p.contains("no way in")), "{:?}", check(&w));
+    fn broken_links_and_missing_pages_are_caught() {
+        let w = world(vec![page("work", "See [this](/nowhere) and [that](/work#top).")]);
+        let problems = check(&w);
+        assert!(problems.iter().any(|p| p.contains("no page with id \"home\"")));
+        assert!(problems.iter().any(|p| p.contains("/nowhere")));
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(check(&world(vec![page("home", "x"), page("search", "x")])).iter().any(|p| p.contains("already taken")));
+        assert!(check(&world(vec![page("home", "x"), page("home", "y")])).iter().any(|p| p.contains("share an id")));
     }
 
     #[test]
-    fn an_accidental_orphan_is_caught() {
-        let w = world(vec![
-            room("lobby", false, &["lift"]),
-            room("lift", false, &["lobby"]),
-            room("roof", true, &["lift"]),
-            room("attic", false, &["lobby"]),
-        ]);
-        let problems = check(&w);
-        assert!(problems.iter().any(|p| p.contains("attic")), "{problems:?}");
-    }
-
-    #[test]
-    fn dangling_doors_dead_ends_and_missing_credits_are_caught() {
-        let mut cellar = room("cellar", false, &[]);
-        cellar.front.sources.clear();
-        let w = world(vec![room("lobby", false, &["cellar", "nowhere"]), cellar, room("roof", true, &["lobby"])]);
-        let problems = check(&w);
-        assert!(problems.iter().any(|p| p.contains("does not exist")));
-        assert!(problems.iter().any(|p| p.contains("no way out")));
-        assert!(problems.iter().any(|p| p.contains("no sources")));
-        assert!(problems.iter().any(|p| p.contains("no way back")));
+    fn nothing_unconfirmed_can_be_published() {
+        let mut w = world(vec![page("home", "Hi.")]);
+        w.open.push(Open { file: "pages/home.md".into(), line: 9, note: String::new(), text: "I swim.".into() });
+        assert_eq!(check(&w), Vec::<String>::new(), "a draft may wait");
+        w.site.draft = false;
+        assert!(check(&w).iter().any(|p| p.contains("still waiting for their author")));
+        w.open.clear();
+        assert_eq!(check(&w), Vec::<String>::new());
     }
 }

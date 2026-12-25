@@ -13,68 +13,43 @@ pub fn rust(world: &World) -> String {
     writeln!(o, "// Generated from content/ by the press. Do not edit.").unwrap();
     writeln!(
         o,
-        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, hn_user: {}, bluesky_did: {}, whereabouts: {}, links: &[{}], floors: &[{}] }};",
+        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, draft: {}, guestbook: {}, waiting: {}, nfo: {}, links: &[{}] }};",
         lit(&s.name),
         lit(&s.tagline),
         lit(&s.base_url),
         lit(&s.email),
-        lit(&s.hn_user),
-        lit(&s.bluesky_did),
-        s.whereabouts,
+        s.draft,
+        s.guestbook,
+        world.open.len(),
+        lit(&s.nfo),
         s.links.iter().map(|l| format!("Link {{ label: {}, url: {} }}", lit(&l.label), lit(&l.url))).collect::<Vec<_>>().join(", "),
-        s.floors.iter().map(|f| format!("Floor {{ id: {}, name: {} }}", lit(&f.id), lit(&f.name))).collect::<Vec<_>>().join(", "),
     )
     .unwrap();
-    writeln!(o, "pub static ROOMS: &[Room] = &[").unwrap();
-    for r in &world.rooms {
-        let f = &r.front;
-        writeln!(o, "    Room {{").unwrap();
+    writeln!(o, "pub static PAGES: &[Page] = &[").unwrap();
+    for p in &world.pages {
+        let f = &p.front;
+        writeln!(o, "    Page {{").unwrap();
         writeln!(
             o,
-            "        id: {}, title: {}, floor: {}, blurb: {}, does: {}, updated: {}, hidden: {}, number: {}, hanger: {},",
+            "        id: {}, title: {}, summary: {}, updated: {}, unlisted: {}, status: {},",
             lit(&f.id),
             lit(&f.title),
-            lit(&f.floor),
-            lit(&f.blurb),
-            lit(&f.does),
+            lit(&f.summary),
             lit(&f.updated),
-            f.hidden,
-            lit(&f.number),
-            lit(&f.hanger)
+            f.unlisted,
+            f.status
         )
         .unwrap();
-        writeln!(o, "        markdown: {},", lit(&r.markdown)).unwrap();
-        writeln!(o, "        html: {},", lit(&r.html)).unwrap();
-        writeln!(o, "        text: {},", lit(&r.text)).unwrap();
+        writeln!(o, "        source: {},", lit(&p.source)).unwrap();
+        writeln!(o, "        markdown: {},", lit(&p.markdown)).unwrap();
+        writeln!(o, "        html: {},", lit(&p.html)).unwrap();
+        writeln!(o, "        text: {},", lit(&p.text)).unwrap();
         writeln!(
             o,
-            "        doors: &[{}],",
-            f.doors.iter().map(|d| format!("Door {{ to: {}, label: {} }}", lit(&d.to), lit(&d.label))).collect::<Vec<_>>().join(", ")
-        )
-        .unwrap();
-        writeln!(
-            o,
-            "        things: &[{}],",
-            r.things
+            "        checks: &[{}],",
+            f.checks
                 .iter()
-                .map(|t| format!(
-                    "Thing {{ id: {}, name: {}, markdown: {}, html: {}, text: {} }}",
-                    lit(&t.id),
-                    lit(&t.name),
-                    lit(&t.markdown),
-                    lit(&t.html),
-                    lit(&t.text)
-                ))
-                .collect::<Vec<_>>()
-                .join(", ")
-        )
-        .unwrap();
-        writeln!(
-            o,
-            "        sources: &[{}],",
-            f.sources
-                .iter()
-                .map(|x| format!("Source {{ label: {}, url: {}, date: {} }}", lit(&x.label), lit(&x.url), lit(&x.date)))
+                .map(|c| format!("Check {{ claim: {}, run: {}, expect: {} }}", lit(&c.claim), lit(&c.run), lit(&c.expect)))
                 .collect::<Vec<_>>()
                 .join(", ")
         )
@@ -82,17 +57,32 @@ pub fn rust(world: &World) -> String {
         writeln!(o, "    }},").unwrap();
     }
     writeln!(o, "];").unwrap();
-    writeln!(o, "pub static QUESTIONS: &[Question] = &[").unwrap();
-    for q in &world.questions {
+    writeln!(o, "pub static LISTS: &[List] = &[").unwrap();
+    for l in &world.lists {
         writeln!(
             o,
-            "    Question {{ id: {}, ask: {}, answers: &[{}], room: {} }},",
-            lit(&q.id),
-            lit(&q.ask),
-            q.answers.iter().map(|a| lit(a)).collect::<Vec<_>>().join(", "),
-            lit(&q.room)
+            "    List {{ id: {}, title: {}, items: &[{}] }},",
+            lit(&l.id),
+            lit(&l.title),
+            l.items
+                .iter()
+                .map(|i| format!(
+                    "Item {{ name: {}, note: {}, url: {}, date: {}, unconfirmed: {} }}",
+                    lit(&i.name),
+                    lit(&i.note),
+                    lit(&i.url),
+                    lit(&i.date),
+                    i.unconfirmed
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
         )
         .unwrap();
+    }
+    writeln!(o, "];").unwrap();
+    writeln!(o, "pub static WAITING: &[Waiting] = &[").unwrap();
+    for w in &world.open {
+        writeln!(o, "    Waiting {{ file: {}, line: {}, note: {}, text: {} }},", lit(&w.file), w.line, lit(&w.note), lit(&w.text)).unwrap();
     }
     writeln!(o, "];").unwrap();
     o

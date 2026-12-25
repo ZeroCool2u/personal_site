@@ -1,4 +1,4 @@
-//! The building: every room, the doors between them, and the things in them.
+//! The site: every page and every list of links.
 //!
 //! All of it is static data, written by a person in `content/` and compiled in at build time.
 //! Nothing in here is computed per request.
@@ -9,11 +9,14 @@ pub struct Site {
     pub tagline: &'static str,
     pub base_url: &'static str,
     pub email: &'static str,
-    pub hn_user: &'static str,
-    pub bluesky_did: &'static str,
-    pub whereabouts: bool,
+    /// True until the author says the site is ready. A draft says so on every page.
+    pub draft: bool,
+    pub guestbook: bool,
+    /// How many passages are still waiting for the author to confirm them.
+    pub waiting: usize,
+    /// The release card, as written. See `live::nfo`.
+    pub nfo: &'static str,
     pub links: &'static [Link],
-    pub floors: &'static [Floor],
 }
 
 #[derive(Debug)]
@@ -23,143 +26,110 @@ pub struct Link {
 }
 
 #[derive(Debug)]
-pub struct Floor {
-    pub id: &'static str,
-    pub name: &'static str,
-}
-
-#[derive(Debug)]
-pub struct Room {
+pub struct Page {
     pub id: &'static str,
     pub title: &'static str,
-    pub floor: &'static str,
-    pub blurb: &'static str,
-    pub does: &'static str,
+    pub summary: &'static str,
     pub updated: &'static str,
-    pub hidden: bool,
-    /// The number on the door, and the card hanging from its handle.
-    pub number: &'static str,
-    pub hanger: &'static str,
+    pub unlisted: bool,
+    /// The HTTP status this page is served with.
+    pub status: u16,
+    /// The file as it was typed, front matter included. This is what "view source" shows.
+    pub source: &'static str,
     pub markdown: &'static str,
     pub html: &'static str,
     pub text: &'static str,
-    pub doors: &'static [Door],
-    pub things: &'static [Thing],
-    pub sources: &'static [Source],
+    pub checks: &'static [Check],
+}
+
+/// A claim with a command that checks it.
+#[derive(Debug)]
+pub struct Check {
+    pub claim: &'static str,
+    pub run: &'static str,
+    pub expect: &'static str,
 }
 
 #[derive(Debug)]
-pub struct Door {
-    pub to: &'static str,
-    pub label: &'static str,
-}
-
-#[derive(Debug)]
-pub struct Thing {
+pub struct List {
     pub id: &'static str,
-    pub name: &'static str,
-    pub markdown: &'static str,
-    pub html: &'static str,
-    pub text: &'static str,
+    pub title: &'static str,
+    pub items: &'static [Item],
 }
 
 #[derive(Debug)]
-pub struct Source {
-    pub label: &'static str,
+pub struct Item {
+    pub name: &'static str,
+    pub note: &'static str,
     pub url: &'static str,
     pub date: &'static str,
+    pub unconfirmed: bool,
 }
 
-/// A question whose answer can be read somewhere in the building.
+/// A passage somebody else drafted that the author has not confirmed yet.
 #[derive(Debug)]
-pub struct Question {
-    pub id: &'static str,
-    pub ask: &'static str,
-    pub answers: &'static [&'static str],
-    pub room: &'static str,
+pub struct Waiting {
+    pub file: &'static str,
+    pub line: usize,
+    pub note: &'static str,
+    pub text: &'static str,
 }
 
 include!(concat!(env!("OUT_DIR"), "/world.rs"));
 
-pub fn question(id: &str) -> Option<&'static Question> {
-    QUESTIONS.iter().find(|q| q.id == id)
+/// The page at `/`.
+pub const ENTRANCE: &str = "home";
+
+/// Addresses that are not content files but still come in every format.
+pub const NEGOTIATED: &[&str] = &["/all", "/search", "/todo", "/duck", "/guestbook", "/guestbook/sign"];
+
+pub fn page(id: &str) -> Option<&'static Page> {
+    PAGES.iter().find(|p| p.id == id)
 }
 
-/// The room every visitor starts in.
-pub const ENTRANCE: &str = "lobby";
-
-pub fn room(id: &str) -> Option<&'static Room> {
-    ROOMS.iter().find(|r| r.id == id)
+pub fn entrance() -> &'static Page {
+    page(ENTRANCE).expect("the press guarantees a home page")
 }
 
-pub fn entrance() -> &'static Room {
-    room(ENTRANCE).expect("the press guarantees a lobby")
+pub fn list(id: &str) -> Option<&'static List> {
+    LISTS.iter().find(|l| l.id == id)
 }
 
-impl Room {
-    /// Site-relative address. The lobby lives at `/`.
+impl Page {
+    /// Site-relative address. The home page lives at `/`.
     pub fn path(&self) -> String {
         if self.id == ENTRANCE { "/".to_string() } else { format!("/{}", self.id) }
     }
-
-    pub fn thing(&self, id: &str) -> Option<&'static Thing> {
-        self.things.iter().find(|t| t.id == id)
-    }
-
-    pub fn floor_name(&self) -> &'static str {
-        SITE.floors.iter().find(|f| f.id == self.floor).map(|f| f.name).unwrap_or(self.floor)
-    }
 }
 
-/// Rooms listed in the directory: everything except the one with no way in.
-pub fn listed() -> impl Iterator<Item = &'static Room> {
-    ROOMS.iter().filter(|r| !r.hidden)
+/// Pages in the menu, in order.
+pub fn listed() -> impl Iterator<Item = &'static Page> {
+    PAGES.iter().filter(|p| !p.unlisted)
 }
 
-/// Resolve a site path (already stripped of any format suffix) to a room and, optionally, a thing in it.
-pub fn resolve(path: &str) -> Option<(&'static Room, Option<&'static Thing>)> {
+/// Resolve a site path (already stripped of any format suffix) to a page.
+pub fn resolve(path: &str) -> Option<&'static Page> {
     let trimmed = path.trim_matches('/');
-    if trimmed.is_empty() {
-        return Some((entrance(), None));
-    }
-    let mut parts = trimmed.splitn(2, '/');
-    let room = room(parts.next()?)?;
-    match parts.next() {
-        None => Some((room, None)),
-        Some(thing) => room.thing(thing).map(|t| (room, Some(t))),
-    }
+    if trimmed.is_empty() || trimmed == "index" { Some(entrance()) } else { page(trimmed) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
-
-    #[test]
-    fn exactly_one_room_has_no_way_in() {
-        let destinations: BTreeSet<&str> = ROOMS.iter().flat_map(|r| r.doors.iter().map(|d| d.to)).collect();
-        let orphans: Vec<&str> = ROOMS.iter().map(|r| r.id).filter(|id| !destinations.contains(id) && *id != ENTRANCE).collect();
-        assert_eq!(orphans.len(), 1, "rooms with no way in: {orphans:?}");
-        assert!(room(orphans[0]).unwrap().hidden);
-    }
-
-    #[test]
-    fn every_door_leads_somewhere() {
-        for r in ROOMS {
-            assert!(!r.doors.is_empty(), "{} has no way out", r.id);
-            for d in r.doors {
-                assert!(room(d.to).is_some(), "{} has a door to nowhere: {}", r.id, d.to);
-            }
-        }
-    }
 
     #[test]
     fn paths_resolve() {
-        assert_eq!(resolve("/").unwrap().0.id, ENTRANCE);
-        assert_eq!(resolve("").unwrap().0.id, ENTRANCE);
-        assert!(resolve("/no-such-room").is_none());
-        for r in ROOMS {
-            assert_eq!(resolve(&r.path()).unwrap().0.id, r.id);
+        assert_eq!(resolve("/").unwrap().id, ENTRANCE);
+        assert_eq!(resolve("").unwrap().id, ENTRANCE);
+        assert!(resolve("/no-such-page").is_none());
+        for p in PAGES {
+            assert_eq!(resolve(&p.path()).unwrap().id, p.id);
         }
+    }
+
+    #[test]
+    fn a_site_that_is_not_a_draft_has_nothing_waiting() {
+        assert!(SITE.draft || SITE.waiting == 0);
+        assert_eq!(SITE.waiting, WAITING.len());
     }
 }

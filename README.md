@@ -1,54 +1,57 @@
 # theolinnemann.com
 
-Theo Linnemann's personal site, built as a small imaginary hotel. Each room is a page, each
-door is a link, and everything he says in it is quoted word for word with a dated link to
-where he said it.
+A small personal site: a handful of pages written in the first person, served by a Rust
+(nightly) program compiled to WebAssembly and run on a Cloudflare Worker. No JavaScript
+reaches the browser.
 
-It is written in Rust (nightly), compiled to WebAssembly and served by one Cloudflare Worker.
-Pages need no JavaScript. Every address answers in HTML, Markdown, plain text or JSON, and
-the same rooms are available to agents over the Model Context Protocol at `/mcp`.
+## Changing what it says
+
+Every word a visitor reads is in `content/`.
+
+- `content/pages/*.md` — one file per page: a few lines of settings between `+++` lines, then Markdown.
+- `content/lists/links.toml` — the links on the Reading page. Adding one is four lines.
+- `content/site.toml` — name, tagline, the links in the footer, and two switches (`draft`, `guestbook`).
+- `content/site.nfo` — the release card at `/site.nfo`.
+
+A paragraph that begins with `[THEO]` or `[THEO: a note]` was drafted by somebody else and is
+waiting for its author. On the site it is marked "not confirmed". To keep it, delete the
+marker. To drop it, delete the paragraph.
+
+```sh
+cargo run -p press --features export -- todo content    # what is still waiting
+cargo run -p press --features export -- check content   # is the content sound
+```
+
+While `draft = true` the site says it is a draft on every page and asks not to be indexed.
+The build refuses `draft = false` while anything is still waiting, so nothing unconfirmed
+can be published by accident.
+
+## What a page gets for free
+
+- Four renderings: HTML, Markdown (`.md`), plain text (`.txt`) and JSON (`.json`), chosen by the `Accept` header or the suffix.
+- Its source at `.src`, exactly as typed.
+- Its own weight in bytes, stated on the page and counted to the byte, with an offer to optimise it away.
+- A hit counter.
+- A place in `/theo.sqlite` (the whole site as one SQLite file, served with Range support), the feed, the sitemap, `llms.txt`, and the MCP endpoint at `/mcp`.
+- `?baud=2400` (the page at modem speed) and `?theme=2001` (green phosphor).
 
 ## Layout
 
-| Path | What it is |
-|---|---|
-| `content/` | The building. One Markdown file per room, with its doors, things and sources in the header. This is the only place the site's words live. |
-| `crates/press` | Reads `content/`, checks it, and renders it. The build fails if a room cannot be reached, if a quotation has no dated source, or if the building's own prose slips into the first person. Also writes the offline edition, `theo.sqlite`. |
-| `crates/core` | Everything that is not I/O: content negotiation, the four renderings, the lift diagram, the MCP protocol, the fortune bowl, the modem arithmetic. Plain Rust, tested with `cargo test`. |
-| `crates/site` | The Worker: routing, headers, and a small D1 database for the flight log, the Study Hall wall and the counters. |
-| `worker/`, `vite.config.ts`, `cloudflare.config.ts` | The two-line shim and configuration that hand the compiled module to Cloudflare. |
-| `legacy/` | The 2019 site, kept because the new one quotes it. |
+- `crates/press` — reads `content/`, checks it (broken links, missing pages, voice rules, the draft rule), renders it, and writes the SQLite file. Runs at build time.
+- `crates/core` — everything about the site that is not I/O: renderers, content negotiation, MCP, the guestbook's rules, the arithmetic of a page that states its own weight. Plain Rust; `cargo test` runs it on a laptop.
+- `crates/site` — the Worker: routing, D1 (hit counts and the guestbook), headers.
+- `legacy/` — the 2019 site, kept for reference.
 
-## Working on it
+## Building and deploying
 
-```bash
-cargo test                      # the press and the core, on your own machine
-cargo run -p press -- check content
-cargo run -p core --example preview -- target/preview   # every room as a static HTML file
-./scripts/build-rust.sh         # offline edition, then the Worker as WebAssembly
-cf deploy --secrets-file .secrets.env
+```sh
+cargo test -p press -p core
+./scripts/build-rust.sh                                   # press, SQLite file, wasm
+WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside the real site
 ```
 
-`.secrets.env` holds `TOKEN_SECRET` (signs Study Hall question tokens) and `ADMIN_SECRET`
-(removes a note from the wall). It is not in the repository.
+`ADMIN_SECRET` lets the owner remove a guestbook entry:
 
-## Rules the build enforces
-
-- Exactly one room has no door leading to it, and it is the only room missing from the directory.
-- Every other room can be reached from the lobby and can get back to it.
-- Every quotation ends with a dated link. Typos in quotations are his and are kept.
-- The building speaks in the third person. Only he says "I", and only inside quotation marks.
-- A GET never publishes anything. The four things that change something (a wave in the
-  hangar, a note in Study Hall, the front desk bell, the balcony's like button) are POSTs, or
-  MCP tools that say so.
-- The offline edition is reopened after it is written and compared with the site, room by room.
-
-## Things to try
-
-```bash
-curl https://www.theolinnemann.com/                 # Markdown, by default, for anything that is not a browser
-curl -i https://www.theolinnemann.com/ | head -20   # read the headers
-curl https://www.theolinnemann.com/fortune
-curl -N 'https://www.theolinnemann.com/wire?baud=14.4k'
-curl -sO https://www.theolinnemann.com/theo.sqlite && sqlite3 theo.sqlite 'SELECT readme FROM edition'
+```sh
+curl -X POST https://HOST/guestbook/remove -H "Authorization: Bearer $ADMIN_SECRET" -d 'n=12&reason=spam'
 ```

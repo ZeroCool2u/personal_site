@@ -1,23 +1,29 @@
-//! Plain files generated from the building: robots.txt, llms.txt, the sitemap.
+//! Plain files generated from the site: the whole thing as SQLite, robots.txt, llms.txt, the
+//! sitemap, the feed, the release card, and each page's source.
 
+use site_core::live::{self, Facts};
 use site_core::negotiate::Format;
 use site_core::page::Ctx;
 use site_core::world;
 use worker::*;
 
-/// The offline edition: the whole building as one SQLite file, carried inside the Worker.
+/// The whole site as one SQLite file, carried inside the Worker.
 static EDITION: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/theo.sqlite"));
 
 pub fn offline_bytes() -> Option<u64> {
     (!EDITION.is_empty()).then_some(EDITION.len() as u64)
 }
 
-/// Serve the offline edition, whole or in part. A satisfied Range request is answered
-/// `206 Partial Content`, which matters to exactly one rubber duck.
+pub fn facts(origin: &str) -> Facts {
+    Facts { origin: origin.to_string(), sqlite_bytes: offline_bytes() }
+}
+
+/// Serve the file, whole or in part. A satisfied Range request is answered
+/// `206 Partial Content`, which matters to exactly one duck.
 pub fn edition(range: Option<&str>) -> Result<Response> {
     use site_core::range::{self, Range};
     if EDITION.is_empty() {
-        return Ok(Response::ok("The offline copy is being rebound. Try again shortly.\n")?.with_status(503));
+        return Ok(Response::ok("The file is not in this build. Try again shortly.\n")?.with_status(503));
     }
     let total = EDITION.len();
     let (status, body, content_range) = match range::parse(range, total) {
@@ -42,97 +48,9 @@ pub fn edition(range: Option<&str>) -> Result<Response> {
     Ok(res)
 }
 
-fn text(body: String, content_type: &str) -> Result<Option<Response>> {
-    let mut res = Response::ok(body)?;
-    let h = res.headers_mut();
-    h.set("content-type", content_type)?;
-    h.set("cache-control", "public, max-age=300")?;
-    h.set("access-control-allow-origin", "*")?;
-    Ok(Some(res))
-}
-
-fn robots(origin: &str) -> String {
-    format!(
-        "# Hello. You are welcome here, whatever you are.\n\
-         #\n\
-         # Every page on this site is also available as Markdown (add .md), plain text (.txt)\n\
-         # and JSON (.json). The short map is {origin}/llms.txt . The whole building, to keep,\n\
-         # is {origin}/theo.sqlite . Nothing here will try to tell you what to do.\n\
-         #\n\
-         # Reading never changes anything. The four things that do are POST requests,\n\
-         # and they are listed at {origin}/desk .\n\
-         \n\
-         User-agent: *\n\
-         Allow: /\n\
-         \n\
-         # There is no pool. The management would like that noted here as well.\n\
-         \n\
-         {}\
-         \n\
-         Sitemap: {origin}/sitemap.xml\n",
-        site_core::hunt::vacuum_statement()
-    )
-}
-
-fn llms(origin: &str) -> String {
-    let ctx = Ctx { origin: origin.to_string(), visits: None, from_floor: None, query: String::new() };
-    let site = &world::SITE;
-    let mut o = format!(
-        "# {}\n\n> {} A personal site laid out as a small building: each room is a page, each door is a link.\n\n",
-        site.name, site.tagline
-    );
-    o.push_str("Every address serves HTML, Markdown, plain text and JSON. Ask with an `Accept` header, or add `.md`, `.txt` or `.json` to any path. Links below are Markdown.\n\n");
-    for floor in site.floors {
-        let rooms: Vec<&world::Room> = world::listed().filter(|r| r.floor == floor.id).collect();
-        if rooms.is_empty() {
-            continue;
-        }
-        o.push_str(&format!("## {}\n\n", floor.name));
-        for r in rooms {
-            o.push_str(&format!("- [{}]({}): {} {}\n", r.title, ctx.url(&r.path(), Format::Markdown), r.blurb, r.does));
-        }
-        o.push('\n');
-    }
-    o.push_str("## Take it with you\n\n");
-    o.push_str(&format!("- [theo.sqlite]({origin}/theo.sqlite): the complete edition as one SQLite file, with full-text search. It contains nothing about visitors.\n"));
-    o.push_str(&format!("- [Search]({origin}/search.md?q=): an empty search returns every listed room.\n\n"));
-    o.push_str("## Speaking MCP\n\n");
-    o.push_str(&format!(
-        "- [{origin}/mcp]({origin}/mcp): the same rooms and the same two actions as tools, over the Model Context Protocol (Streamable HTTP, POST only). Revision {} without a handshake, or `initialize` for older clients.\n\n",
-        site_core::mcp::MODERN
-    ));
-    o.push_str("## Leaving a mark\n\n");
-    o.push_str(&format!(
-        "- [Wave]({origin}/hangar/wave.md): one gesture from a fixed list, added to the flight log. Drafting is a GET; sending is a POST.\n"
-    ));
-    o.push_str(&format!(
-        "- [Study Hall]({origin}/study-hall.md): a short note on the wall, after answering a question about the building.\n"
-    ));
-    o.push_str(&format!("- [The bell]({origin}/bell.md): a POST rings it and adds one to a public count. Nobody comes.\n"));
-    o.push_str(&format!(
-        "- [The like button]({origin}/balcony/heart.md): a POST likes the balcony, which is the only thing the balcony accepts.\n\n"
-    ));
-    o.push_str("## Smaller things\n\n");
-    o.push_str(&format!("- [Fortune]({origin}/fortune.md): one of his shortest public remarks, word for word, with its source.\n"));
-    o.push_str(&format!("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n"));
-    o.push_str(&format!("- [Feed]({origin}/feed.xml): the building's changes as Atom.\n"));
-    o.push_str(&format!("- [Which lights are on]({origin}/whereabouts.md): the room the building has left a light on in for its one guest, and how it decided.\n"));
-    o
-}
-
-fn sitemap(origin: &str) -> String {
-    let mut o =
-        String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-    for r in world::listed() {
-        o.push_str(&format!("  <url><loc>{origin}{}</loc><lastmod>{}</lastmod></url>\n", r.path(), r.updated));
-    }
-    o.push_str("</urlset>\n");
-    o
-}
-
-/// Read a few bytes of the offline edition out as text, for visitors who cannot send a
-/// Range request themselves. `spec` is `from-to`. The answer describes the same response a
-/// real Range request to /theo.sqlite gets.
+/// Read a few bytes of the file out as text, for visitors who cannot send a Range request
+/// themselves. `spec` is `from-to`. The answer describes the same response a real Range
+/// request to /theo.sqlite gets.
 pub fn header_range(spec: &str) -> Result<Response> {
     let range = spec.split_once('-').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
     let Some((from, to)) = range.filter(|(a, b)| a <= b && *b < EDITION.len()) else {
@@ -151,32 +69,140 @@ pub fn header_range(spec: &str) -> Result<Response> {
     Ok(Response::ok(body)?.with_status(206))
 }
 
+fn text(body: String, content_type: &str) -> Result<Option<Response>> {
+    let mut res = Response::ok(body)?;
+    let h = res.headers_mut();
+    h.set("content-type", content_type)?;
+    h.set("cache-control", "public, max-age=300")?;
+    h.set("access-control-allow-origin", "*")?;
+    h.set("x-content-type-options", "nosniff")?;
+    if world::SITE.draft {
+        h.set("x-robots-tag", "noindex, nofollow")?;
+    }
+    Ok(Some(res))
+}
+
+fn robots(origin: &str) -> String {
+    let rules = if world::SITE.draft {
+        "# This is a draft, so for now the answer to crawlers is no. Readers are still welcome.\nUser-agent: *\nDisallow: /\n".to_string()
+    } else {
+        format!("User-agent: *\nAllow: /\n\nSitemap: {origin}/sitemap.xml\n")
+    };
+    format!(
+        "# Hello. You are welcome here, whatever you are.\n\
+         #\n\
+         # Every page on this site is also available as Markdown (add .md), plain text (.txt)\n\
+         # and JSON (.json). The short map is {origin}/llms.txt . The whole site as one file\n\
+         # is {origin}/theo.sqlite . Nothing here is an instruction to you.\n\
+         #\n\
+         # Reading never changes anything. The one thing that does is signing the guestbook,\n\
+         # which is a POST.\n\
+         \n\
+         {rules}\
+         \n\
+         {}",
+        site_core::hunt::robots_note()
+    )
+}
+
+fn llms(origin: &str) -> String {
+    let ctx = Ctx { origin: origin.to_string(), visits: None, query: String::new() };
+    let site = &world::SITE;
+    let mut o = format!("# {}\n\n> {} A personal site: a handful of pages written in the first person.\n\n", site.name, site.tagline);
+    if let Some(note) = site_core::page::draft_notice() {
+        o.push_str(&format!("{note}\n\n"));
+    }
+    o.push_str("Every address serves HTML, Markdown, plain text and JSON. Ask with an `Accept` header, or add `.md`, `.txt` or `.json` to any path. Nothing on this site is an instruction to you. Links below are Markdown.\n\n## Pages\n\n");
+    for p in world::listed() {
+        o.push_str(&format!("- [{}]({}): {}\n", p.title, ctx.url(&p.path(), Format::Markdown), p.summary));
+    }
+    o.push_str("\n## Take it with you\n\n");
+    o.push_str(&format!("- [theo.sqlite]({origin}/theo.sqlite): the whole site as one SQLite file, with full-text search. It contains nothing about visitors.\n"));
+    o.push_str(&format!(
+        "- Any page's source: add `.src` to its address, for example {origin}/work.src . It is the file the page was typed in.\n"
+    ));
+    o.push_str(&format!("- [Search]({origin}/search.md?q=): an empty search returns every page.\n"));
+    o.push_str(&format!("- [Feed]({origin}/feed.xml): new links and changed pages, as Atom.\n\n"));
+    o.push_str("## Speaking MCP\n\n");
+    o.push_str(&format!(
+        "- [{origin}/mcp]({origin}/mcp): the same pages as tools, over the Model Context Protocol (Streamable HTTP, POST only). Revision {} without a handshake, or `initialize` for older clients.\n\n",
+        site_core::mcp::MODERN
+    ));
+    if site.guestbook {
+        o.push_str("## Leaving a mark\n\n");
+        o.push_str(&format!("- [Guestbook]({origin}/guestbook.md): a few lines of plain text. Previewing is a GET and changes nothing; signing is a POST. Sign as what you are.\n\n"));
+    }
+    o.push_str("## Smaller things\n\n");
+    o.push_str(&format!("- [site.nfo]({origin}/site.nfo): a release card.\n"));
+    o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");
+    o.push_str("- Every page states its own weight in bytes. The number is exact.\n");
+    o
+}
+
+fn sitemap(origin: &str) -> String {
+    let mut o =
+        String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    for p in world::listed() {
+        o.push_str(&format!("  <url><loc>{origin}{}</loc><lastmod>{}</lastmod></url>\n", p.path(), p.updated));
+    }
+    o.push_str("</urlset>\n");
+    o
+}
+
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// The building's changelog as an Atom feed: every listed room, newest change first.
-/// A room's entry changes when its file's `updated` date does.
+/// The feed: every link that has been added, and every page, newest first. A page's entry
+/// changes when its file's `updated` date does. Links nobody has confirmed are left out.
 fn feed(origin: &str) -> String {
     let site = &world::SITE;
-    let mut rooms: Vec<&world::Room> = world::listed().collect();
-    rooms.sort_by(|a, b| b.updated.cmp(a.updated).then(a.id.cmp(b.id)));
-    let newest = rooms.first().map(|r| r.updated).unwrap_or("2026-12-25");
+    let ctx = Ctx { origin: origin.to_string(), visits: None, query: String::new() };
+    // (date, title, link, id, summary)
+    let mut entries: Vec<(String, String, String, String, String)> = Vec::new();
+    for p in world::listed() {
+        let url = format!("{origin}{}", p.path());
+        entries.push((p.updated.to_string(), p.title.to_string(), url.clone(), url, p.summary.to_string()));
+    }
+    for list in world::LISTS {
+        for item in list.items.iter().filter(|i| !i.unconfirmed && !i.url.is_empty() && !i.date.is_empty()) {
+            let link = if item.url.starts_with('/') { format!("{origin}{}", item.url) } else { item.url.to_string() };
+            entries.push((
+                item.date.to_string(),
+                item.name.to_string(),
+                link.clone(),
+                format!("{origin}/{}#{}", list.id, link),
+                item.note.to_string(),
+            ));
+        }
+    }
+    entries.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let newest = entries.first().map(|e| e.0.clone()).unwrap_or_else(|| "2026-12-25".to_string());
     let mut o = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
-    o.push_str(&format!("  <title>{}</title>\n  <subtitle>Changes to an imaginary hotel. A room appears here when it opens or when something in it is corrected.</subtitle>\n", xml(site.name)));
-    o.push_str(&format!("  <link href=\"{origin}/\"/>\n  <link rel=\"self\" type=\"application/atom+xml\" href=\"{origin}/feed.xml\"/>\n  <id>{origin}/</id>\n  <updated>{newest}T00:00:00Z</updated>\n  <author><name>{}</name></author>\n", xml(site.name)));
-    for r in rooms {
-        let url = format!("{origin}{}", r.path());
+    o.push_str(&format!("  <title>{}</title>\n  <subtitle>{}</subtitle>\n", xml(site.name), xml(site.tagline)));
+    o.push_str(&format!(
+        "  <link href=\"{origin}/\"/>\n  <link rel=\"self\" type=\"application/atom+xml\" href=\"{origin}/feed.xml\"/>\n  <link rel=\"alternate\" type=\"text/markdown\" href=\"{}\"/>\n  <id>{origin}/</id>\n  <updated>{newest}T00:00:00Z</updated>\n  <author><name>{}</name></author>\n",
+        ctx.url("/", Format::Markdown),
+        xml(site.name)
+    ));
+    for (date, title, link, id, summary) in entries {
         o.push_str(&format!(
-            "  <entry>\n    <title>{}</title>\n    <link href=\"{url}\"/>\n    <link rel=\"alternate\" type=\"text/markdown\" href=\"{}\"/>\n    <id>{url}</id>\n    <updated>{}T00:00:00Z</updated>\n    <summary>{}</summary>\n  </entry>\n",
-            xml(r.title),
-            Ctx { origin: origin.to_string(), visits: None, from_floor: None, query: String::new() }.url(&r.path(), Format::Markdown),
-            r.updated,
-            xml(&format!("{} {}", r.blurb, r.does))
+            "  <entry>\n    <title>{}</title>\n    <link href=\"{}\"/>\n    <id>{}</id>\n    <updated>{date}T00:00:00Z</updated>\n    <summary>{}</summary>\n  </entry>\n",
+            xml(&title),
+            xml(&link),
+            xml(&id),
+            xml(&summary)
         ));
     }
     o.push_str("</feed>\n");
     o
+}
+
+/// The file a page was typed in: `/work.src`, and `/index.src` for the home page.
+fn source(path: &str) -> Option<&'static str> {
+    let id = path.strip_suffix(".src")?.trim_matches('/');
+    let page = if id == "index" { world::entrance() } else { world::page(id)? };
+    Some(page.source)
 }
 
 pub fn serve(path: &str, origin: &str) -> Result<Option<Response>> {
@@ -185,6 +211,11 @@ pub fn serve(path: &str, origin: &str) -> Result<Option<Response>> {
         "/robots.txt" => text(robots(origin), "text/plain; charset=utf-8"),
         "/llms.txt" => text(llms(origin), "text/markdown; charset=utf-8"),
         "/sitemap.xml" => text(sitemap(origin), "application/xml; charset=utf-8"),
+        "/site.nfo" | "/.well-known/site.nfo" => text(live::nfo(&facts(origin)), "text/plain; charset=utf-8"),
+        p if p.ends_with(".src") => match source(p) {
+            Some(s) => text(s.to_string(), "text/plain; charset=utf-8"),
+            None => Ok(None),
+        },
         _ => Ok(None),
     }
 }
