@@ -56,7 +56,7 @@ document.querySelector(".site-foot")?.prepend(foot);
 // An ink skyline on two banks. Only real windows elsewhere light the little panes.
 // Build paths at the available width so the round sun stays round on phones.
 let width=0, other=0, lights=[], lit, reflected, nOnPage=0, ys=[];
-const peg=48, knot=47;
+const peg=48, knot=47, dockX=27, dockY=50;
 function skyline() {
   let seed=1523;
   const dice=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(n*seed/4294967296);};
@@ -116,8 +116,8 @@ function skyline() {
     <path d="M${sun-10} 100h23m-32 3h27m-18 3h17" stroke="var(--beam)" fill="none" stroke-width="1.4"/>
     <path class="fw-reflect" stroke-width="1.2" stroke="var(--light)" opacity=".81"/>
     <g fill="var(--roof)" stroke="var(--roof)" stroke-linejoin="round">
-      <path d="M0 108V65H13V55H30V65H56V108ZM0 65H58M2 70H56" stroke-width="2"/>
-      <path d="M13 54H30V58H13zM18 54V25M9 29H28M10 36H26M15 39H24"/>
+      <path d="M0 108V65H56V108ZM0 65H58M2 70H56" stroke-width="2"/>
+      <path d="M6 64V61H41V64ZM11 61L20 55L27 61Z"/>
       <path d="M48 66V47M44 54H52M${edge} 80V40" stroke-width="3"/>
       <path d="M${w-49} 108V80H${w}V108Z"/>
       <g transform="translate(${w-17} 53)">
@@ -141,19 +141,18 @@ function illuminate(){
   path(reflected,on.slice(0,20).map(({x},i)=>`M${x-1} ${100+i%7}h3`).join(""));
 }
 
-// Each fold has the same vertices in both poses. From the side, the breast
-// becomes the keel and the beak tucks into the nose. During a bank the two
-// wings foreshorten in opposite directions.
+// The orange plane rests on a launch rail. Only readers perch on the wire.
+// Each facet tips into the side view as the dart crosses the river.
 const paperShape=[
-  //     perch                              glide
-  ["back", [-7,-9, -2,-33, 10,-8],        [-14,0, -24,-14, 28,0]],
-  ["top",  [-25,-18, -8,-11, 2,-1],       [-21,-8, -4,-4, 28,0]],
-  ["fold", [-25,-18, -12,-6, 2,-1],       [-21,-8, -15,0, 28,0]],
-  ["front",[0,-1, 14,-24, 16,-18, 10,-6],[-13,0, 28,0, 24,1, -9,8]],
-  ["top",  [14,-24, 22,-19, 15,-19],      [21,-1, 28,0, 21,1]],
-  ["back", [0,0, -12,-7, 10,-10],         [-10,8, -14,0, 28,0]],
-  ["front",[-5,-6, -17,-29, 10,-10],      [-13,0, -21,14, 28,0]],
-  ["top",  [-17,-29, 2,-9, 10,-10],       [-21,14, -6,5, 28,0]]
+  //      roof                              flight
+  ["back", [-22,-6, -7,-1, 20,-20],       [-14,0, -24,-14, 28,0]],
+  ["top",  [-22,-6, -8,0, 20,-20],        [-21,-8, -4,-4, 28,0]],
+  ["fold", [-8,0, -7,10, 20,-20],         [-21,-8, -15,0, 28,0]],
+  ["front",[-7,10, 20,-20, 19,-18, 0,3], [-13,0, 28,0, 24,1, -9,8]],
+  ["top",  [18,-18, 20,-20, 19,-18],     [21,-1, 28,0, 21,1]],
+  ["back", [-7,10, -4,0, 20,-20],        [-10,8, -14,0, 28,0]],
+  ["front",[-4,0, 8,9, 20,-20],           [-13,0, -21,14, 28,0]],
+  ["top",  [8,9, 8,9, 20,-20],            [-21,14, -6,5, 28,0]]
 ];
 function paper(parent) {
   const g=svg("g",{"stroke-linejoin":"round",stroke:"var(--edge)","stroke-width":.88},parent);
@@ -299,9 +298,9 @@ function updateControls(){
   if(form)form.hidden=online;
   stack.replaceChildren();
   for(let i=Math.min(3,queued-1);i>0;i--) {
-    svg("path",{d:`M${peg-9-i*4} 48l-7 -14 17 13z`,fill:i%2?"#ffdf98":"#ea9858"},stack);
+    svg("path",{d:`M${dockX-21} ${44-3*i}l37 -13 -23 19z`,fill:i%2?"#ffdf98":"#ea9858"},stack);
   }
-  // A flower on the incoming plane should only reach the peg on landing.
+  // A flower on the incoming plane should only reach the roof on landing.
   if(!flight || flight.out)resident.wear(topPlane()?.wait||0);
 }
 pass.addEventListener("blur",()=>{if(!inbox.length)foot.hidden=true;});
@@ -313,7 +312,8 @@ function status(){
     positions.textContent="";
     return;
   }
-  who.textContent=nOnPage||other ? `${nOnPage} here · ${other} elsewhere` : "Just this window";
+  const local=nOnPage ? nOnPage+" other"+(nOnPage===1?"":"s")+" here" : "Just you here";
+  who.textContent=local+(other?" · "+other+" elsewhere":"");
   const total=nOnPage+other;
   who.setAttribute("aria-label",`${who.textContent}. Who is here? ${total} other ${total===1?"window":"windows"} on this site.`);
   who.title="Swallows read this page from left to right. Windows elsewhere light the skyline.";
@@ -325,8 +325,8 @@ function here({n,ys:values,site}){
   if(!Array.isArray(values))return;
   const first=!online;
   online=true;
-  ys=values.slice(0,300).map(y=>clamp(y)).sort((a,b)=>a-b);
   nOnPage=Math.floor(clamp(n,0,300));
+  ys=values.slice(0,nOnPage).map(y=>clamp(y)).sort((a,b)=>a-b);
   const prev=other;
   other=Math.max(0,Math.floor(clamp(site,0,300))-nOnPage);
   if(prev!==other)illuminate();
@@ -386,7 +386,7 @@ function throwPlane(button){
   const held=holding!==null?now-holding:released;
   const force=round(1+2*ease((held-125)/850));
   const rect=(button===cast?sky:button).getBoundingClientRect();
-  const height=clamp((rect.top+(button===cast?knot:rect.height/2))/Math.max(1,innerHeight));
+  const height=clamp((rect.top+(button===cast?dockY:rect.height/2))/Math.max(1,innerHeight));
   const start=inbox.shift();
   holding=null;released=0;coolUntil=now+1550;
   updateControls();
@@ -424,14 +424,14 @@ window.addEventListener("blur",resetPress);
 // out as it loses speed. The returning flight banks into a short landing flare.
 function fly(f,t) {
   const {out,entry}=f;
-  const x0=peg, lift=clamp((entry.force-.2)/2.8);
+  const x0=dockX, lift=clamp((entry.force-.2)/2.8);
   const u=out?ease((t-.11)/.82):1-ease(t/.81);
   const delta=width+35-x0;
   const x=x0+u*delta;
   const end=out?38-23*lift:19+entry.height*60;
   const arc=(out?18:12)+9*lift;
-  const rise=value=>mix(knot,end,value)-arc*4*value*(1-value);
-  const slope=(end-knot-4*arc*(1-2*u))/delta;
+  const rise=value=>mix(dockY,end,value)-arc*4*value*(1-value);
+  const slope=(end-dockY-4*arc*(1-2*u))/delta;
   const fold=out?ease(t/.23):1-ease((t-.66)/.27);
   const angle=(Math.atan(slope)*180/Math.PI+(out?-8:12)*Math.sin(Math.PI*u))*fold;
   const bank=1-(out ? .48 : 1.4)*Math.pow(Math.sin(Math.PI*u),4);
@@ -476,10 +476,10 @@ function paint(now){
     if(flight.out)size=ease((p-.65)/.34);
     else size=1-ease((p-.5)/.2);
   } else if(press>.04) {
-    path(trail,`M${peg+22} ${knot-9} Q${peg+72} 9 ${peg+75+press*95} ${36-press*23}`);
+    path(trail,`M${dockX+22} ${dockY-20} Q${peg+72} 9 ${peg+75+press*95} ${36-press*23}`);
     trail.style.opacity=String(press);
   } else path(trail,"");
-  resident.pose(peg,knot+press*5+(1-size)*14,.26*press,-14*press,1,size);
+  resident.pose(dockX,dockY+press*5+(1-size)*14,.26*press,-14*press,1,size);
   const bounce=flight ? Math.sin(p*16)*Math.sin(Math.PI*p)*2.6 : 0;
   const pull=press*7;
   path(line,`M48 ${47+pull*.55}Q${(width+19)/2} ${round(43.5+2*(sag+bounce)+pull)} ${width-29} 40`);

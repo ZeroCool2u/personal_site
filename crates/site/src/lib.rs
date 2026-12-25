@@ -499,7 +499,6 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         // A page pushed past its limit shuts down to cool, whatever page it is.
         Method::Get | Method::Head if clock::throttled(v.ctx.clock) => {
             let pushed = v.ctx.clock;
-            v.ctx.clock = 1.0;
             let [what, then] = clock::shutdown(pushed);
             let doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then).links(vec![Link::new(
                 "Cool it down",

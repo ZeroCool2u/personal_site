@@ -95,11 +95,15 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     // Dry ice, if anybody has dropped some in. It lies along the bottom, behind the words.
     o.push_str(&crate::fog::layer(&ctx.fog));
     o.push_str("<div class=\"wrap\">\n");
+    let here = ctx.here(path, Format::Html).replacen(&ctx.origin, "", 1);
+    let instrument = crate::clock::control(clock, &here);
+    let stock = crate::clock::stock(clock);
     _ = write!(
         o,
-        "<header class=\"bench\">\n<span><a href=\"/\">{}</a> &middot; rust {}</span>\n<span>",
+        "<header class=\"bench\">\n<span class=\"bench-brand\"><span><a href=\"/\">{}</a><span class=\"compiler\"> &middot; rust {}</span></span>{}</span>\n<span>",
         escape(SITE.base_url.trim_start_matches("https://").trim_start_matches("www.")),
-        escape(env!("SITE_RUSTC"))
+        escape(env!("SITE_RUSTC")),
+        if stock { &instrument } else { "" }
     );
     _ = write!(
         o,
@@ -113,7 +117,6 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     }
     o.push_str(" &middot; <a href=\"/site.nfo\">.nfo</a>");
     // Two doors to the past, kept where a visitor might try them.
-    let here = ctx.here(path, Format::Html).replacen(&ctx.origin, "", 1);
     let with = |extra: &str| format!("{here}{}{extra}", if here.contains('?') { "&" } else { "?" });
     if !ctx.query.contains("theme=2001") {
         _ = write!(
@@ -132,7 +135,9 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         o.push_str(" <button type=\"button\" class=\"mist-hold\" data-sound disabled>Sound: off</button>");
     }
     o.push_str("</span>\n");
-    o.push_str(&crate::clock::control(clock, &here));
+    if !stock {
+        o.push_str(&instrument);
+    }
     o.push_str("</header>\n");
     if let Some(note) = crate::page::draft_notice() {
         _ = writeln!(

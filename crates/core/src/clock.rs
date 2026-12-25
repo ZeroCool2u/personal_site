@@ -50,10 +50,18 @@ pub fn next(clock: f32) -> f32 {
     STEPS.iter().copied().find(|s| *s > clock + 0.01).unwrap_or(LIMIT)
 }
 
+pub(crate) fn stock(clock: f32) -> bool {
+    (clock - 1.0).abs() < 0.01
+}
+
 /// The class and the speed the page's body carries, or nothing at stock speed.
 #[must_use]
 pub fn body_attrs(clock: f32) -> String {
-    if (clock - 1.0).abs() < 0.01 {
+    if throttled(clock) {
+        // The dial remembers the trip. Nothing runs at that speed.
+        return r#" class="oc-trip""#.into();
+    }
+    if stock(clock) {
         return String::new();
     }
     let heat = if clock >= 2.5 {
@@ -84,14 +92,27 @@ const FAN: &str = r##"<svg class="cpu-fan" aria-hidden="true" focusable="false" 
 /// The simulated processor has a 100 MHz bus and a stock ratio of 20.
 #[must_use]
 pub fn control(clock: f32, here: &str) -> String {
+    let temp = celsius(clock);
+    if throttled(clock) {
+        return format!(
+            r#"<div class="cpu cpu-trip" role="group" aria-label="Simulated page processor at shutdown">
+{FAN}<span class="cpu-spec"><b>CPU OFF</b><span>Thermal trip</span></span>
+<span class="cpu-rate"><b>{} · {temp}&nbsp;&deg;C</b><span>At shutdown</span></span>
+<a class="cpu-reset" href="{}" rel="nofollow">Restart at stock</a>
+</div>"#,
+            label(clock),
+            escape(here)
+        );
+    }
     let join = if here.contains('?') { '&' } else { '?' };
     let up = escape(&format!("{here}{join}clock={:.1}", next(clock)));
-    let back = if (clock - 1.0).abs() > 0.009 {
-        format!(r#" <a class="cpu-reset" href="{}" rel="nofollow" aria-label="Restore stock CPU clock">stock</a>"#, escape(here))
-    } else {
-        String::new()
-    };
-    let temp = celsius(clock);
+    if stock(clock) {
+        return format!(
+            r#"<a class="cpu-up cpu-idle" href="{up}" rel="nofollow" title="Overclock the simulated CPU from 1.0× to {}">{FAN}<b>CPU</b> 2.00 GHz <span>{temp} °C</span><strong>Overclock +</strong></a>"#,
+            label(next(clock))
+        );
+    }
+    let back = format!(r#" <a class="cpu-reset" href="{}" rel="nofollow" title="Restore stock CPU clock">stock</a>"#, escape(here));
     let level = (temp.saturating_sub(20).saturating_mul(10) / 83).clamp(1, 10);
     let leds = (0..10).map(|n| if n < level { "<i class=on></i>" } else { "<i></i>" }).collect::<String>();
     let hint = if next(clock) >= LIMIT { "Thermal trip at 3.0×" } else { "Overclock the simulated CPU" };
@@ -132,6 +153,27 @@ mod tests {
         assert!(c.contains("5.00 GHz") && c.contains("100 MHz × 50"));
         assert!(c.contains("Thermal trip") && c.contains("Simulated page processor"));
         assert_eq!(c.matches("<i class=on>").count(), 10);
+    }
+
+    #[test]
+    fn the_trip_latches_the_last_reading_and_only_offers_a_restart() {
+        for clock in [LIMIT, 4.5, 9.0] {
+            let c = control(clock, "/?h=Ss&theme=2001");
+            assert!(c.contains("CPU OFF") && c.contains(&label(clock)));
+            assert!(c.contains(&format!("{}&nbsp;&deg;C", celsius(clock))));
+            assert!(c.contains("href=\"/?h=Ss&amp;theme=2001\""));
+            assert!(!c.contains("cpu-up") && !c.contains("GHz"));
+            assert_eq!(body_attrs(clock), " class=\"oc-trip\"");
+        }
+    }
+
+    #[test]
+    fn stock_is_one_step_and_underclock_keeps_its_reset() {
+        let idle = control(1.0, "/?h=Ss&theme=2001");
+        assert!(idle.contains("cpu-idle") && idle.contains("45 °C") && idle.contains("theme=2001&amp;clock=1.5"));
+        assert!(!idle.contains("cpu-spec") && !idle.contains("cpu-reset"));
+        let slow = control(0.5, "/");
+        assert!(slow.contains("1.00 GHz") && slow.contains("cpu-reset") && !slow.contains("cpu-idle"));
     }
 
     #[test]

@@ -131,7 +131,7 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .cpu{--signal:#a5ebc9;--copper:#e4b682;flex:1 0 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem clamp(.5rem,2vw,1.1rem);
  padding:.55rem .7rem;background:linear-gradient(106deg,#193831,#162625 72%);border-radius:.32rem;box-shadow:inset 0 0 0 1px #101d1e,inset 0 0 0 3px #334744;color:#d5e7df;font:.75rem/1.4 var(--mono);font-variant-numeric:tabular-nums}
 .cpu-fan{width:2.6rem;height:2.6rem;flex:none}
-.cpu .rotor{transform-origin:20px 20px}
+.cpu-fan .rotor{transform-origin:20px 20px}
 .cpu-spec,.cpu-rate,.cpu-temp{display:grid;gap:.12rem}
 .cpu-spec b{letter-spacing:.075em;color:var(--copper)}
 .cpu b{font-weight:600}
@@ -147,18 +147,37 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .bench .cpu a:focus-visible{outline-color:white}
 .bench .cpu-up:hover{background:white;color:#132221}
 .bench .cpu-reset:hover{color:white}
+/* At stock the only instrument is the step-up key beside the domain. */
+.bench-brand{display:flex;align-items:center;flex:1 0 100%;flex-wrap:wrap;gap:.25rem;justify-content:space-between}
+.bench .cpu-idle{display:inline-flex;align-items:center;gap:.42em;padding:.18rem .42rem .18rem .22rem;
+ flex:none;white-space:nowrap;background:#1d2c2b;color:#abebca;font-weight:500;box-shadow:0 1px 0 #64746d}
+.cpu-idle .cpu-fan{width:1.35rem;height:1.35rem}
+.cpu-idle span,.cpu-idle b{color:#edc18e}
+.cpu-idle strong{color:#e4fff1;border-left:1px solid #708780;padding-left:.5em}
+.bench .cpu-idle:hover{background:#334c45;color:white;text-decoration:none}
+.bench .cpu-idle:is(:hover,:focus-visible) strong{text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){
+ .cpu-idle:is(:hover,:focus-visible) .rotor{animation:cooler 1.1s linear infinite}
+}
+@media(max-width:36rem){.bench-brand:has(.cpu-idle) .compiler{display:none}}
+@media(max-width:28rem){.cpu-idle span{display:none}}
+@media(max-width:23rem){.cpu-idle b{display:none}.bench .cpu-idle{font-size:.67rem;gap:.25em}}
+@media(max-width:21rem){.bench .cpu-idle{padding-inline:.18rem}.cpu-idle .cpu-fan{width:1rem;height:1rem}.bench-brand a:first-child{padding-inline:0}}
+.cpu-trip{--signal:#ffbd91;background:linear-gradient(105deg,#50261d,#261e1b);border-left:4px solid #d65028}
+.cpu-trip .cpu-fan{opacity:.6}
+.cpu-trip .cpu-reset{margin-left:auto}
 .oc-warm .cpu{--signal:#ffcf73}
 .oc-hot .cpu{--signal:#ff9f73;background:linear-gradient(110deg,#512718,#202526 75%)}
 @keyframes cooler{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:no-preference){
- .cpu .rotor{animation:cooler calc(1.1s / var(--clock,1)) linear 2}
+ .cpu:not(.cpu-trip) .rotor{animation:cooler calc(1.1s / var(--clock,1)) linear 2}
  .cpu:hover .rotor,.cpu:focus-within .rotor{animation-iteration-count:infinite}
 }
 @media(max-width:34rem){
  .cpu{column-gap:.62rem;row-gap:.45rem}
  .cpu-fan{width:2.15rem;height:2.15rem}
  .cpu-actions{flex-basis:100%;margin:0;gap:1rem}
- .bench .cpu-up{flex:auto;text-align:center}
+ .bench .cpu .cpu-up{flex:auto;text-align:center}
  .cpu-temp{margin-left:auto}
  .cpu-spec span,.cpu-rate span{font-size:.69rem}
  .cpu-temp i{width:.21rem}
@@ -215,7 +234,7 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .flyway .fw-cast[aria-disabled=true],.flyway .fw-cast[aria-disabled=true]::before,.fw-end .fw-pass[aria-disabled=true]{color:var(--muted);cursor:default}
 .flyway .fw-cast:hover:not([aria-disabled=true]),.fw-end .fw-pass:hover:not([aria-disabled=true]){color:var(--ink);text-decoration:underline}
 .fw-cast svg,.fw-pass svg{width:1.55em;height:1.35em;flex:none}
-.flyway .fw-count{color:var(--muted);padding:.42rem .04rem;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.flyway .fw-count{flex:auto;text-align:right;color:var(--muted);padding:.42rem .04rem;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
 .flyway .fw-count:hover{color:var(--accent);text-decoration-color:currentColor}
 .fw-receipt{font-size:.76rem;flex:1;color:var(--muted)}
 .fw-receipt:empty{display:none}
@@ -286,14 +305,22 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
   .lamp-line a,.fog-line .move,.fog-line button{flex:auto;text-align:center}
 }
 @media(max-width:22rem){
-  .bench>span:nth-child(2){font-size:.68rem}
   .cpu-spec span,.cpu-rate span{font-size:.64rem}
   .fog-line button,.fog-line .move{padding-inline:.32rem}
 }
-@media(max-width:26rem){
-  .bench>span:nth-child(2){display:flex;width:100%;gap:.18rem;justify-content:space-between;align-items:center;flex-wrap:wrap}
-  .bench>span:nth-child(2) a{padding-inline:0}
+/* Leave room for the actual controls by dropping only the interpuncts. */
+@media(max-width:34rem){
+  .bench>span:nth-child(2){display:flex;width:100%;gap:.22rem;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:0}
+  .bench>span:nth-child(2) :is(a,button){font-size:clamp(.68rem,2.94vw,.75rem);padding-inline:.04rem}
+  .bench>span:nth-child(2) button{padding-inline:.3rem}
   .bench>span:first-child{font-size:clamp(.67rem,3.1vw,.75rem)}
+}
+@media(max-width:22rem){
+  .bench>span:nth-child(2) :is(a,button){font-size:.66rem;padding-inline:0}
+}
+@media(max-width:24rem){
+  .bench>span:nth-child(2){column-gap:.04rem}
+  .bench>span:nth-child(2) button[data-sound]{min-inline-size:calc(10ch + .4rem + 2px);padding-inline:.15rem}
 }
 /* Inline in the shared CSS. The three places live in the initial HTML.
    Each can be emitted only when the corresponding feature is enabled. */
