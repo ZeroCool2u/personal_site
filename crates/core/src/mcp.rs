@@ -88,12 +88,12 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "read",
         title: "Read a page",
-        description: "Reads one page of the site as Markdown. With no page it opens the home page, which lists the others. A page can be named by its id (work), or by any address the site itself prints, such as /work.md. robots.txt, llms.txt and site.nfo can be read the same way. The reply begins with any response headers worth seeing.",
+        description: "Reads one page of the site as Markdown. With no page it opens the home page, which lists the others. A page can be named by its id (colophon), or by any address the site itself prints, such as /colophon.md. robots.txt, llms.txt and site.nfo can be read the same way. The reply begins with any response headers worth seeing.",
         read_only: true,
-        schema: || json!({ "type": "object", "properties": { "page": { "type": "string", "description": "A page id such as work or reading, or one of this site's own addresses. Defaults to the home page." } }, "additionalProperties": false }),
+        schema: || json!({ "type": "object", "properties": { "page": { "type": "string", "description": "A page id such as colophon or bit, or one of this site's own addresses. Defaults to the home page." } }, "additionalProperties": false }),
         op: |a| {
             address(arg(a, "page"), None)
-                .ok_or_else(|| "page must be a page id such as work, or one of this site's own addresses".to_string())
+                .ok_or_else(|| "page must be a page id such as colophon, or one of this site's own addresses".to_string())
         },
     },
     Tool {
@@ -117,9 +117,9 @@ pub static TOOLS: &[Tool] = &[
         title: "View a page's source",
         description: "Returns the file a page was typed in, exactly as its author wrote it: a few lines of settings and then Markdown. This is the whole of how a page is made.",
         read_only: true,
-        schema: || json!({ "type": "object", "properties": { "page": { "type": "string", "description": "A page id such as work. Defaults to the home page." } }, "additionalProperties": false }),
+        schema: || json!({ "type": "object", "properties": { "page": { "type": "string", "description": "A page id such as colophon. Defaults to the home page." } }, "additionalProperties": false }),
         op: |a| {
-            let op = address(arg(a, "page"), None).ok_or_else(|| "page must be a page id such as work".to_string())?;
+            let op = address(arg(a, "page"), None).ok_or_else(|| "page must be a page id such as colophon".to_string())?;
             let id = op.path.trim_matches('/');
             let page =
                 if id.is_empty() { world::entrance() } else { world::page(id).ok_or_else(|| format!("there is no page called {id}"))? };
@@ -344,12 +344,15 @@ pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
     if path.contains("..") || path.contains(char::is_whitespace) {
         return None;
     }
-    // A visitor holding the duck's ticket may show it, and the bit's history is the bit.
-    // Nothing else rides along.
+    // A visitor holding the duck's ticket may show it, and the bit's history is the bit,
+    // on its own page and on any page that carries its lamp. Nothing else rides along.
+    let remembers = |path: &str| {
+        crate::world::resolve(path).is_some_and(|p| p.id == crate::latch::PAGE || p.markdown.contains(crate::latch::LAMP_MARKER))
+    };
     let fields = query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
-        .filter(|(k, _)| *k == "ticket" || (*k == "h" && path == "/bit"))
+        .filter(|(k, _)| *k == "ticket" || (*k == "h" && remembers(&path)))
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
     Some(Op { post: false, path, fields })
@@ -381,6 +384,42 @@ pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
     let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
     let declared = params.get("_meta").and_then(|m| m.get(VERSION_KEY)).and_then(Value::as_str);
 
+    let name = match method {
+        "tools/call" => params.get("name").and_then(Value::as_str),
+        "resources/read" => params.get("uri").and_then(Value::as_str),
+        _ => None,
+    };
+    // The transport mirrors three values into headers, and they have to agree with the body.
+    // A caller who has one wrong usually has several, so every one is named at once.
+    let mirrored = || {
+        let mut wrong = Vec::new();
+        match headers.protocol_version.as_deref() {
+            Some(v) if v.trim() == MODERN => {}
+            Some(v) => wrong.push(format!("MCP-Protocol-Version header value '{v}' does not match body value '{MODERN}'")),
+            None => wrong.push("the MCP-Protocol-Version header is missing".to_string()),
+        }
+        match headers.method.as_deref() {
+            Some(m) if m.trim() == method => {}
+            Some(m) => wrong.push(format!("Mcp-Method header value '{m}' does not match body value '{method}'")),
+            None => wrong.push("the Mcp-Method header is missing".to_string()),
+        }
+        if let Some(body_name) = name {
+            match headers.name.as_deref().map(header_value) {
+                Some(h) if h == body_name => {}
+                Some(h) => wrong.push(format!("Mcp-Name header value '{h}' does not match body value '{body_name}'")),
+                None => wrong.push("the Mcp-Name header is missing".to_string()),
+            }
+        }
+        wrong
+    };
+    let expected = || {
+        let mut send = json!({ "MCP-Protocol-Version": MODERN, "Mcp-Method": method });
+        if let Some(n) = name {
+            send["Mcp-Name"] = json!(n);
+        }
+        json!({ "headers": send, "params._meta": { VERSION_KEY: MODERN } })
+    };
+
     // Which era is this caller in?
     let modern = match (method, declared) {
         ("initialize", _) => false,
@@ -396,66 +435,18 @@ pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
         }
         (_, None) => match headers.protocol_version.as_deref() {
             Some(MODERN) => {
-                return error(
-                    id,
-                    400,
-                    HEADER_MISMATCH,
-                    format!("Header mismatch: MCP-Protocol-Version is {MODERN} but the body's _meta carries no {VERSION_KEY}"),
-                    None,
-                );
+                let mut wrong = vec![format!("MCP-Protocol-Version is {MODERN} but the body's _meta carries no {VERSION_KEY}")];
+                wrong.extend(mirrored());
+                return error(id, 400, HEADER_MISMATCH, format!("Header mismatch: {}", wrong.join("; ")), Some(expected()));
             }
             _ => false,
         },
     };
 
-    let name = match method {
-        "tools/call" => params.get("name").and_then(Value::as_str),
-        "resources/read" => params.get("uri").and_then(Value::as_str),
-        _ => None,
-    };
-
     if modern && declared.is_some() {
-        // The transport mirrors three values into headers, and they have to agree with the body.
-        match headers.protocol_version.as_deref() {
-            Some(v) if v.trim() == MODERN => {}
-            Some(v) => {
-                return error(
-                    id,
-                    400,
-                    HEADER_MISMATCH,
-                    format!("Header mismatch: MCP-Protocol-Version header value '{v}' does not match body value '{MODERN}'"),
-                    None,
-                );
-            }
-            None => return error(id, 400, HEADER_MISMATCH, "Header mismatch: the MCP-Protocol-Version header is missing", None),
-        }
-        match headers.method.as_deref() {
-            Some(m) if m.trim() == method => {}
-            Some(m) => {
-                return error(
-                    id,
-                    400,
-                    HEADER_MISMATCH,
-                    format!("Header mismatch: Mcp-Method header value '{m}' does not match body value '{method}'"),
-                    None,
-                );
-            }
-            None => return error(id, 400, HEADER_MISMATCH, "Header mismatch: the Mcp-Method header is missing", None),
-        }
-        if let Some(body_name) = name {
-            match headers.name.as_deref().map(header_value) {
-                Some(h) if h == body_name => {}
-                Some(h) => {
-                    return error(
-                        id,
-                        400,
-                        HEADER_MISMATCH,
-                        format!("Header mismatch: Mcp-Name header value '{h}' does not match body value '{body_name}'"),
-                        None,
-                    );
-                }
-                None => return error(id, 400, HEADER_MISMATCH, "Header mismatch: the Mcp-Name header is missing", None),
-            }
+        let wrong = mirrored();
+        if !wrong.is_empty() {
+            return error(id, 400, HEADER_MISMATCH, format!("Header mismatch: {}", wrong.join("; ")), Some(expected()));
         }
     }
 
@@ -657,6 +648,11 @@ mod tests {
         assert_eq!(run("bit", json!({ "history": "SsRr" })).fields, vec![("h".to_string(), "SsRr".to_string())]);
         assert_eq!(run("read", json!({ "page": "/bit.md?h=Ss&theme=2001" })).fields, vec![("h".to_string(), "Ss".to_string())]);
         assert!(run("read", json!({ "page": "/work.md?h=Ss" })).fields.is_empty(), "a history means nothing anywhere else");
+        assert_eq!(
+            run("read", json!({ "page": "/index.md?h=Ss" })).fields,
+            vec![("h".to_string(), "Ss".to_string())],
+            "the home page carries the lamp, so it keeps the history"
+        );
         assert_eq!(run("source", json!({})), get("/index.src"));
         assert_eq!(run("search", json!({ "q": "fed" })).fields, vec![("q".to_string(), "fed".to_string())]);
         let sign = run("sign_guestbook", json!({ "text": "hello", "as": "agent", "model": "claude" }));

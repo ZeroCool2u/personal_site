@@ -124,7 +124,7 @@ fn llms(origin: &str) -> String {
     );
     _ = writeln!(
         o,
-        "- Any page's source: add `.src` to its address, for example {origin}/work.src . It is the file the page was typed in."
+        "- Any page's source: add `.src` to its address, for example {origin}/colophon.src . It is the file the page was typed in."
     );
     _ = writeln!(o, "- [Search]({origin}/search.md?q=): an empty search returns every page.");
     _ = write!(o, "- [Feed]({origin}/feed.xml): new links and changed pages, as Atom.\n\n");
@@ -133,6 +133,11 @@ fn llms(origin: &str) -> String {
         o,
         "- [{origin}/mcp]({origin}/mcp): the same pages as tools, over the Model Context Protocol (Streamable HTTP, POST only). Revision {} without a handshake, or `initialize` for older clients.\n\n",
         site_core::mcp::MODERN
+    );
+    _ = writeln!(
+        o,
+        "- A request carries the revision in its body, as `params._meta[\"io.modelcontextprotocol/protocolVersion\"]`, and three headers that repeat what the body says: `MCP-Protocol-Version`, `Mcp-Method`, and for a tool call `Mcp-Name` (the tool's name). To list the tools:\n\n      curl -s {origin}/mcp -H 'content-type: application/json' -H 'MCP-Protocol-Version: {v}' -H 'Mcp-Method: tools/list' -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{{\"_meta\":{{\"io.modelcontextprotocol/protocolVersion\":\"{v}\",\"io.modelcontextprotocol/clientCapabilities\":{{}}}}}}}}'\n",
+        v = site_core::mcp::MODERN
     );
     if site.guestbook {
         o.push_str("## Leaving a mark\n\n");
@@ -232,7 +237,7 @@ fn feed(origin: &str) -> String {
     o
 }
 
-/// The file a page was typed in: `/work.src`, and `/index.src` for the home page.
+/// The file a page was typed in: `/colophon.src`, and `/index.src` for the home page.
 fn source(path: &str) -> Option<&'static str> {
     let id = path.strip_suffix(".src")?.trim_matches('/');
     let page = if id == "index" { world::entrance() } else { world::page(id)? };

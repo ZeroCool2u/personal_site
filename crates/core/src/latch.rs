@@ -213,8 +213,10 @@ pub fn remark(run: &Run) -> String {
     said
 }
 
+/// The address of a history on `path`. The path may already carry other settings of the
+/// visitor's (the clock, the 2001 edition), and the history joins them.
 fn link(path: &str, history: &str) -> String {
-    if history.is_empty() { path.to_string() } else { format!("{path}?h={history}") }
+    if history.is_empty() { path.to_string() } else { format!("{path}{}h={history}", if path.contains('?') { '&' } else { '?' }) }
 }
 
 /// The circuit as characters, for a terminal. Each gate is drawn with its own two inputs:
@@ -505,6 +507,13 @@ pub fn place_lamp(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_history_joins_whatever_else_is_in_the_address() {
+        assert_eq!(link("/", "Ss"), "/?h=Ss");
+        assert_eq!(link("/?clock=1.5", "Ss"), "/?clock=1.5&h=Ss");
+        assert_eq!(link("/bit?theme=2001&clock=2.0", ""), "/bit?theme=2001&clock=2.0");
+    }
     use Level::{Hi, Lo, X};
 
     fn outputs(history: &str) -> (Level, Level) {

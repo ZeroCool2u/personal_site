@@ -8,7 +8,7 @@ order = 5
 [[checks]]
 claim = "Every page says what it weighs, as HTML, Markdown or plain text, and the number counts the sentence that says so."
 label = "Weigh this page"
-run = "curl -s {origin}/colophon.txt -o page.txt; tail -1 page.txt; wc -c < page.txt"
+run = "curl -s {origin}/colophon.txt -o page.txt; tail -1 page.txt | tr -dc '0-9\\n'; wc -c < page.txt; rm page.txt"
 expect = "the same number twice"
 
 [[checks]]

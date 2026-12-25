@@ -106,7 +106,7 @@ pub fn respond_doc(doc: &Doc, status: u16, v: &Visit) -> Result<Response> {
 fn not_found(v: &Visit) -> Result<Response> {
     let links: Vec<Link> = world::listed().map(|p| Link::new(p.title, p.path(), p.summary)).collect();
     let doc = Doc::new("Not found", v.path.clone())
-        .para(format!("There is nothing at {}. Nothing has been removed; it was never here. These are:", v.path))
+        .para(format!("There is nothing at {}. These are here:", v.path))
         .links(links)
         .links(vec![Link::new("Search", "/search?q=", "an empty search lists everything")]);
     respond_doc(&doc, 404, v)
@@ -307,11 +307,20 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     // in the address and nothing else.
     let has_lamp = page.markdown.contains(latch::LAMP_MARKER);
     let played = (page.id == latch::PAGE || has_lamp).then(|| latch::play(v.query.get("h").map_or("", String::as_str)));
+    // Whatever else the visitor has set comes along: changing the bit does not change the clock.
+    let carried: Vec<String> =
+        ["theme", "clock"].iter().filter_map(|k| v.query.get(*k).map(|x| format!("{k}={}", site_core::doc::encode(x)))).collect();
     let at = |ctx: &Ctx, path: &str, format: Format, history: &str| {
+        let mut pairs = carried.clone();
+        if !history.is_empty() {
+            pairs.push(format!("h={history}"));
+        }
         let base = ctx.url(path, format);
-        if history.is_empty() { base } else { format!("{base}?h={history}") }
+        if pairs.is_empty() { base } else { format!("{base}?{}", pairs.join("&")) }
     };
     let bit_url = |ctx: &Ctx, format: Format, history: &str| at(ctx, &format!("/{}", latch::PAGE), format, history);
+    // In HTML the lamp's links are relative to this page, with the same settings carried.
+    let here_path = if carried.is_empty() { page.path() } else { format!("{}?{}", page.path(), carried.join("&")) };
     let body = match v.format {
         Format::Html => html::page(page, &v.ctx),
         Format::Markdown => page::markdown(page, &v.ctx),
@@ -340,22 +349,24 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         }
     };
     let body = match &played {
-        Some((run, _)) if has_lamp => latch::place_lamp(
-            &body,
-            v.format,
-            run,
-            &page.path(),
-            |h| at(&v.ctx, &page.path(), v.format, h),
-            |h| bit_url(&v.ctx, v.format, h),
-        ),
-        Some((run, problem)) => latch::place(&body, v.format, run, problem.as_deref(), &page.path(), |h| bit_url(&v.ctx, v.format, h)),
+        Some((run, _)) if has_lamp => {
+            latch::place_lamp(&body, v.format, run, &here_path, |h| at(&v.ctx, &page.path(), v.format, h), |h| bit_url(&v.ctx, v.format, h))
+        }
+        Some((run, problem)) => latch::place(&body, v.format, run, problem.as_deref(), &here_path, |h| bit_url(&v.ctx, v.format, h)),
         None => body,
     };
     // A page may carry the line that says how much dry ice there is and lets a visitor add to it.
     let body = match v.format {
         Format::Html => body.replacen(
             "<p>{{live:fog}}</p>",
-            &fog::control_html(&v.ctx.fog, &v.ctx.here(&page.path(), Format::Html).replacen(&v.ctx.origin, "", 1)),
+            &fog::control_html(&v.ctx.fog, &{
+                // Where a browser goes back to after dropping a pellet: this page as it is now.
+                let back = v.ctx.here(&page.path(), Format::Html).replacen(&v.ctx.origin, "", 1);
+                match v.query.get("clock") {
+                    Some(c) => format!("{back}{}clock={}", if back.contains('?') { '&' } else { '?' }, site_core::doc::encode(c)),
+                    None => back,
+                }
+            }),
             1,
         ),
         Format::Json => body,
