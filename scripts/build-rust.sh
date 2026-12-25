@@ -20,6 +20,10 @@ cargo build --quiet --release -p fog --target wasm32-unknown-unknown
 mkdir -p "$root/public/static/fog"
 cp "$root/target/wasm32-unknown-unknown/release/fog.wasm" "$root/public/static/fog/fog.wasm"
 cp "$root/crates/fog/web/fog.js" "$root/public/static/fog/fog.js"
+# The live connection behind each page (who else is here, paper planes).
+mkdir -p "$root/public/static/live"
+cp "$root/crates/site/web/live.js" "$root/crates/site/web/look.js" "$root/public/static/live/"
+export SITE_LIVE_V="$(cat "$root/public/static/live/live.js" "$root/public/static/live/look.js" | cksum | cut -d' ' -f1)"
 # Its address changes whenever it does, so it can be cached for good.
 export SITE_FOG_V="$(cat "$root/public/static/fog/fog.wasm" "$root/public/static/fog/fog.js" | cksum | cut -d' ' -f1)"
 

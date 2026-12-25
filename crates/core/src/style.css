@@ -105,36 +105,79 @@ img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align
 
 .nfo{background:var(--surface);border:1px solid var(--rule);padding:1rem;font:.78rem/1.45 var(--mono);white-space:pre;overflow-x:auto}
 
-/* Dry ice. The gas is cold and heavy, so the fog lies along the bottom of the window and
-   drifts. It sits behind the words, and --fog (0 to 1) says how much of it there is. */
-:root{--fog-a:rgba(118,134,142,.55);--fog-b:rgba(255,255,255,.95)}
-@media (prefers-color-scheme:dark){:root{--fog-a:rgba(196,210,218,.26);--fog-b:rgba(255,255,255,.15)}}
-.fog{position:fixed;left:0;right:0;bottom:0;z-index:0;height:calc(9vh + 62vh*var(--fog));pointer-events:none;overflow:hidden;opacity:calc(.45 + .55*var(--fog));-webkit-mask-image:linear-gradient(to top,#000 30%,transparent);mask-image:linear-gradient(to top,#000 30%,transparent)}
-.fog i{position:absolute;left:-50%;bottom:-25%;width:200%;height:125%;filter:blur(16px);background:radial-gradient(closest-side,var(--fog-b),transparent) 0 100%/25% 70% repeat-x,radial-gradient(closest-side,var(--fog-a),transparent) 6% 70%/12.5% 85% repeat-x;animation:fog-drift 53s linear infinite}
-.fog i:nth-child(2){bottom:-40%;opacity:.85;animation-duration:79s;animation-direction:reverse}
-.fog i:nth-child(3){bottom:-12%;opacity:.6;filter:blur(26px);animation-duration:101s}
-.fog i:nth-child(4){bottom:-55%;height:150%;opacity:.7;filter:blur(34px);animation-duration:137s;animation-direction:reverse}
-@keyframes fog-drift{to{transform:translateX(25%)}}
-/* With scripts, the same layer is the whole window and the fog is simulated: red, green, blue and the most opaque it may get. */
-:root{--fog-live:150,166,176,.62}
-@media (prefers-color-scheme:dark){:root{--fog-live:214,224,230,.4}}
-.fog.live{height:100vh;opacity:1;-webkit-mask-image:none;mask-image:none}
-.fog-live{display:block;width:100%;height:100%;filter:blur(14px)}
-@media (prefers-reduced-motion:reduce){.fog i{animation:none}}
+/* A still bank remains behind the paper until the canvas has actually painted.
+   No backdrop filters, fixed descendants of transforms, masks or giant surfaces. */
+:root{--mist:102,145,165;--crest:152,186,192}
+@media(prefers-color-scheme:dark){:root{--mist:136,184,202;--crest:188,206,211}}
+.y2k{--mist:45,179,112;--crest:91,220,120}
+.fog{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.fog i{position:absolute;left:0;bottom:0;width:100%;height:23vh;height:calc(13vh + 25vh * var(--fog));
+  background:radial-gradient(ellipse 41% 69% at 4% 99%,rgba(var(--mist),.31),transparent),
+  radial-gradient(ellipse 29% 40% at 35% 92%,rgba(var(--crest),.33),transparent),
+  radial-gradient(ellipse 44% 86% at 90% 100%,rgba(var(--mist),.32),transparent)}
+.fog i:nth-child(2){height:14vh;transform:scaleX(-1)}
+.fog i:nth-child(3){bottom:-4vh;left:32%;width:75%}
+.fog i:nth-child(4){bottom:-1vh;left:-12%;width:40%}
+.fog.live i{display:none}
+.fog canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .fog-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 1rem;padding:.6rem .75rem;background:var(--surface);border:1px solid var(--rule);font:.8125rem/1.5 var(--mono)}
 .fog-line span{flex:1 1 14rem}
-.fog-line button,.fog-line .move{padding:.5rem .75rem;font:.875rem/1 var(--mono)}
+.fog-line button,.fog-line .move{padding:.55rem .7rem;font:.875rem/1 var(--mono)}
+button.mist-hold{font:inherit;line-height:1.2;padding:.35rem .45rem;background:transparent;color:var(--muted);border:1px solid var(--muted);white-space:nowrap}
+button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .lamp-line{margin:0 0 .5rem}
 
-/* Overclocked: everything that moves, moves faster. Warm, the page trembles. Hot, it shakes. */
-.oc .fog i{animation-duration:calc(60s/var(--clock))}
-.oc .bench{color:var(--accent)}
-@keyframes tremble{0%,100%{transform:none}25%{transform:translate(.4px,-.3px)}50%{transform:translate(-.3px,.3px)}75%{transform:translate(.3px,.4px)}}
-@keyframes shake{0%,100%{transform:none}20%{transform:translate(1.2px,-.8px) rotate(.05deg)}40%{transform:translate(-1px,.9px)}60%{transform:translate(.9px,1px) rotate(-.05deg)}80%{transform:translate(-1.1px,-.7px)}}
-.oc-warm .wrap{animation:tremble calc(.5s/var(--clock)) steps(4) infinite}
-.oc-hot .wrap{animation:shake calc(.4s/var(--clock)) steps(5) infinite}
-.oc-hot h1{text-shadow:1px 0 var(--accent),-1px 0 var(--src)}
-@media (prefers-reduced-motion:reduce){.oc-warm .wrap,.oc-hot .wrap{animation:none}}
+/* A page processor. The copper pads on the board and the fan are the only moving hardware. */
+.cpu{--signal:#a5ebc9;--copper:#e4b682;flex:1 0 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem clamp(.5rem,2vw,1.1rem);
+ padding:.55rem .7rem;background:linear-gradient(106deg,#193831,#162625 72%);border-radius:.32rem;box-shadow:inset 0 0 0 1px #101d1e,inset 0 0 0 3px #334744;color:#d5e7df;font:.75rem/1.4 var(--mono);font-variant-numeric:tabular-nums}
+.cpu-fan{width:2.6rem;height:2.6rem;flex:none}
+.cpu .rotor{transform-origin:20px 20px}
+.cpu-spec,.cpu-rate,.cpu-temp{display:grid;gap:.12rem}
+.cpu-spec b{letter-spacing:.075em;color:var(--copper)}
+.cpu b{font-weight:600}
+.cpu-rate b,.cpu-temp b{color:var(--signal)}
+.cpu-rate b{font-size:.875rem;line-height:1.2}
+.cpu-temp span{display:flex;gap:2px;padding:.23rem 0}
+.cpu-temp i{display:inline-block;height:.48rem;width:.28rem;background:#40504b;transform:skewX(-9deg)}
+.cpu-temp .on{background:var(--signal);box-shadow:0 0 4px #99febe38}
+.cpu-actions{margin-left:auto;display:flex;gap:.6rem;align-items:center}
+.bench .cpu-up,.bench .cpu-reset{padding:.46rem .58rem;line-height:1.35;font-weight:600}
+.bench .cpu-up{color:#132221;background:var(--signal);border-radius:.2rem;box-shadow:0 2px 0 #648679}
+.bench .cpu-reset{color:#f9edcd;text-decoration:underline;padding-inline:.1rem}
+.bench .cpu a:focus-visible{outline-color:white}
+.bench .cpu-up:hover{background:white;color:#132221}
+.bench .cpu-reset:hover{color:white}
+.oc-warm .cpu{--signal:#ffcf73}
+.oc-hot .cpu{--signal:#ff9f73;background:linear-gradient(110deg,#512718,#202526 75%)}
+@keyframes cooler{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+ .cpu .rotor{animation:cooler calc(1.1s / var(--clock,1)) linear 2}
+ .cpu:hover .rotor,.cpu:focus-within .rotor{animation-iteration-count:infinite}
+}
+@media(max-width:34rem){
+ .cpu{column-gap:.62rem;row-gap:.45rem}
+ .cpu-fan{width:2.15rem;height:2.15rem}
+ .cpu-actions{flex-basis:100%;margin:0;gap:1rem}
+ .bench .cpu-up{flex:auto;text-align:center}
+ .cpu-temp{margin-left:auto}
+ .cpu-spec span,.cpu-rate span{font-size:.69rem}
+ .cpu-temp i{width:.21rem}
+}
+@media(max-width:22rem){.cpu{column-gap:.4rem}.cpu-fan{width:1.8rem;height:1.8rem}.cpu-spec span{letter-spacing:-.06em}}
+
+/* Other windows and paper planes. A stand-in look: marks down the right-hand edge for where
+   each other reader is, and a plane that can be thrown, lands, and can be thrown on. */
+.here{color:var(--accent)}
+.readers{position:fixed;top:0;right:3px;bottom:0;width:6px;pointer-events:none;z-index:2}
+.readers i{position:absolute;right:0;width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.75;transition:top .6s ease}
+.plane{position:fixed;left:0;top:0;width:36px;height:34px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer;z-index:3;-webkit-tap-highlight-color:transparent}
+.plane svg{display:block;width:100%;height:100%;overflow:visible}
+.plane .wing{fill:var(--bg);stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+.plane .fold{fill:none;stroke:currentColor;stroke-width:1}
+.plane:hover,.plane:focus-visible{color:var(--accent)}
+.told{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:600px){.plane{width:26px;height:25px;opacity:.85}}
+@media print{.readers,.plane{display:none}}
 
 /* The foot: a hit counter, what the page weighs, and the ways out. */
 .site-foot{margin-top:3rem;padding-top:.8rem;border-top:1px solid var(--rule);font:.75rem/1.6 var(--mono);color:var(--muted)}
@@ -151,7 +194,6 @@ img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align
 
 /* The 2001 edition: add ?theme=2001 to any address. */
 .y2k{--bg:#010a03;--surface:#04180a;--rule:#0c5c2c;--ink:#b6ffc0;--muted:#55c777;--accent:#e6ff4a;--ok:#39ff14;--src:#8dffbf;--word:#ffe14a;color-scheme:dark}
-.y2k{--fog-a:rgba(57,255,20,.2);--fog-b:rgba(170,255,181,.16);--fog-live:57,255,20,.34}
 .y2k body{font-family:var(--mono);font-size:.875rem;background:radial-gradient(ellipse at 50% 0,#06300f 0,#010a03 60%) fixed var(--bg)}
 .y2k body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
 .y2k h1,.y2k h2,.y2k h3{font-family:var(--mono);text-shadow:0 0 .6rem rgba(57,255,20,.75);letter-spacing:.02em}
@@ -166,3 +208,22 @@ img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align
 .y2k .modem{text-align:center;border-style:dashed}
 @keyframes blink{50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.y2k h1::after{animation:none}}
+@media(max-width:34rem){
+  .bench{padding-top:.15rem;row-gap:.2rem}
+  .bench>span:nth-child(2) a{padding-inline:.08rem}
+  .site-nav{gap:.02rem .7rem;padding:.24rem 0;font-size:.8rem}
+  h1{margin-top:1.2rem}
+  .lamp-line span{flex-basis:calc(100% - 2.7rem)}
+  .lamp-line,.fog-line{padding:.55rem;gap:.4rem}
+  .lamp-line a,.fog-line .move,.fog-line button{flex:auto;text-align:center}
+}
+@media(max-width:22rem){
+  .bench>span:nth-child(2){font-size:.68rem}
+  .cpu-spec span,.cpu-rate span{font-size:.64rem}
+  .fog-line button,.fog-line .move{padding-inline:.32rem}
+}
+@media(max-width:26rem){
+  .bench>span:nth-child(2){display:flex;width:100%;gap:.18rem;justify-content:space-between;align-items:center;flex-wrap:wrap}
+  .bench>span:nth-child(2) a{padding-inline:0}
+  .bench>span:first-child{font-size:clamp(.67rem,3.1vw,.75rem)}
+}

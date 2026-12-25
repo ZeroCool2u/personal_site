@@ -1,6 +1,6 @@
 //! The HTML rendering: what a person in a browser sees.
 //!
-//! One document, one stylesheet, no scripts, no fonts to download.
+//! One document and one stylesheet. The fog loads its renderer only while there is ice.
 
 use crate::negotiate::Format;
 use crate::page::Ctx;
@@ -112,9 +112,9 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a>",
         escape(&with("baud=14.4k"))
     ));
-    // And one door the other way: the page run faster than it was built to run.
+    o.push_str("</span>\n");
     o.push_str(&crate::clock::control(clock, &here));
-    o.push_str("</span>\n</header>\n");
+    o.push_str("</header>\n");
     if let Some(note) = crate::page::draft_notice() {
         o.push_str(&format!(
             "<p class=\"draft\"><b>Draft.</b> {} <a href=\"/todo\">What is waiting</a></p>\n",
@@ -146,14 +146,23 @@ fn close(updated: Option<&str>, ctx: &Ctx) -> String {
     if let Some(updated) = updated {
         o.push_str(&format!("Updated {}. ", escape(updated)));
     }
-    o.push_str("<a href=\"/all\">Every page</a> &middot; <a href=\"/search\">Search</a> &middot; <a href=\"/theo.sqlite\">The whole site as one file</a> &middot; <a href=\"/feed.xml\">Feed</a></p>\n<p>");
+    o.push_str("<a href=\"/all\">Every page</a> &middot; <a href=\"/search\">Search</a> &middot; ");
+    if SITE.presence {
+        o.push_str("<a href=\"/here\">Who is here</a> &middot; ");
+    }
+    o.push_str("<a href=\"/theo.sqlite\">The whole site as one file</a> &middot; <a href=\"/feed.xml\">Feed</a></p>\n<p>");
     let mut links: Vec<String> =
         SITE.links.iter().map(|l| format!("<a rel=\"me\" href=\"{}\">{}</a>", escape(l.url), escape(l.label))).collect();
     if !SITE.email.is_empty() {
         links.insert(0, format!("<a href=\"mailto:{}\">Email</a>", escape(SITE.email)));
     }
     o.push_str(&links.join(" &middot; "));
-    o.push_str("</p>\n</footer>\n</div>\n</body>\n</html>\n");
+    o.push_str("</p>\n</footer>\n</div>\n");
+    // The live connection: who else is here, and paper planes. See `presence`.
+    if SITE.presence {
+        o.push_str(&format!("<script type=\"module\" src=\"/static/live/live.js?v={}\"></script>\n", env!("SITE_LIVE_V")));
+    }
+    o.push_str("</body>\n</html>\n");
     o
 }
 
@@ -283,7 +292,12 @@ mod tests {
                 assert!(h.contains(&format!("href=\"{}\"", to.path())), "{} has no link to {}", p.id, to.id);
             }
             assert!(h.contains(&format!("href=\"{}\"", source_path(p))), "{}: the source is one click away", p.id);
-            assert!(!h.contains("<script"), "{}: no scripts", p.id);
+            assert_eq!(
+                h.matches("<script").count(),
+                usize::from(SITE.presence),
+                "{}: one script at most while the site is clear of dry ice",
+                p.id
+            );
             assert!(!h.contains("{{") || h.contains("{{live:"), "{}: an unknown marker survived", p.id);
             assert!(h.len() < 40_000, "{}: {} bytes of HTML is too much for one page", p.id, h.len());
             assert_eq!(h.matches(WEIGHT_SLOT).count(), 1);

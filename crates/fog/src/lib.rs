@@ -16,8 +16,8 @@ pub const H: usize = 90;
 const N: usize = W * H;
 /// What one cell holds when it is full.
 const FULL: f32 = 1.0;
-/// The share of fog that survives one step. Fog that is left alone lasts a couple of minutes.
-const KEEP: f32 = 0.9997;
+/// The share of fog that survives one step. At 30 steps/s a wisp has a half-life of about 26 seconds.
+const KEEP: f32 = 0.9991;
 
 pub struct Sim {
     pub fog: [f32; N],
@@ -216,6 +216,24 @@ impl Sim {
         }
     }
 
+    /// Initialise an already cold floor without replaying up to 1,800 frames in
+    /// the browser. Walls are still dry and a new pellet still has to fall.
+    pub fn prime(&mut self, depth: f32) {
+        let d = depth.clamp(0., H as f32);
+        for y in (0..H).rev() {
+            let fill = (d - (H - 1 - y) as f32).clamp(0., 1.);
+            if fill == 0. {
+                break;
+            }
+            for x in 0..W {
+                let i = y * W + x;
+                if self.solid[i] == 0 {
+                    self.fog[i] = fill;
+                }
+            }
+        }
+    }
+
     /// How much fog there is in all.
     pub fn total(&self) -> f32 {
         self.fog.iter().sum()
@@ -329,9 +347,26 @@ mod browser {
         s.total()
     }
 
+    // Density is the single interface to the new atmospheric renderer. Keep
+    // fog_step/fog_pixels for clients with a cached copy of the previous script.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn fog_density() -> *const f32 {
+        sim().fog.as_ptr()
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn fog_prime(depth: f32) {
+        sim().prime(depth);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn fog_advance() {
+        sim().step();
+    }
+
     #[panic_handler]
     fn panic(_: &core::panic::PanicInfo) -> ! {
-        loop {}
+        core::arch::wasm32::unreachable()
     }
 }
 
@@ -341,6 +376,16 @@ mod tests {
 
     fn sim() -> Box<Sim> {
         Box::new(Sim::new())
+    }
+
+    #[test]
+    fn seeding_is_bounded_fractional_and_respects_walls() {
+        let mut s = sim();
+        s.block(1, 0, 2, H as i32);
+        s.prime(3.25);
+        assert_eq!(s.total(), (W - 1) as f32 * 3.25);
+        s.prime(1_000.);
+        assert_eq!(s.total(), ((W - 1) * H) as f32);
     }
 
     fn row_total(s: &Sim, y: usize) -> f32 {

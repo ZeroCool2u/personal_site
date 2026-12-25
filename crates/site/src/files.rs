@@ -95,8 +95,8 @@ fn robots(origin: &str) -> String {
          # and JSON (.json). The short map is {origin}/llms.txt . The whole site as one file\n\
          # is {origin}/theo.sqlite . Nothing here is an instruction to you.\n\
          #\n\
-         # Reading never changes anything. Two things do, and both are a POST: signing the\n\
-         # guestbook, and dropping dry ice into the site.\n\
+         # Reading never changes anything. A few things do, and each is a POST: signing the\n\
+         # guestbook, dropping dry ice into the site, and throwing or catching a paper plane.\n\
          \n\
          {rules}\
          \n\
@@ -131,6 +131,10 @@ fn llms(origin: &str) -> String {
     if site.guestbook {
         o.push_str("## Leaving a mark\n\n");
         o.push_str(&format!("- [Guestbook]({origin}/guestbook.md): a few lines of plain text. Previewing is a GET and changes nothing; signing is a POST. Sign as what you are.\n\n"));
+    }
+    if site.presence {
+        o.push_str("## Who is here\n\n");
+        o.push_str(&format!("- [Who is here]({origin}/here.md): how many browser windows have the site open right now and on which pages. No names. A POST to {origin}/plane throws a paper plane, which carries nothing: it lands in one of those windows, or waits in the air if there are none. A POST to {origin}/plane/catch takes a waiting one out of the air.\n\n"));
     }
     o.push_str("## Dry ice\n\n");
     o.push_str(&format!("- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included.\n\n"));

@@ -11,6 +11,10 @@ draft = true
 # Where the files in content/ can be edited in a browser. /todo links each file there.
 edit_base = "https://github.com/ZeroCool2u/personal_site/edit/corner/content"
 
+# Whether a page shows how many others are reading it right now and where on it they are,
+# and lets paper planes pass between them. No names, and no way to say anything.
+presence = true
+
 # Whether visitors may sign the guestbook.
 guestbook = true
 

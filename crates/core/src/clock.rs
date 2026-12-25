@@ -2,7 +2,7 @@
 //!
 //! Any page can be run faster than it was built to run: add `?clock=1.5` to its address.
 //! Everything on the page that moves, moves that much faster. Push it and it runs hot and
-//! starts to shake. Push it past its limit and it shuts down to cool, which on the web is
+//! spins up the little fan. Push it past its limit and it shuts down to cool, which on the web is
 //! spelled `503 Service Unavailable` with a `Retry-After`.
 
 use crate::html::escape;
@@ -22,8 +22,7 @@ pub fn parse(raw: Option<&str>) -> f32 {
         .unwrap_or(1.0)
 }
 
-/// How hot the page runs at a speed, in degrees Celsius. Power goes with the square of the
-/// clock, near enough, and so does this.
+/// A fictional CPU temperature curve for the page. Never reads device sensors.
 pub fn celsius(clock: f32) -> u32 {
     (34.0 + 11.0 * clock * clock).round() as u32
 }
@@ -57,35 +56,71 @@ pub fn body_attrs(clock: f32) -> String {
     format!(" class=\"oc{heat}\" style=\"--clock:{clock:.2}\"")
 }
 
-/// The control in the strip at the top: the speed now, and a link to the next one.
-/// `here` is the page's own address without a speed on it.
+/// Small brass hub, six swept blades and the four mounting screws of a CPU fan.
+const FAN: &str = r##"<svg class="cpu-fan" aria-hidden="true" focusable="false" viewBox="0 0 40 40">
+<rect x="1" y="1" width="38" height="38" rx="5" fill="#263432" stroke="#64746d"/>
+<path d="M5 5h.1M35 5h.1M35 35h.1M5 35h.1" stroke="#d6b174" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="20" cy="20" r="16" fill="#0e1819" stroke="#71827a"/>
+<g class="rotor" fill="#bbc9b9">
+<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z"/>
+<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(60 20 20)"/>
+<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(120 20 20)"/>
+<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(180 20 20)"/>
+<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(240 20 20)"/>
+<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(300 20 20)"/>
+<circle cx="20" cy="20" r="5" fill="#cb853e" stroke="#132420"/><path d="M18 20h4" stroke="#492a14" stroke-width="1.5"/>
+</g></svg>"##;
+
+/// The simulated processor has a 100 MHz bus and a stock ratio of 20.
 pub fn control(clock: f32, here: &str) -> String {
     let join = if here.contains('?') { '&' } else { '?' };
-    let up = format!("{here}{join}clock={:.1}", next(clock));
-    let temp = if clock > 1.01 { format!(" {}&nbsp;&deg;C", celsius(clock)) } else { String::new() };
-    let back = if clock > 1.01 {
-        format!(" <a href=\"{}\" rel=\"nofollow\" title=\"Back to stock speed\">stock</a>", escape(here))
+    let up = escape(&format!("{here}{join}clock={:.1}", next(clock)));
+    let back = if (clock - 1.0).abs() > 0.009 {
+        format!(r#" <a class="cpu-reset" href="{}" rel="nofollow" aria-label="Restore stock CPU clock">stock</a>"#, escape(here))
     } else {
         String::new()
     };
-    format!(" &middot; <a href=\"{}\" rel=\"nofollow\" title=\"Overclock this page\">{}</a>{temp}{back}", escape(&up), label(clock))
+    let temp = celsius(clock);
+    let level = ((temp.saturating_sub(20) * 10 / 83).clamp(1, 10)) as usize;
+    let leds = (0..10).map(|n| if n < level { "<i class=on></i>" } else { "<i></i>" }).collect::<String>();
+    let hint = if next(clock) >= LIMIT { "Thermal trip at 3.0×" } else { "Overclock the simulated CPU" };
+    format!(
+        r#"<div class="cpu" role="group" aria-label="Simulated page processor">
+{FAN}<span class="cpu-spec"><b>PAGE CPU</b><span>100 MHz × {}</span></span>
+<span class="cpu-rate"><b>{:.2} GHz</b><span>{} nominal</span></span>
+<span class="cpu-temp"><b>{temp}&nbsp;&deg;C</b><span aria-hidden="true">{leds}</span></span>
+<span class="cpu-actions"><a class="cpu-up" href="{up}" rel="nofollow" title="{hint}" aria-label="Overclock + to {}. {hint}.">Overclock +</a>{back}</span>
+</div>"#,
+        format!("{:.2}", clock * 20.0).trim_end_matches('0').trim_end_matches('.'),
+        clock * 2.0,
+        label(clock),
+        label(next(clock))
+    )
 }
 
 /// What a page says when it has been pushed too far.
 pub fn shutdown(clock: f32) -> [String; 2] {
     [
         format!(
-            "This page was clocked at {}. It reached {} °C, which is past what it was built for, and it has shut itself down to cool. Nothing was damaged.",
+            "Thermal trip. The simulated page CPU reached {} and {} °C. Its fan has requested a transfer.",
             label(clock),
             celsius(clock)
         ),
-        format!("It asks to be left alone for {COOL_S} seconds. Or it can be cooled now."),
+        format!("The page is cooling for {COOL_S} seconds. Returning to the factory clock also works."),
     ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chip_is_a_simulation_and_warns_before_it_trips() {
+        let c = control(2.5, "/?h=Ss&mode=wet");
+        assert!(c.contains("5.00 GHz") && c.contains("100 MHz × 50"));
+        assert!(c.contains("Thermal trip") && c.contains("Simulated page processor"));
+        assert_eq!(c.matches("<i class=on>").count(), 10);
+    }
 
     #[test]
     fn speeds_are_read_and_bounded() {

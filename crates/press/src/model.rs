@@ -17,6 +17,9 @@ pub struct Site {
     /// Whether visitors may sign the guestbook.
     #[serde(default)]
     pub guestbook: bool,
+    /// Whether a page shows how many others are reading it, and lets planes pass between them.
+    #[serde(default)]
+    pub presence: bool,
     /// Where the files in `content/` can be edited in a browser, without a trailing slash.
     /// The list of passages waiting for the author links each file there. May be empty.
     #[serde(default)]

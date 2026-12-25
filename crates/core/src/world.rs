@@ -12,6 +12,8 @@ pub struct Site {
     /// True until the author says the site is ready. A draft says so on every page.
     pub draft: bool,
     pub guestbook: bool,
+    /// Whether pages show who else is reading them.
+    pub presence: bool,
     /// Where the content files can be edited in a browser, or empty.
     pub edit_base: &'static str,
     /// How many passages are still waiting for the author to confirm them.
@@ -85,7 +87,8 @@ include!(concat!(env!("OUT_DIR"), "/world.rs"));
 pub const ENTRANCE: &str = "home";
 
 /// Addresses that are not content files but still come in every format.
-pub const NEGOTIATED: &[&str] = &["/all", "/search", "/todo", "/duck", "/fog", "/guestbook", "/guestbook/sign"];
+pub const NEGOTIATED: &[&str] =
+    &["/all", "/search", "/todo", "/duck", "/fog", "/here", "/plane", "/plane/catch", "/guestbook", "/guestbook/sign"];
 
 pub fn page(id: &str) -> Option<&'static Page> {
     PAGES.iter().find(|p| p.id == id)

@@ -44,3 +44,4 @@ public/static/**/*.wav
 public/static/**/*.wem
 public/static/**/*.ogg
 public/static/**/*.mp3
+public/static/live/

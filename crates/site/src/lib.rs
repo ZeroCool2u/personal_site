@@ -11,6 +11,7 @@ use worker::*;
 mod extras;
 mod files;
 mod guestbook;
+mod room;
 mod state;
 
 /// One request, after negotiation.
@@ -37,6 +38,7 @@ fn origin_of(url: &Url) -> String {
 fn allowed(path: &str) -> &'static str {
     match path {
         "/guestbook/sign" | "/fog" => "GET, HEAD, POST, OPTIONS",
+        "/plane" | "/plane/catch" => "POST, OPTIONS",
         "/guestbook/remove" => "POST, OPTIONS",
         _ => "GET, HEAD, OPTIONS",
     }
@@ -76,9 +78,13 @@ pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<
         .collect();
     h.set("link", &alternates.join(", "))?;
     if v.format == Format::Html {
+        // The WebSocket address is named outright, for browsers that do not read 'self' as covering it.
+        let sockets = v.ctx.origin.replacen("http", "ws", 1);
         h.set(
             "content-security-policy",
-            "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            &format!(
+                "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' {sockets}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            ),
         )?;
     }
     Ok(res)
@@ -428,6 +434,11 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         }
     }
 
+    // The live connection behind a page: who else has it open, and paper planes.
+    if raw_path == "/live" {
+        return room::connect(req, &env, &origin).await;
+    }
+
     if raw_path == "/mcp" {
         return mcp_endpoint(&mut req, &method, &origin, &env, &ctx).await;
     }
@@ -492,7 +503,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         }
         _ => {
             let mut res = Response::ok(
-                "This site answers GET and HEAD everywhere, and POST in two places: signing the guestbook and dropping dry ice.\n",
+                "This site answers GET and HEAD everywhere, and POST in four places: signing the guestbook, dropping dry ice, and throwing or catching a paper plane.\n",
             )?
             .with_status(405);
             res.headers_mut().set("allow", allowed(&v.path))?;
@@ -511,6 +522,8 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/todo" => todo(v),
             "/duck" => duck(v),
             "/fog" => fog_page(v),
+            "/here" => room::here(v, env).await,
+            "/plane" | "/plane/catch" => room::needs_post(v),
             "/random" => extras::random_page(v),
             "/guestbook" => guestbook::book(v, env).await,
             "/guestbook/sign" => guestbook::preview(v),
@@ -519,9 +532,11 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
         Some(fields) => match v.path.as_str() {
             "/guestbook/sign" => guestbook::sign(v, env, &fields).await,
             "/fog" => fog_drop(v, env, fields.get("back").cloned()).await,
+            "/plane" => room::throw(v, env).await,
+            "/plane/catch" => room::catch(v, env).await,
             _ => {
                 let doc = Doc::new("Nothing to post here", v.path.clone())
-                    .para("This address only answers GET. The one thing on this site that accepts a POST is /guestbook/sign.");
+                    .para("This address only answers GET. Four addresses on this site take a POST: /guestbook/sign, /fog, /plane and /plane/catch.");
                 let mut res = respond_doc(&doc, 405, v)?;
                 res.headers_mut().set("allow", allowed(&v.path))?;
                 Ok(res)

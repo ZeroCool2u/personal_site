@@ -24,10 +24,10 @@ run = "curl -s -r 0-14 {origin}/theo.sqlite"
 expect = "SQLite format 3"
 
 [[checks]]
-claim = "No JavaScript is sent unless somebody has dropped dry ice into the site. Then there is one small script, and it runs a fog simulation written in Rust."
+claim = "A page carries one script tag, for who else is here and paper planes. While somebody's dry ice is in the site it carries a second, for the fog."
 label = "Count the script tags"
 run = "curl -s -H 'Accept: text/html' {origin}/colophon | grep -c '<script'"
-expect = "0 when the site is clear, 1 while there is dry ice in it"
+expect = "1 when the site is clear, 2 while there is dry ice in it"
 
 [[checks]]
 claim = "The breakthrough has been accepted and has not happened."
@@ -40,7 +40,8 @@ expect = "202"
 - Every page is one text file: a few lines of settings and then Markdown. The **source** link at the top of each page shows the file.
 - A Rust program checks the files and compiles them into the server. If a link is broken the site doesn't build.
 - The server is Rust (nightly, {{live:rustc}}) compiled to WebAssembly, running on a Cloudflare Worker.
-- There may be [dry ice](/fog) in the site. Anyone can drop a pellet in, and while there is any, fog pours down every page for every visitor. The fog is a small heavy-gas simulation, also Rust, that runs in the browser. It is the only script the site ever sends, and it is sent only while there is ice.
+- There may be [dry ice](/fog) in the site. Anyone can drop a pellet in, and while there is any, fog pours down every page for every visitor. The fog is a small heavy-gas simulation, also Rust, that runs in the browser. Its script is sent only while there is ice.
+- Each page shows how many other windows have it open and how far down it they are, as marks on the right-hand edge. No names, nothing to type, nothing kept. Anyone can throw a paper plane, which lands in somebody else's window; thrown at an empty site, it waits in the air for whoever comes next. [Who is here](/here) says the same to a program, which can throw and catch too.
 - Every page comes as HTML, Markdown, plain text or JSON. Ask with an `Accept` header, or put `.md`, `.txt` or `.json` on the end of the address.
 - The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite).
 - Programs that speak the Model Context Protocol can use `/mcp`. There's a note for them at [/llms.txt](/llms.txt).

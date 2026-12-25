@@ -83,10 +83,16 @@ pub fn says(pool: &Pool) -> String {
         return "There is no dry ice in this site right now.".to_string();
     }
     let grams = pool.grams();
-    let shown = if grams < 10.0 { format!("{grams:.1}") } else { format!("{grams:.0}") };
+    let shown = if grams < 0.05 {
+        "less than 0.1".to_string()
+    } else if grams < 10.0 {
+        format!("{grams:.1}")
+    } else {
+        format!("{grams:.0}")
+    };
     format!(
         "There {} {shown} g of dry ice in this site, in {} {}. The fog will be gone in {}.",
-        if shown == "1.0" { "is" } else { "are" },
+        if grams < 0.05 || shown == "1.0" { "is" } else { "are" },
         pool.pellets(),
         if pool.pellets() == 1 { "pellet" } else { "pellets" },
         span(pool.gone_in_ms())
@@ -158,7 +164,7 @@ pub fn json(pool: &Pool, origin: &str) -> Value {
 }
 
 /// Why it behaves the way it does, in plain words.
-pub const HOW: &str = "A pellet of dry ice does not melt. It turns straight to gas across its whole surface, so it shrinks at a steady rate all round: its radius falls in a straight line, and its mass with the cube of that. Here a pellet starts at 10 grams and lasts 20 minutes. Half its mass is gone in the first four, and the last of it takes a long time to matter. The gas is cold and heavier than air, which is why the fog pours down and lies along the floor instead of rising.";
+pub const HOW: &str = "Here a pellet starts at 10 grams and lasts 20 minutes. In this model the radius of a sphere shrinks steadily. Its remaining mass falls with the cube of its radius, so half the ice is gone just over four minutes in. Dry ice turns directly into gas. What you see in real fog is water condensing in the cold air. Here the air spills off the page and a little buoy rides the surface. The lamp at the top of the page powers its lantern.";
 
 #[cfg(test)]
 mod tests {

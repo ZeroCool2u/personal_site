@@ -16,6 +16,7 @@ pub mod live;
 pub mod mcp;
 pub mod negotiate;
 pub mod page;
+pub mod presence;
 pub mod range;
 pub mod search;
 pub mod world;
