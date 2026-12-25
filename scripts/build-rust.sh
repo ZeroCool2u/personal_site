@@ -52,6 +52,10 @@ fi
 # mount is regenerated with their addresses and checksums bound in. Without LLM_SPEECH_DIR
 # the receiver falls back to what the browser itself offers.
 unset SITE_RELAY_HOME_MOUNT
+# The site may not credit a speech model it is not serving.
+if [ -z "${LLM_SPEECH_DIR:-}" ] && grep -q "/llm/speech/" "$root"/content/pages/*.md; then
+  echo "speech: a page credits the speech model, but LLM_SPEECH_DIR is not set, so it would not be served" >&2; exit 1
+fi
 if [ -n "${LLM_SPEECH_DIR:-}" ]; then
   [ -f "$LLM_SPEECH_DIR/MANIFEST.sha256" ] || { echo "speech: $LLM_SPEECH_DIR has no manifest" >&2; exit 1; }
   (cd "$LLM_SPEECH_DIR" && shasum -a 256 -c MANIFEST.sha256 --quiet) || { echo "speech: the folder does not match its manifest" >&2; exit 1; }
