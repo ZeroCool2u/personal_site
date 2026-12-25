@@ -10,7 +10,6 @@ const panel=`
       </svg>RELAY
     </div>
     <div class="vents"></div>
-    <button class="auto" aria-pressed="false" title="Play replies automatically after sending"><i></i>Auto-play</button>
   </header>
   <div class="bezel">
     <div class="tube">
@@ -36,7 +35,7 @@ const panel=`
   <form>
     <label class="sr" for="signal">Message to the receiver</label>
     <input id="signal" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Is anybody there?" enterkeyhint="send">
-    <button class="send" type="submit">Send <span aria-hidden="true">→</span></button>
+    <button class="send" type="submit" title="Send and hear the reply">Send <span aria-hidden="true">→</span></button>
   </form>
   <div class="note"><span role="status"></span> <button type="button" class="other" hidden>Next signal →</button></div>
 </section>
@@ -181,7 +180,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     lit=span;
     lit?.classList.add('speaking');
   }
-  let model,job=0,item,auto=false,playing=false,mode='record',channel=4,question='';
+  let model,job=0,item,playing=false,mode='record',channel=4,question='';
   function describe(state){
     $('.conditions').textContent='Lamp '+(state.lamp==='x'?'unknown':state.lamp)+' · Fog '+state.fog+
       ' · Soap '+(state.fog==='clear'?'off':state.soap)+' · Clock '+state.clock;
@@ -261,7 +260,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     trace($('canvas'),Array.from(atob(line.wave),c=>c.charCodeAt(0)/255));
     if(manual){
       forgetSignals();
-      say('Turn the dial to browse. Send a question to let the model choose.');
+      say('Send plays the reply aloud. Turn the dial to browse.');
     }
   }
   function recordedReplies(rows,warning){
@@ -276,7 +275,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       index=k;
       tune(rows[k].id,false);
       describeRank(k);
-      if(auto) play();
+      play();
     };
     if(recorded){
       describeRank(0);
@@ -305,7 +304,8 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     switchTo(voice);
     forgetSignals();
     question=q.trim()||field.placeholder;
-    const armed=auto?speaker.arm():null;
+    // Unlock inside the initiating gesture, before the first model fetch.
+    const armed=speaker.arm();
     say('Receiving…');
     try{
       const state=readState();
@@ -331,7 +331,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
         say('Generated here'+warning+' · Turn the dial to return to recordings.');
       }
       busy(false);
-      if(auto && armed && !document.hidden) play(armed);
+      if(!document.hidden) play(armed);
     }catch(e){
       if(send!==job) return;
       if(e.message!=='Empty') model=null;
@@ -341,13 +341,6 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     }
   }
 
-  $('.auto').onclick=()=>{
-    auto=!auto;
-    $('.auto').setAttribute('aria-pressed',String(auto));
-    if(!auto) stop();
-    else speaker.arm();
-    say(auto?'Future replies will play aloud.':'Auto-play is off.');
-  };
   $('.play').onclick=()=>playing?stop():play();
   $('.prev').onclick=()=>tune(channel-1);
   $('.next').onclick=()=>tune(channel+1);

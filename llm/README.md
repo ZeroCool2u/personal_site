@@ -50,13 +50,13 @@ const dispose = await mountRelay(element, {
 
 | Step | Bytes | Independent gzip estimate |
 | --- | ---: | ---: |
-| Mounted receiver, dial and 121 waveforms | 164,583 | 64,324 |
+| Mounted receiver, dial and 121 waveforms | 163,906 | 64,174 |
 | First Send, sample question or Free | 610,164 | 579,447 |
 | Play one recording | 29,479 to 115,866 | Already AAC |
 | First Free playback | 721,438 | One shared AAC instrument |
 | Complete bank on disk, just the M4A files | 7,654,262 | Never fetched as a group |
 
-The root code manifest covers 776,774 bytes, including the two preview documents and the ignore file. Actual transfer depends on host compression and caching.
+The root code manifest covers 776,097 bytes, including the two preview documents and the ignore file. Actual transfer depends on host compression and caching.
 
 ## Interaction and limits
 
@@ -64,6 +64,8 @@ Recorded scores exactly 121 choices. The dial, Send and Next signal share that o
 
 Free samples words locally. Its first playback loads one verified stereo AAC instrument, the draft's 32 body sounds and 16 releases cut from 26 original WAVs. The receiver joins, pitches and times the sounds while lighting up the caption. It keeps about 17.4 MB of decoded audio in memory at 48 kHz. Captions convey meaning. The sound is abstract.
 
-Only Play or explicit Auto-play starts sound. Changing channels or leaving the page stops playback. Reduced motion suppresses tracking and highlights. Questions stay in the tab. Playing a recording requests its filename from the host. Free requests the same asset for every question, with no query string. A missing, mismatched or undecodable recording plays its caption through the loaded instrument or a local oscillator. The display identifies the actual source, including after a fallback finishes. Play retries failed loads. A bad weight file leaves the dial usable.
+The receiver starts silent. The first Send, including Enter in the question field, opens audio in the same gesture before fetching the model. Its answer plays as soon as it is ready. Every subsequent reply plays too, including sample questions, a new answer from Free or Recorded, Next signal and a recording chosen inside the receiver. The site's separate Sound switch controls page effects only.
+
+The tuning dial and its plus and minus keys browse silently. Play starts or replays the selected line. Stop, changing channels and leaving the tab cancel playback. If the browser blocks audio, the reply stays visible with a Play retry. Reduced motion suppresses tracking and highlights. Questions stay in the tab. Playing a recording requests its filename from the host. Free requests the same asset for every question, with no query string. A missing, mismatched or undecodable recording plays its caption through the loaded instrument or a local oscillator. The display identifies the actual source, including after a fallback finishes. Play retries failed loads. A bad weight file leaves the dial usable.
 
 The draft can repeat itself and answer oddly. Ranking among retained calls is unchanged. Physical device playback remains a listening check.

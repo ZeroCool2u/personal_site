@@ -27,8 +27,8 @@ button:disabled{opacity:.6;cursor:wait}
   box-shadow:inset 0 2px 1px #b7d3bd77,inset 0 -3px 1px #10211da1,0 4px 0 #10251f,
     0 7px 5px #17211d33,0 16px 27px -10px #04191466;
 }
-header,.auto,.brand,.console,.play,.tune,.modes>div,.send,.samples,.scale{display:flex;align-items:center}
-header{justify-content:space-between;gap:18px;margin:0 0 14px}
+header,.brand,.console,.play,.tune,.modes>div,.send,.samples,.scale{display:flex;align-items:center}
+header{min-height:36px;justify-content:space-between;gap:18px;margin:0 0 14px}
 .brand{font:900 italic 20px/1 var(--sans);letter-spacing:.115em;gap:10px;text-shadow:0 2px 0 #061b16}
 .brand svg{color:#ffab66;filter:drop-shadow(0 1px #09251f)}
 .vents{
@@ -36,18 +36,6 @@ header{justify-content:space-between;gap:18px;margin:0 0 14px}
   background:radial-gradient(ellipse 2.2px 2.2px at center,#132822 75%,#10201bb3 95%,transparent 100%) 0 0/8px 8px;
   filter:drop-shadow(0 1px #a2b5a466)
 }
-.auto{gap:7px;font:600 12px/1 var(--mono);min-height:36px;white-space:nowrap}
-.auto i{
-  position:relative;width:29px;height:16px;background:#1a302c;
-  box-shadow:inset 0 2px 3px #061410,0 1px 0 #ffffff33;
-  border-radius:12px;
-}
-.auto i::after{
-  content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
-  background:linear-gradient(#fffce7,#c4bba4);box-shadow:0 2px 3px #0009;
-}
-.auto[aria-pressed=true] i{background:#78cf99}
-.auto[aria-pressed=true] i::after{left:auto;right:2px}
 .bezel{
   background:linear-gradient(#0c1c17,#94a99a);border-radius:14px;
   padding:3px;box-shadow:0 1px 1px #ffffff25;
@@ -143,9 +131,9 @@ p{margin:0 0 12px}
 @container radio (max-width:335px){
   .set{padding-inline:9px}.modes button{font-size:12px;padding:0 8px}
   .play{width:70px;gap:4px;font-size:12px}.play i{border-left-width:8px}
-  .tune{gap:12px}.brand svg{display:none}.auto{font-size:11px}
+  .tune{gap:12px}.brand svg{display:none}
   .scale{font-size:9px}.tube{padding:9px}
 }
 @media(prefers-reduced-motion:reduce){.plot b{display:none}}
-@media(forced-colors:active){.set,.knob,button,input,.tube{border:1px solid ButtonText}.modes button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}.auto[aria-pressed=true]::after{content:" on"}.knob::after{content:"↟";text-align:center;color:ButtonText}}
+@media(forced-colors:active){.set,.knob,button,input,.tube{border:1px solid ButtonText}.modes button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}.knob::after{content:"↟";text-align:center;color:ButtonText}}
 

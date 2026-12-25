@@ -1,4 +1,4 @@
-// Stereo playback. Only Play or an explicit Auto-play gesture unlocks audio.
+// Stereo playback. Each request or manual Play unlocks its own reply during the gesture.
 import {BoardVoice} from './voice_audio.js';
 import {fetchVerified} from './store.js';
 
@@ -9,7 +9,9 @@ export class Speaker {
   }
   arm(){
     // Caller invokes synchronously in the user's click, including on iOS.
-    const work=this.bank.unlock();
+    let timer;
+    const blocked=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Audio blocked")),5000);});
+    const work=Promise.race([this.bank.unlock(),blocked]).finally(()=>clearTimeout(timer));
     work.catch(()=>{});
     return work;
   }
