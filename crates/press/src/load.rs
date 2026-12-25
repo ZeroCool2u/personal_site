@@ -52,6 +52,57 @@ pub fn split_front(source: &str) -> Option<(&str, &str)> {
 /// untouched and is swapped for something readable in each format afterwards.
 pub const WAITING: &str = "\u{27e6}waiting\u{27e7}";
 
+/// A name as part of an address: "Shop class, 2027" gives "shop-class-2027".
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_string()
+}
+
+/// The address of the page a series gets: the list's id, then the series.
+pub fn series_id(list: &str, series: &str) -> String {
+    format!("{list}-{}", slug(series))
+}
+
+/// One entry of a list as a Markdown list item.
+fn item_markdown(list: &List, it: &Item, link_series: bool) -> String {
+    let waiting = if it.unconfirmed { format!("{WAITING} ") } else { String::new() };
+    let date = if list.dated && !it.date.is_empty() { format!("**{}** ", it.date) } else { String::new() };
+    let name = match (it.name.is_empty(), it.url.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => format!("[{}]({})", it.note, it.url),
+        (false, true) => format!("**{}**", it.name),
+        (false, false) => format!("[{}]({})", it.name, it.url),
+    };
+    let note = match (it.name.is_empty(), it.url.is_empty(), it.note.is_empty()) {
+        (_, _, true) | (true, false, _) => String::new(),
+        (true, true, false) => it.note.clone(),
+        (false, _, false) => format!(": {}", it.note),
+    };
+    let mut out = format!("- {waiting}{date}");
+    // A correction goes first and the entry stays as it was underneath.
+    if !it.correction.is_empty() {
+        let when = if it.corrected.is_empty() { String::new() } else { format!(", {}", it.corrected) };
+        out.push_str(&format!("**Correction{when}:** {}\n\n  As first written: ", it.correction));
+    }
+    out.push_str(&format!("{name}{note}"));
+    if link_series && !it.series.is_empty() {
+        out.push_str(&format!(" ([{}](/{}))", it.series, series_id(&list.id, &it.series)));
+    }
+    out.push('\n');
+    if !it.images.is_empty() {
+        let pictures: Vec<String> = it.images.iter().map(|i| format!("![{}]({})", i.alt, i.src)).collect();
+        out.push_str(&format!("\n  {}\n", pictures.join("\n  ")));
+    }
+    out
+}
+
 /// A list as Markdown: newest first when every entry is dated, otherwise as written.
 /// `limit` keeps only the first few.
 fn list_markdown(list: &List, limit: Option<usize>) -> String {
@@ -61,25 +112,19 @@ fn list_markdown(list: &List, limit: Option<usize>) -> String {
     }
     let mut out = String::new();
     for it in items.into_iter().take(limit.unwrap_or(usize::MAX)) {
-        let waiting = if it.unconfirmed { format!("{WAITING} ") } else { String::new() };
-        let date = if list.dated && !it.date.is_empty() { format!("**{}** ", it.date) } else { String::new() };
-        let name = match (it.name.is_empty(), it.url.is_empty()) {
-            (true, true) => String::new(),
-            (true, false) => format!("[{}]({})", it.note, it.url),
-            (false, true) => format!("**{}**", it.name),
-            (false, false) => format!("[{}]({})", it.name, it.url),
-        };
-        let note = match (it.name.is_empty(), it.url.is_empty(), it.note.is_empty()) {
-            (_, _, true) | (true, false, _) => String::new(),
-            (true, true, false) => it.note.clone(),
-            (false, _, false) => format!(": {}", it.note),
-        };
-        out.push_str(&format!("- {waiting}{date}{name}{note}\n"));
+        out.push_str(&item_markdown(list, it, true));
     }
     if out.is_empty() {
         out.push_str("Nothing here yet.\n");
     }
     out
+}
+
+/// A series as Markdown: the same entries in the order they happened.
+fn series_markdown(list: &List, series: &str) -> String {
+    let mut items: Vec<&Item> = list.items.iter().filter(|i| i.series == series).collect();
+    items.sort_by(|a, b| a.date.cmp(&b.date));
+    items.into_iter().map(|it| item_markdown(list, it, false)).collect()
 }
 
 /// Replace `{{list:id}}` with that list as Markdown. `{{live:name}}` is left for the Worker,
@@ -228,7 +273,13 @@ pub fn load(content: &Path) -> Result<World, LoadError> {
             return err(format!("{whence}: missing +++ front matter"));
         };
         let first_line = source[..source.len() - body.len()].lines().count() + 1;
-        let front: Front = toml::from_str(front).map_err(|e| LoadError(format!("{whence}: {e}")))?;
+        let mut front: Front = toml::from_str(front).map_err(|e| LoadError(format!("{whence}: {e}")))?;
+        if !front.listed_when.is_empty() {
+            let Some(list) = lists.iter().find(|l| l.id == front.listed_when) else {
+                return err(format!("{whence}: listed_when names a list that does not exist: {:?}", front.listed_when));
+            };
+            front.unlisted = list.items.is_empty();
+        }
         let (body, marks) = take_marks(body.trim(), &file, first_line);
         open.extend(marks);
         // A question for the author leaves a hole where its marker stood, and a list ends
@@ -241,6 +292,34 @@ pub fn load(content: &Path) -> Result<World, LoadError> {
         let markdown = mark_plain(&marked);
         let text = render::to_text(&markdown);
         pages.push(Page { front, source, markdown, html, text });
+    }
+    // Every series gets a page of its own, in the order it happened. Nobody types these.
+    for list in &lists {
+        let mut names: Vec<&str> = list.items.iter().map(|i| i.series.as_str()).filter(|n| !n.is_empty()).collect();
+        names.sort();
+        names.dedup();
+        for name in names {
+            let entries = list.items.iter().filter(|i| i.series == name).count();
+            let newest = list.items.iter().filter(|i| i.series == name).map(|i| i.date.as_str()).max().unwrap_or("");
+            let markdown = format!("{}\n[Back to the {}](/{}).\n", series_markdown(list, name), list.title.to_lowercase(), list.id);
+            pages.push(Page {
+                front: Front {
+                    id: series_id(&list.id, name),
+                    title: name.to_string(),
+                    summary: format!("{entries} entries, in the order they happened."),
+                    updated: newest.to_string(),
+                    order: 100,
+                    unlisted: true,
+                    listed_when: String::new(),
+                    status: 200,
+                    checks: Vec::new(),
+                },
+                source: String::new(),
+                html: mark_html(&render::to_html(&markdown)),
+                text: render::to_text(&mark_plain(&markdown)),
+                markdown: mark_plain(&markdown),
+            });
+        }
     }
     pages.sort_by(|a, b| (a.front.order, a.front.id.as_str()).cmp(&(b.front.order, b.front.id.as_str())));
     Ok(World { site, pages, lists, open })
@@ -259,7 +338,17 @@ mod tests {
     }
 
     fn item(name: &str, date: &str) -> Item {
-        Item { name: name.into(), note: "worth it".into(), url: "https://example.org".into(), date: date.into(), unconfirmed: false }
+        Item {
+            name: name.into(),
+            note: "worth it".into(),
+            url: "https://example.org".into(),
+            date: date.into(),
+            unconfirmed: false,
+            images: vec![],
+            series: String::new(),
+            correction: String::new(),
+            corrected: String::new(),
+        }
     }
 
     #[test]
@@ -270,6 +359,10 @@ mod tests {
             url: url.into(),
             date: date.into(),
             unconfirmed,
+            images: vec![],
+            series: String::new(),
+            correction: String::new(),
+            corrected: String::new(),
         };
         let lists = vec![
             List {
@@ -315,6 +408,50 @@ mod tests {
         assert!(expand("{{list:nope}}", &lists, "test").is_err());
         assert!(expand("{{bogus}}", &lists, "test").is_err());
         assert_eq!(expand("It is {{live:now}}.", &lists, "test").unwrap(), "It is {{live:now}}.");
+    }
+
+    #[test]
+    fn an_entry_can_hold_pictures_belong_to_a_series_and_be_corrected_in_the_open() {
+        let entry = |date: &str, note: &str| Item {
+            name: String::new(),
+            note: note.into(),
+            url: String::new(),
+            date: date.into(),
+            unconfirmed: false,
+            images: vec![],
+            series: "Shop class".into(),
+            correction: String::new(),
+            corrected: String::new(),
+        };
+        let mut first = entry("2027-01-03", "Built a shelf.");
+        first.images = vec![
+            Image { src: "/static/log/a.jpg".into(), alt: "A shelf".into() },
+            Image { src: "/static/log/b.jpg".into(), alt: "The same shelf, on the floor".into() },
+        ];
+        let mut second = entry("2027-01-05", "The shelf holds.");
+        second.correction = "It did not hold.".into();
+        second.corrected = "2027-01-06".into();
+        let list = List { id: "log".into(), title: "Log".into(), blurb: String::new(), dated: true, items: vec![first, second] };
+        // Newest first on the log, each entry pointing at its series.
+        assert_eq!(
+            list_markdown(&list, None),
+            "- **2027-01-05** **Correction, 2027-01-06:** It did not hold.\n\n  As first written: The shelf holds. ([Shop class](/log-shop-class))\n- **2027-01-03** Built a shelf. ([Shop class](/log-shop-class))\n\n  ![A shelf](/static/log/a.jpg)\n  ![The same shelf, on the floor](/static/log/b.jpg)\n"
+        );
+        // Oldest first on the series page, so the story is read in the order it happened.
+        let series = series_markdown(&list, "Shop class");
+        assert!(series.find("Built a shelf.").unwrap() < series.find("It did not hold.").unwrap());
+        assert!(!series.contains("/log-shop-class"), "a series page does not link to itself");
+        assert_eq!(
+            (slug("Shop class, 2027!"), series_id("log", "Shop class")),
+            ("shop-class-2027".to_string(), "log-shop-class".to_string())
+        );
+        let html = render::to_html(&list_markdown(&list, None));
+        assert!(
+            html.contains("<img src=\"/static/log/a.jpg\" alt=\"A shelf\"")
+                && html.contains("<strong>Correction, 2027-01-06:</strong>")
+                && html.contains("As first written: The shelf holds."),
+            "{html}"
+        );
     }
 
     #[test]

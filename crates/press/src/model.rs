@@ -49,6 +49,9 @@ pub struct Front {
     /// An unlisted page is left out of the menu, the feed and the sitemap. It still works.
     #[serde(default)]
     pub unlisted: bool,
+    /// Name a list here and the page is listed only while that list has something in it.
+    #[serde(default)]
+    pub listed_when: String,
     /// The HTTP status the page is served with. Nearly always 200; one page has a reason not to be.
     #[serde(default = "ok")]
     pub status: u16,
@@ -105,6 +108,27 @@ pub struct Item {
     /// True while this entry is a suggestion nobody has confirmed. See [`Open`].
     #[serde(default)]
     pub unconfirmed: bool,
+    /// Pictures, in order. The note is their caption.
+    #[serde(default)]
+    pub images: Vec<Image>,
+    /// Entries that share a series name also get a page of their own, oldest first.
+    #[serde(default)]
+    pub series: String,
+    /// What was wrong with this entry and what is right. It is printed above the entry,
+    /// which stays as it was underneath. Nothing is quietly fixed.
+    #[serde(default)]
+    pub correction: String,
+    /// The day the correction was made.
+    #[serde(default)]
+    pub corrected: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Image {
+    /// A file under `public/static/`, given as its address: `/static/log/name.jpg`.
+    pub src: String,
+    /// What the picture shows, for anyone who cannot see it.
+    pub alt: String,
 }
 
 /// A passage somebody else drafted and the author has not confirmed yet. In the content it

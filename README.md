@@ -8,15 +8,14 @@ reaches the browser.
 
 Every word a visitor reads is in `content/`.
 
-- `content/pages/*.md` — one file per page: a few lines of settings between `+++` lines, then Markdown.
-- `content/lists/log.toml` — the log. One dated line per entry; the latest three show on the home page.
-- `content/lists/links.toml` — the links on the Reading page. Adding one is four lines.
-- `content/site.toml` — name, tagline, the links in the footer, and two switches (`draft`, `guestbook`).
+- `content/pages/*.md` — one file per page: a few lines of settings between `+++` lines, then Markdown. The home page is the 2019 site's text, brought up to date.
+- `content/lists/log.toml` — the log. An entry is a date and a note; it can also carry a link, pictures (with alt text), a series name and a correction. The newest three show on the home page, every entry goes in the feed, and entries that share a series also get a page of their own, oldest first. The file's comments show each form.
+- `content/site.toml` — name, tagline, the links in the footer, and the switches (`draft`, `guestbook`).
 - `content/site.nfo` — the release card at `/site.nfo`.
 
 A paragraph that begins with `[THEO]` or `[THEO: a note]` was drafted by somebody else and is
 waiting for its author. On the site it is marked "not confirmed". To keep it, delete the
-marker. To drop it, delete the paragraph.
+marker. To drop it, delete the paragraph. There are none at the moment.
 
 ```sh
 cargo run -p press --features export -- todo content    # what is still waiting

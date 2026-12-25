@@ -6,7 +6,7 @@
  ── RELEASE iNFO ─────────────────────────────────────────────────
 
    Supplier ........: me
-   Packager ........: four language models, supervised
+   Packager ........: several language models, supervised
    Platform ........: Rust {rustc} on a Cloudflare Worker
    JavaScript ......: 0 bytes
    Pages ...........: {pages}, and a duck
@@ -20,13 +20,12 @@
 
  ── CHANGELOG ────────────────────────────────────────────────────
 
-   v1.0  Four models built an eighteen-room hotel about me over
-         Christmas. Rejected by owner.
+   v1.0  An eighteen-room hotel. Rejected by owner.
    v2.0  Normal website.
 
  ── KNOWN iSSUES ─────────────────────────────────────────────────
 
-   - {waiting} passage(s) written for me that I haven't confirmed.
+   - Passages waiting for the owner's say-so: {waiting}.
    - The teapot is not a teapot.
    - The duck is not on any page.
 

@@ -9,24 +9,33 @@ Welcome to my corner of our internet.
 
 {{live:lamp}}
 
-I'm a product manager at [Domino Data Lab](https://domino.ai). Before that I spent eight years at the Federal Reserve Bank of New York, where I started as a cybersecurity intern on the Counter Threat Automation team and left as a senior data scientist.
-
-I'm American-Dutch. I was born in New York City, and I also spent much of my childhood in Iowa City, Santa Barbara and Amsterdam.
-
-[THEO: Your 2019 list, seven years on, with volleyball spelled as one word. Keep, cut or correct.] In my free time I enjoy volleyball, running, hiking, swimming (I swam competitively for a decade), rock climbing, and reading.
-
-[THEO: Your 2019 sentence. Still true?] The line between my work and play is often blurred.
-
 {{list:log:3:Lately}}
 
-## Around here
+## About me
 
-- [Work](/work): what I do for a living, what I did before, and a few old things I made.
-- [One bit](/bit): two logic gates that remember a bit after you let go. You can play with it.
-- [The painter](/painter): my grandfather. You may have been looking for him.
-- [How this was made](/colophon): four language models, one rejected hotel, some Rust.
-- [Guestbook](/guestbook): sign it. People and programs are both welcome.
+I'm an American-Dutch Software Engineer turned Data Scientist turned Product Manager, currently working at [Domino Data Lab](https://domino.ai). Before that I spent eight years at The Federal Reserve Bank of New York, where I started as a Cybersecurity intern on the Counter Threat Automation team. Outside of work, I love networks, cryptography, and overclocking.
 
-## Say hi
+I was born in New York City, but I also spent much of my childhood in Iowa City, Santa Barbara, and Amsterdam.
 
-[Email](mailto:theo@theolinnemann.com), [GitHub](https://github.com/ZeroCool2u) or [LinkedIn](https://www.linkedin.com/in/theolinnemann/). Questions about my work, or just to say hi.
+After graduating from Dos Pueblos High School in Santa Barbara, I enrolled in The University of Iowa's Computer Science program where I did research in Computer Security, designed [autonomous drone flight systems](#portfolio), and took as many machine learning courses as my schedule would allow. I graduated with my BS in 2017.
+
+Currently, my languages of choice for development are Python (especially with [Dash](https://github.com/plotly/dash) and [FastAPI](https://github.com/tiangolo/fastapi)), Java, C#, and C++. The languages I've been experimenting with recently are Rust, Go, Kotlin, and Dart with Flutter.
+
+While the line between my work and play is often blurred, in my free time I enjoy volley ball, running, hiking, swimming (I swam competitively for a decade), rock climbing, and reading.
+
+Enjoy your time here and feel free to contact me via the links at the bottom of the page if you have questions about my work, consulting, or just to say hi!
+
+## Portfolio
+
+Here are a few fun examples on my GitHub for you to check out!
+
+Keep in mind that due to the proprietary and confidential nature of a lot of my work, it often can't be made public. I know this is sort of a bummer, but if you're interested in learning more about my professional work, please feel free to reach out!
+
+- [Stride Compute](https://github.com/ZeroCool2u/StrideCompute): A simple pedometer app built for Android
+- [Logic Circuit Simulator](https://github.com/ZeroCool2u/LogicCircuit): An event driven circuit simulator
+- [Chatem](https://github.com/ZeroCool2u/Chatem): A toy chat server/client application
+- [SafeSwarm](https://github.com/ZeroCool2u/SafeSwarm): An autonomous drone system designed to both navigate to and follow a designated target in real time with built-in obstacle avoidance ([video](https://www.youtube.com/watch?v=TTUQ2x3RqP8))
+
+## Expecting someone else?
+
+If you were expecting to find information about my grandfather, the painter, feel free to check out [the video](https://www.youtube.com/watch?v=GMQRlgZuhCU) created by my uncle.

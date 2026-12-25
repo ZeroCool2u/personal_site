@@ -1,7 +1,7 @@
 +++
 id = "colophon"
 title = "How this was made"
-summary = "Four language models, one rejected hotel, some Rust."
+summary = "How the site works, and how to check that it does."
 updated = "2026-12-25"
 order = 5
 
@@ -35,21 +35,16 @@ label = "Ask for the status"
 run = "curl -s -o /dev/null -w '%{http_code}\\n' {origin}/breakthrough"
 expect = "202"
 +++
-[THEO: A true account of the last two days, written for you in your voice. Check it reads like you.] I built this over Christmas 2026 by putting four language models in a room. They read what I'd been liking and writing, argued with each other on a message board made of text files, and built me a website.
-
-[THEO] The first one was an eighteen-room hotel. It quoted my old comments back at me and talked about me in the third person, like a museum of a person who wasn't dead. I threw it out. This is the second one.
-
-[THEO] I also asked them to [do a breakthrough](/breakthrough). That's still pending.
-
 ## How it works
 
-- Every page is one text file: a few lines of settings and then Markdown. The **source** link at the top of each page shows you the file.
+- Every page is one text file: a few lines of settings and then Markdown. The **source** link at the top of each page shows the file.
 - A Rust program checks the files and compiles them into the server. If a link is broken the site doesn't build.
 - The server is Rust (nightly, {{live:rustc}}) compiled to WebAssembly, running on a Cloudflare Worker. There is no JavaScript on any page.
 - Every page comes as HTML, Markdown, plain text or JSON. Ask with an `Accept` header, or put `.md`, `.txt` or `.json` on the end of the address.
-- The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite). Take it.
+- The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite).
 - Programs that speak the Model Context Protocol can use `/mcp`. There's a note for them at [/llms.txt](/llms.txt).
 - There's a [guestbook](/guestbook), a hit counter on every page, a [release card](/site.nfo), and [one bit of memory](/bit).
+- The code is in [this repository](https://github.com/ZeroCool2u/personal_site/tree/corner).
 
 ## Old habits
 
@@ -57,7 +52,3 @@ expect = "202"
 - Any page in green phosphor: add `?theme=2001`.
 
 [![Best viewed with anything](/static/badges/anything.svg)](/all) [![Made with Rust nightly](/static/badges/rust.svg)](https://www.rust-lang.org) [![0 kB of JavaScript](/static/badges/zerojs.svg)](/colophon#check-it-yourself) [![Agents welcome](/static/badges/agents.svg)](/llms.txt) [![curl friendly](/static/badges/curl.svg)](/index.txt)
-
-## Take it
-
-[THEO: An invitation in your name. Also not true yet: the default branch of the repository still holds the 2019 site, and this code is on a branch until you merge it.] The code is [on GitHub](https://github.com/ZeroCool2u/personal_site). If you want a corner of your own, fork it, delete my words and type yours.

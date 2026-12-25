@@ -103,6 +103,20 @@ pub fn check(world: &World) -> Vec<String> {
 
     for list in &world.lists {
         for item in &list.items {
+            for image in &item.images {
+                if !image.src.starts_with("/static/") {
+                    problems.push(format!("lists/{}: a picture has to live under /static/, and {:?} does not", list.id, image.src));
+                }
+                if image.alt.trim().is_empty() {
+                    problems.push(format!("lists/{}: the picture {:?} needs alt text", list.id, image.src));
+                }
+            }
+            if !item.corrected.is_empty() && item.correction.is_empty() {
+                problems.push(format!("lists/{}: an entry has a correction date and no correction", list.id));
+            }
+            if !item.series.is_empty() && crate::load::slug(&item.series).is_empty() {
+                problems.push(format!("lists/{}: the series name {:?} has no letters or digits in it", list.id, item.series));
+            }
             if item.name.is_empty() && item.note.is_empty() {
                 problems.push(format!("lists/{}: an entry has neither a name nor a note", list.id));
             }
@@ -142,6 +156,7 @@ mod tests {
                 updated: "2026-12-25".into(),
                 order: 0,
                 unlisted: false,
+                listed_when: String::new(),
                 status: 200,
                 checks: vec![],
             },

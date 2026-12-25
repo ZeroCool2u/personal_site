@@ -145,13 +145,10 @@ pub fn markdown(page: &'static Page, ctx: &Ctx) -> String {
     o.push_str(&absolutise(page.markdown.trim(), "](", ')', ctx, f));
     o.push('\n');
     o.push_str(&checks_md(page, ctx));
-    // The home page already says where everything is, in its author's words.
-    if page.id != world::ENTRANCE {
-        o.push_str("\n## Elsewhere on this site\n\n");
-        for to in world::listed().filter(|p| p.id != page.id) {
-            let title = if to.id == world::ENTRANCE { "Home" } else { to.title };
-            o.push_str(&format!("- [{title}]({}): {}\n", ctx.url(&to.path(), f), to.summary));
-        }
+    o.push_str("\n## Elsewhere on this site\n\n");
+    for to in world::listed().filter(|p| p.id != page.id) {
+        let title = if to.id == world::ENTRANCE { "Home" } else { to.title };
+        o.push_str(&format!("- [{title}]({}): {}\n", ctx.url(&to.path(), f), to.summary));
     }
     o.push_str(&footer_md(&page.path(), ctx));
     o
@@ -177,12 +174,10 @@ pub fn text(page: &'static Page, ctx: &Ctx) -> String {
             }
         }
     }
-    if page.id != world::ENTRANCE {
-        o.push_str("\nELSEWHERE ON THIS SITE\n");
-        for to in world::listed().filter(|p| p.id != page.id) {
-            let title = if to.id == world::ENTRANCE { "Home" } else { to.title };
-            o.push_str(&format!("  * {title}\n      {}\n", ctx.url(&to.path(), f)));
-        }
+    o.push_str("\nELSEWHERE ON THIS SITE\n");
+    for to in world::listed().filter(|p| p.id != page.id) {
+        let title = if to.id == world::ENTRANCE { "Home" } else { to.title };
+        o.push_str(&format!("  * {title}\n      {}\n", ctx.url(&to.path(), f)));
     }
     o.push_str(&format!("\n{}\nYou are at {}\n", "-".repeat(60), ctx.here(&page.path(), f)));
     if let Some(n) = ctx.visits {
@@ -237,7 +232,7 @@ mod tests {
             for to in world::listed().filter(|p| p.id != page.id) {
                 assert!(md.contains(&ctx().url(&to.path(), Format::Markdown)), "{} is missing its link to {}", page.id, to.id);
             }
-            assert_eq!(md.contains("## Elsewhere on this site"), page.id != world::ENTRANCE);
+            assert!(md.contains("## Elsewhere on this site"));
             assert!(!md.contains("](/"), "{} still has a relative link in Markdown", page.id);
             assert!(!text(page, &ctx()).contains(" </"), "{} still has a relative link in plain text", page.id);
         }
@@ -248,12 +243,11 @@ mod tests {
         let c = ctx();
         assert_eq!(c.url("/", Format::Html), "https://example.test/");
         assert_eq!(c.url("/", Format::Markdown), "https://example.test/index.md");
-        assert_eq!(c.url("/work", Format::Text), "https://example.test/work.txt");
-        let md =
-            absolutise("See [my work](/work), [the file](/theo.sqlite) and [a search](/search?q=fed).", "](", ')', &c, Format::Markdown);
+        assert_eq!(c.url("/bit", Format::Text), "https://example.test/bit.txt");
+        let md = absolutise("See [a bit](/bit), [the file](/theo.sqlite) and [a search](/search?q=fed).", "](", ')', &c, Format::Markdown);
         assert_eq!(
             md,
-            "See [my work](https://example.test/work.md), [the file](https://example.test/theo.sqlite) and [a search](https://example.test/search.md?q=fed)."
+            "See [a bit](https://example.test/bit.md), [the file](https://example.test/theo.sqlite) and [a search](https://example.test/search.md?q=fed)."
         );
         assert_eq!(absolutise("[Sign](/guestbook)", "](", ')', &c, Format::Text), "[Sign](https://example.test/guestbook.txt)");
     }
