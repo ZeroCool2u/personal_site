@@ -72,7 +72,8 @@ button:hover{background:var(--accent)}
 .links .to{color:var(--muted)}
 .links .to::before{content:" \00b7  "}
 
-.prose li img{display:block;max-width:100%;height:auto;margin:.6rem 0;border:1px solid var(--rule)}
+/* Pictures in a list entry sit side by side, so a run of them reads as a strip. */
+.prose li img{display:inline-block;width:min(47%,13rem);height:auto;vertical-align:top;margin:.5rem .5rem .5rem 0;border:1px solid var(--rule)}
 img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align:middle;margin:0;border:0}
 
 /* One bit of memory. A wire's colour is its level. */

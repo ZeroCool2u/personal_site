@@ -1,8 +1,10 @@
-//! Write every page as static HTML, for looking at the design without running the Worker.
+//! Write every page as static HTML, for looking at the site without running the Worker.
 //!
-//! `cargo run -p core --example preview -- target/preview`
+//! `cargo run -p core --example preview -- target/preview`, then serve that folder.
+//! Each page is written as `<id>/index.html`, so the links between pages work.
 
 use site_core::audit;
+use site_core::latch;
 use site_core::live::{self, Facts};
 use site_core::negotiate::Format;
 use site_core::page::Ctx;
@@ -14,14 +16,20 @@ fn main() {
     std::fs::create_dir_all(&out).unwrap();
     let ctx = Ctx { origin: String::new(), visits: Some(1234), query: String::new() };
     let facts = Facts { origin: "https://example.test".into(), sqlite_bytes: Some(61_440) };
+    let (run, _) = latch::play("");
     for page in world::PAGES {
-        let body = live::fill(&html::page(page, &ctx), |name| live::value(name, &facts));
+        let body = html::page(page, &ctx);
+        // The circuit and its lamp are drawn as they wake up. Their buttons need the Worker.
+        let body = latch::place(&body, Format::Html, &run, None, &page.path(), |h| h.to_string());
+        let body = latch::place_lamp(&body, Format::Html, &run, &page.path(), |h| h.to_string(), |h| h.to_string());
+        let body = live::fill(&body, |name| live::value(name, &facts));
         // A browser opening a file has no server to hand it the stylesheet, so it goes inline.
         let body =
             body.replace(&format!("<link rel=\"stylesheet\" href=\"{}\">", html::style_path()), &format!("<style>{}</style>", html::STYLE));
         let body = audit::weigh(&body, Format::Html, &page.path(), false);
-        let name = if page.id == world::ENTRANCE { "index".to_string() } else { page.id.to_string() };
-        std::fs::write(out.join(format!("{name}.html")), body).unwrap();
+        let dir = if page.id == world::ENTRANCE { out.clone() } else { out.join(page.id) };
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), body).unwrap();
     }
     println!("wrote {} pages to {}", world::PAGES.len(), out.display());
 }

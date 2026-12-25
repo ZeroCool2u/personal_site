@@ -4,7 +4,10 @@ use std::path::PathBuf;
 
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let content = manifest.join("../../content");
+    // A draft can be built from another folder of content without touching this one:
+    // SITE_CONTENT_DIR=/somewhere/else cargo run -p core --example preview
+    println!("cargo:rerun-if-env-changed=SITE_CONTENT_DIR");
+    let content = std::env::var("SITE_CONTENT_DIR").map(PathBuf::from).unwrap_or_else(|_| manifest.join("../../content"));
     println!("cargo:rerun-if-changed={}", content.display());
     println!("cargo:rerun-if-changed=build.rs");
     let world = match press::build(&content) {
