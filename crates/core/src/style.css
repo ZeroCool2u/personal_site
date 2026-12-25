@@ -100,7 +100,7 @@ blockquote{margin:1.5rem 0;padding-left:1.25rem;border-left:3px solid var(--bord
 .map,.instrument{margin:1.6rem 0}
 .map svg,.instrument svg{display:block;max-width:100%;height:auto}
 .map{margin-inline:0}
-.map:has(.still:checked) .bmap *{animation-play-state:paused}
+.map:has(.still:checked) .bmap *{animation-play-state:paused!important}
 .map .pause{display:inline-flex;align-items:center;gap:.4rem;margin-left:.8rem;cursor:pointer}
 .map .pause input{accent-color:var(--amber);margin:0}
 @media (prefers-reduced-motion:reduce){.map .pause{display:none}}

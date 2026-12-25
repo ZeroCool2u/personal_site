@@ -21,8 +21,8 @@ label = "Up to Study Hall, if the search did not help"
 id = "empty-search"
 name = "the empty search"
 text = """
-`/search?q=` with nothing after it returns every room in the building, and the download link at
-the top of the results. This is deliberate and it is copied from him. In 2019 he asked whether a
+`/search?q=` with nothing after it returns the sixteen listed rooms. The download below them weighs
+slightly more. This is deliberate and it is copied from him. In 2019 he asked whether a
 public database had programmatic access, found out that an empty query returned the lot, and then
 went back and edited his own comment so that strangers would know where the button was and how
 big the file would be.
@@ -33,8 +33,8 @@ id = "the-file"
 name = "/theo.sqlite"
 text = """
 The whole building as one file ({{live:download}}): rooms, doors, things, sources, quotations. The
-pages of this site are compiled from this exact file, so the two cannot drift apart. Four formats per room besides it, at the
-same address: HTML, Markdown, plain text and JSON.
+same files that supplied these pages supplied this one. It travels better. Four formats per room
+besides it, at the same address: HTML, Markdown, plain text and JSON.
 """
 
 [[sources]]
@@ -69,8 +69,8 @@ A GET never signs the wall or sends a wave. Drafts travel in the address, so any
 
 #### A look around
 
-1. [`GET /`](/) with `Accept: text/markdown` returns Theo's introduction, contact links and the lost property report.
-2. [`GET /lift`](/lift) with `Accept: text/plain` returns the buttons and the recorded origins. The lists are different lengths.
+1. [`GET /index.md`](/index.md), or `GET /` with `Accept: text/markdown`, returns Theo's introduction, contact links and the lost property report.
+2. [`GET /lift.txt`](/lift.txt), or `GET /lift` with `Accept: text/plain`, returns the buttons and the recorded origins. The lists are different lengths.
 3. [`GET /search?q=`](/search?q=) is an empty search. It returns every listed room and a download link.
 4. [`GET /theo.sqlite`](/theo.sqlite) returns the database. Rooms, doors and sources work offline. Nothing about visitors is in it.
 

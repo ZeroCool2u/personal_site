@@ -83,14 +83,6 @@ fn counts(stops: &[Stop]) -> (usize, usize, usize) {
     (buttons, origins, unmatched)
 }
 
-fn status(stops: &[Stop]) -> String {
-    match counts(stops).2 {
-        0 => "SYMMETRIC".to_string(),
-        1 => "ASYMMETRIC: 1 ORIGIN HAS NO BUTTON".to_string(),
-        n => format!("ASYMMETRIC: {n} ORIGINS HAVE NO BUTTON"),
-    }
-}
-
 /// The panel as drawn inside the car: one stop for every button, and nothing else.
 pub fn lift_panel_svg() -> String {
     let stops: Vec<Stop> = stops().into_iter().filter(|s| s.button.is_some()).collect();
@@ -131,12 +123,11 @@ pub fn lift_log_svg() -> String {
     let rows = stops.len() as u32;
     let top = 40;
     let table = top + rows * 30 + 14;
-    let h = table + 92;
+    let h = table + 76;
     let mut o = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 {h}\" width=\"320\" height=\"{h}\" role=\"img\" aria-labelledby=\"ll-t ll-d\" class=\"lift\">\n\
-         <title id=\"ll-t\">The lift log</title>\n<desc id=\"ll-d\">The same shaft with every recorded origin marked. {buttons} buttons, {origins} origins. {}.</desc>\n         <rect x=\"1\" y=\"1\" width=\"318\" height=\"{}\" rx=\"3\" class=\"b\"/>\n<rect x=\"1\" y=\"1\" width=\"318\" height=\"26\" class=\"s\"/>\n\
+         <title id=\"ll-t\">The lift log</title>\n<desc id=\"ll-d\">The same shaft with every recorded origin marked. {buttons} buttons, {origins} origins.</desc>\n         <rect x=\"1\" y=\"1\" width=\"318\" height=\"{}\" rx=\"3\" class=\"b\"/>\n<rect x=\"1\" y=\"1\" width=\"318\" height=\"26\" class=\"s\"/>\n\
          <text x=\"12\" y=\"18\" class=\"kb\">LIFT · CAR 01</text>\n<text x=\"308\" y=\"18\" text-anchor=\"end\" class=\"m\">LOG · {origins} ORIGINS</text>\n",
-        escape(&status(&stops).to_lowercase()),
         h - 2
     );
     let listed: Vec<u32> = stops.iter().enumerate().filter(|(_, s)| s.button.is_some()).map(|(i, _)| top + 12 + i as u32 * 30).collect();
@@ -188,16 +179,14 @@ pub fn lift_log_svg() -> String {
         }
     }
     o.push_str(&format!(
-        "<rect x=\"12\" y=\"{table}\" width=\"296\" height=\"80\" rx=\"2\" class=\"s\"/>\n<text x=\"22\" y=\"{}\" class=\"kb\">ROUTING SYMMETRY</text>\n\
+        "<rect x=\"12\" y=\"{table}\" width=\"296\" height=\"64\" rx=\"2\" class=\"s\"/>\n<text x=\"22\" y=\"{}\" class=\"kb\">ROUTING</text>\n\
          <line x1=\"22\" y1=\"{}\" x2=\"298\" y2=\"{}\" class=\"r\"/>\n<text x=\"22\" y=\"{}\" class=\"k\">Buttons (out):  {buttons}</text>\n\
-         <text x=\"22\" y=\"{}\" class=\"k\">Origins (in):   {origins}</text>\n<text x=\"22\" y=\"{}\" class=\"kb\">{}</text>\n</svg>",
+         <text x=\"22\" y=\"{}\" class=\"k\">Origins (in):   {origins}</text>\n</svg>",
         table + 17,
         table + 23,
         table + 23,
         table + 39,
-        table + 54,
-        table + 71,
-        escape(&status(&stops))
+        table + 54
     ));
     o
 }
@@ -217,7 +206,7 @@ pub fn lift_text() -> String {
             None => o.push_str(&format!("  {:<3}  ?  {:<12} {called}, no button\n", s.code, "")),
         }
     }
-    o.push_str(&format!("Buttons (out): {buttons}\nOrigins (in):  {origins}\n{}\n", status(&stops)));
+    o.push_str(&format!("Buttons (out): {buttons}\nOrigins (in):  {origins}\n"));
     o
 }
 
@@ -326,7 +315,11 @@ mod tests {
         // Anything that moves for more than five seconds needs a way to stop it (WCAG 2.2.2).
         let (_, figure) = value("map", Format::Html).unwrap();
         assert!(figure.contains("class=\"still\"") && figure.contains("Pause the building"));
-        assert!(crate::html::STYLE.contains(".map:has(.still:checked) .bmap *{animation-play-state:paused}"));
+        assert!(crate::html::STYLE.contains(".map:has(.still:checked) .bmap *{animation-play-state:paused!important}"));
+        assert!(
+            MAP_SVG.starts_with("<svg") && MAP_SVG[..MAP_SVG.find('>').unwrap()].contains("role=\"group\""),
+            "sixteen links are not one picture"
+        );
         assert!(MAP_SVG.contains("@media (prefers-reduced-motion:no-preference)"));
     }
 
@@ -358,7 +351,9 @@ mod tests {
         let svg = lift_log_svg();
         assert!(svg.contains("Roof") && svg.contains("no button"), "the log names the origin the panel leaves out");
         assert!(!lift_panel_svg().contains("Roof"), "the panel has no such button");
-        assert!(lift_text().contains("ASYMMETRIC: 1 ORIGIN HAS NO BUTTON"));
+        // The building counts. It does not draw the conclusion.
+        assert!(lift_text().contains("Buttons (out): 4\nOrigins (in):  5"));
+        assert!(!lift_text().to_lowercase().contains("asymmetric") && !svg.to_lowercase().contains("asymmetric"));
     }
 
     #[test]

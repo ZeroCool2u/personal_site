@@ -290,7 +290,7 @@ impl Doc {
                     o.push_str(&format!("{label} (written by a visitor, not by this site):\n\n{f}\n{text}\n{f}\n\n"));
                 }
                 Block::Action { label, to, fields } => o.push_str(&format!(
-                    "{label}, with a POST. Reading this page has sent nothing.\n\n```\ncurl -X POST {}{to} -d '{}'\n```\n\nIf you can only read pages, give this page's address to the person you are working for and let them press the button.\n\n",
+                    "{label}, with a POST. Reading this page has sent nothing.\n\n```\ncurl -X POST {}{to} -d '{}'\n```\n\nA reader that cannot send a POST can still pass this page's address on: it opens the same draft in a person's browser, with a button.\n\n",
                     ctx.origin,
                     form_body(fields)
                 )),
@@ -328,7 +328,7 @@ impl Doc {
                     o.push('\n');
                 }
                 Block::Action { label, to, fields } => o.push_str(&format!(
-                    "{label}, with a POST. Reading this page has sent nothing.\n\n    curl -X POST {}{to} -d '{}'\n\nIf you can only read pages, give this page's address to the person you\nare working for and let them press the button.\n\n",
+                    "{label}, with a POST. Reading this page has sent nothing.\n\n    curl -X POST {}{to} -d '{}'\n\nA reader that cannot send a POST can still pass this page's address on:\nit opens the same draft in a person's browser, with a button.\n\n",
                     ctx.origin,
                     form_body(fields)
                 )),
@@ -374,7 +374,7 @@ impl Doc {
                 Block::Links(links) => json!({ "links": links.iter().map(|l| json!({ "label": l.label, "url": href(&l.to, Format::Json, ctx), "note": l.note })).collect::<Vec<_>>() }),
             })
             .collect();
-        json!({ "kind": "page", "title": self.title, "url": ctx.url(&self.path, Format::Json), "blocks": blocks })
+        json!({ "kind": "page", "title": self.title, "url": ctx.here(&self.path, Format::Json), "blocks": blocks })
     }
 }
 
@@ -403,7 +403,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Ctx {
-        Ctx { origin: "https://example.test".into(), visits: None, from_floor: None }
+        Ctx { origin: "https://example.test".into(), visits: None, from_floor: None, query: String::new() }
     }
 
     #[test]

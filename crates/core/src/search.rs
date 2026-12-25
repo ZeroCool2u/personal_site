@@ -24,7 +24,8 @@ fn haystack(room: &Room) -> String {
         h.push_str(t.text);
         h.push('\n');
     }
-    h
+    // Markers for passages filled in at request time are plumbing, not prose.
+    crate::live::fill(&h, |_| Some(String::new()))
 }
 
 fn snippet(text: &str, lower: &str, term: &str) -> String {
@@ -99,5 +100,24 @@ mod tests {
         let lower = text.to_lowercase();
         let s = snippet(&text, &lower, "needle");
         assert!(s.contains("needle") && s.starts_with('…') && s.ends_with('…'));
+    }
+
+    #[test]
+    fn the_plumbing_is_not_searchable() {
+        for word in ["live", "docket", "incident", "colophon"] {
+            for hit in search(word) {
+                assert!(!hit.snippet.contains("{{") && !hit.snippet.contains("}}"), "{word}: {}", hit.snippet);
+            }
+        }
+        assert!(search("map").iter().all(|h| !h.snippet.contains("live:")));
+    }
+
+    #[test]
+    fn the_front_desk_states_the_right_number_of_rooms() {
+        // desk.md says "the sixteen listed rooms". If the building grows, the sentence has to.
+        let desk = world::room("desk").unwrap();
+        let claim = desk.things.iter().any(|t| t.text.contains("sixteen listed rooms"));
+        assert_eq!(claim, world::listed().count() == 16, "the front desk's count of rooms no longer matches the directory");
+        assert_eq!(search("").len(), world::listed().count());
     }
 }

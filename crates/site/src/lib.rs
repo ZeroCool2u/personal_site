@@ -38,11 +38,32 @@ fn origin_of(url: &Url) -> String {
 fn came_from(req: &Request, url: &Url) -> Option<&'static str> {
     let referer = req.headers().get("referer").ok().flatten()?;
     let from = Url::parse(&referer).ok()?;
-    if from.host_str() != url.host_str() {
+    // Same origin means the same scheme, host and port, not merely the same name.
+    if (from.scheme(), from.host_str(), from.port_or_known_default()) != (url.scheme(), url.host_str(), url.port_or_known_default()) {
         return None;
     }
     let path = negotiate::choose(from.path(), None, None, None).path.to_string();
     Some(world::resolve(&path).map(|(room, _)| room.floor).unwrap_or("ground"))
+}
+
+/// The methods an address answers. Only three places take a POST.
+fn allowed(path: &str) -> &'static str {
+    match path {
+        "/hangar/wave" | "/study-hall/note" | "/bell" => "GET, HEAD, POST, OPTIONS",
+        p if p.starts_with("/study-hall/cell/") && p.ends_with("/revoke") => "POST, OPTIONS",
+        _ => "GET, HEAD, OPTIONS",
+    }
+}
+
+/// The part of a query that makes a page what it is: a search, a lift ticket, a page of the
+/// wall or the log, a particular fortune. It is kept when the page links to itself in another
+/// format, so that changing format does not lose the place. Drafts and tokens are never kept.
+fn kept(query: &HashMap<String, String>) -> String {
+    ["q", "ticket", "sender", "before", "n", "theme"]
+        .iter()
+        .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 /// Build a response with the headers every page carries.
@@ -50,8 +71,10 @@ pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<
     let mut res = Response::ok(body)?.with_status(status);
     let h = res.headers_mut();
     h.set("content-type", v.format.content_type())?;
-    h.set("vary", "Accept")?;
-    h.set("cache-control", "no-cache")?;
+    // The rendering depends on Accept, and on User-Agent when Accept does not decide. An HTML
+    // page also depends on where the visitor came from, so it is never shared between visitors.
+    h.set("vary", "Accept, User-Agent")?;
+    h.set("cache-control", if v.format == Format::Html { "private, no-cache" } else { "no-cache" })?;
     h.set("access-control-allow-origin", "*")?;
     h.set("x-content-type-options", "nosniff")?;
     // The address of the page just left is sent only to this site, which uses it for one
@@ -62,7 +85,7 @@ pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<
     let alternates: Vec<String> = Format::ALL
         .iter()
         .filter(|f| **f != v.format)
-        .map(|f| format!("<{}>; rel=\"alternate\"; type=\"{}\"", v.ctx.url(canonical, *f), f.media_type()))
+        .map(|f| format!("<{}>; rel=\"alternate\"; type=\"{}\"", v.ctx.here(canonical, *f), f.media_type()))
         .collect();
     h.set("link", &alternates.join(", "))?;
     if v.format == Format::Html {
@@ -202,7 +225,9 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
     // Plain files that are generated rather than negotiated.
     if matches!(method, Method::Get | Method::Head) {
         if raw_path == "/theo.sqlite" {
-            return files::edition(req.headers().get("range")?.as_deref());
+            // A HEAD describes the whole file whatever Range it carries (RFC 9110, section 14.2).
+            let range = if method == Method::Get { req.headers().get("range")? } else { None };
+            return files::edition(range.as_deref());
         }
         // The stylesheet. Its address carries a hash of its contents, so it is cached for a year.
         if raw_path.starts_with("/style.") && raw_path.ends_with(".css") {
@@ -229,7 +254,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         format: choice.format,
         reason: choice.reason.as_str(),
         path: choice.path.to_string(),
-        ctx: Ctx { origin: origin_of(&url), visits: None, from_floor: came_from(&req, &url) },
+        ctx: Ctx { origin: origin_of(&url), visits: None, from_floor: came_from(&req, &url), query: kept(&query) },
         query,
         method: method.clone(),
     };
@@ -254,7 +279,9 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             // itemised, so a page that arrives by modem comes without a bill.
             match v.query.get("baud").and_then(|b| site_core::dialup::parse(b)) {
                 Some(baud) if res.status_code() == 200 && v.format != Format::Json => {
-                    fun::at_modem_speed(res, baud, v.format, &v.path).await
+                    // The way out keeps everything about the address except the speed.
+                    let hang_up = v.ctx.here(&v.path, v.format).replacen(&v.ctx.origin, "", 1);
+                    fun::at_modem_speed(res, baud, v.format, &hang_up).await
                 }
                 // Every other page that is simply fetched comes with its bill.
                 _ => fun::night_audit(res, v.format, &v.path).await,
@@ -268,17 +295,18 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             dispatch(&mut v, Some(fields), &env, &ctx).await
         }
         Method::Options => {
+            let allow = allowed(&v.path);
             let mut res = Response::empty()?.with_status(204);
             let h = res.headers_mut();
-            h.set("allow", "GET, HEAD, POST, OPTIONS")?;
+            h.set("allow", allow)?;
             h.set("access-control-allow-origin", "*")?;
-            h.set("access-control-allow-methods", "GET, HEAD, POST, OPTIONS")?;
+            h.set("access-control-allow-methods", allow)?;
             h.set("access-control-allow-headers", "content-type, accept")?;
             Ok(res)
         }
         _ => {
-            let mut res = Response::ok("This site answers GET, HEAD and, in two places, POST.\n")?.with_status(405);
-            res.headers_mut().set("allow", "GET, HEAD, POST, OPTIONS")?;
+            let mut res = Response::ok("This site answers GET and HEAD everywhere and POST in three places: the hangar's wave, the Study Hall wall and the front desk bell.\n")?.with_status(405);
+            res.headers_mut().set("allow", allowed(&v.path))?;
             Ok(res)
         }
     }
@@ -312,7 +340,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
                     "This address only answers GET. The things on this site that accept a POST are /hangar/wave, /study-hall/note and /bell.",
                 );
                 let mut res = respond_doc(&doc, 405, v)?;
-                res.headers_mut().set("allow", "GET, HEAD")?;
+                res.headers_mut().set("allow", allowed(&v.path))?;
                 Ok(res)
             }
         },
@@ -369,7 +397,12 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, url: &Url, env: &Env, 
                 format: Format::Markdown,
                 reason: "asked for through MCP",
                 path: op.path.clone(),
-                ctx: Ctx { origin, visits: None, from_floor: None },
+                ctx: Ctx {
+                    origin,
+                    visits: None,
+                    from_floor: None,
+                    query: if op.post { String::new() } else { kept(&op.fields.iter().cloned().collect()) },
+                },
                 query: if op.post { HashMap::new() } else { op.fields.iter().cloned().collect() },
                 method: if op.post { Method::Post } else { Method::Get },
             };
@@ -388,6 +421,11 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, url: &Url, env: &Env, 
                 if let Some(value) = res.headers().get(name)? {
                     notes.push(format!("{name}: {value}"));
                 }
+            }
+            if let Some(related) =
+                res.headers().get("link")?.and_then(|l| l.split(", ").find(|p| p.contains("rel=\"related\"")).map(str::to_string))
+            {
+                notes.push(format!("link: {related}"));
             }
             let mut text = res.text().await.unwrap_or_default();
             if !notes.is_empty() {

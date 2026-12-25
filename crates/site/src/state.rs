@@ -93,16 +93,24 @@ pub struct Wave {
     pub at: f64,
 }
 
-/// The most recent waves, newest first. The first one is "the visitor before you".
-pub async fn waves(env: &Env, limit: u32) -> Vec<Wave> {
+/// Waves, newest first, optionally only those older than wave number `before`.
+/// `None` means the log could not be read, which is not the same as an empty log.
+pub async fn waves(env: &Env, before: Option<u64>, limit: u32) -> Option<Vec<Wave>> {
     let attempt = async {
         let db = db(env).await?;
-        query!(&db, "SELECT n, gesture, kind, family, at FROM waves ORDER BY n DESC LIMIT ?1", limit)?.all().await?.results::<Wave>()
+        let before = before.map(|b| b as f64).unwrap_or(9.0e15);
+        query!(&db, "SELECT n, gesture, kind, family, at FROM waves WHERE n < ?1 ORDER BY n DESC LIMIT ?2", before, limit)?
+            .all()
+            .await?
+            .results::<Wave>()
     };
-    attempt.await.unwrap_or_else(|e| {
-        console_warn!("waves unavailable: {e}");
-        Vec::new()
-    })
+    match attempt.await {
+        Ok(rows) => Some(rows),
+        Err(e) => {
+            console_warn!("waves unavailable: {e}");
+            None
+        }
+    }
 }
 
 /// Add a wave to the log. Returns its number.
@@ -118,7 +126,7 @@ pub async fn add_wave(env: &Env, gesture: &str, kind: &str, family: &str) -> Res
     )?
     .first::<N>(None)
     .await?;
-    Ok(row.map(|r| r.n as u64).unwrap_or(0))
+    row.map(|r| r.n as u64).ok_or_else(|| Error::RustError("the wave was not stored".into()))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -131,8 +139,8 @@ pub struct Cell {
     pub revoked: Option<String>,
 }
 
-/// Notes on the wall, newest first.
-pub async fn cells(env: &Env, before: Option<u64>, limit: u32) -> Vec<Cell> {
+/// Notes on the wall, newest first. `None` means the wall could not be read.
+pub async fn cells(env: &Env, before: Option<u64>, limit: u32) -> Option<Vec<Cell>> {
     let attempt = async {
         let db = db(env).await?;
         let before = before.map(|b| b as f64).unwrap_or(9.0e15);
@@ -141,10 +149,13 @@ pub async fn cells(env: &Env, before: Option<u64>, limit: u32) -> Vec<Cell> {
             .await?
             .results::<Cell>()
     };
-    attempt.await.unwrap_or_else(|e| {
-        console_warn!("wall unavailable: {e}");
-        Vec::new()
-    })
+    match attempt.await {
+        Ok(rows) => Some(rows),
+        Err(e) => {
+            console_warn!("wall unavailable: {e}");
+            None
+        }
+    }
 }
 
 pub async fn cell(env: &Env, id: u64) -> Option<Cell> {
@@ -155,11 +166,16 @@ pub async fn cell(env: &Env, id: u64) -> Option<Cell> {
     attempt.await.unwrap_or(None)
 }
 
-pub async fn add_cell(env: &Env, kind: &str, family: &str, body: &str) -> Result<u64> {
+/// Pin a note to the wall and return its cell number, or `None` if the same text is already
+/// among the fifty most recent notes still standing. The check and the insert are one
+/// statement, so two identical notes arriving together cannot both get in.
+pub async fn add_cell(env: &Env, kind: &str, family: &str, body: &str) -> Result<Option<u64>> {
     let db = db(env).await?;
     let row = query!(
         &db,
-        "INSERT INTO cells (kind, family, body, at) VALUES (?1, ?2, ?3, ?4) RETURNING id AS n",
+        "INSERT INTO cells (kind, family, body, at) SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
+           SELECT 1 FROM (SELECT body FROM cells WHERE revoked IS NULL ORDER BY id DESC LIMIT 50) WHERE body = ?3
+         ) RETURNING id AS n",
         kind,
         family,
         body,
@@ -167,7 +183,7 @@ pub async fn add_cell(env: &Env, kind: &str, family: &str, body: &str) -> Result
     )?
     .first::<N>(None)
     .await?;
-    Ok(row.map(|r| r.n as u64).unwrap_or(0))
+    Ok(row.map(|r| r.n as u64))
 }
 
 /// Withdraw a note. The text is deleted; the number and the reason stay on the wall.
@@ -183,14 +199,14 @@ pub async fn revoke(env: &Env, id: u64, reason: &str) -> Result<bool> {
 /// The front desk bell shares the visits table: it is one more thing that is counted.
 const BELL: &str = "(bell)";
 
-/// How many times the bell has been rung. Storage trouble reads as zero.
-pub async fn rings(env: &Env) -> u64 {
+/// How many times the bell has been rung. `None` means the count could not be read.
+pub async fn rings(env: &Env) -> Option<u64> {
     let attempt = async {
         let db = db(env).await?;
         let row = query!(&db, "SELECT n FROM visits WHERE room = ?1", BELL)?.first::<N>(None).await?;
         Ok::<_, Error>(row.map(|r| r.n as u64).unwrap_or(0))
     };
-    attempt.await.unwrap_or(0)
+    attempt.await.ok()
 }
 
 /// Ring the bell once and return the new total.

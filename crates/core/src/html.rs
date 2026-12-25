@@ -41,14 +41,14 @@ fn open(title: &str, description: &str, path: &str, current_room: &str, ctx: &Ct
     o.push_str("<meta name=\"color-scheme\" content=\"light dark\">\n");
     o.push_str(&format!("<link rel=\"canonical\" href=\"{}\">\n", escape(&ctx.url(path, Format::Html))));
     for f in [Format::Markdown, Format::Text, Format::Json] {
-        o.push_str(&format!("<link rel=\"alternate\" type=\"{}\" href=\"{}\">\n", f.media_type(), escape(&ctx.url(path, f))));
+        o.push_str(&format!("<link rel=\"alternate\" type=\"{}\" href=\"{}\">\n", f.media_type(), escape(&ctx.here(path, f))));
     }
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
     o.push_str(&format!("<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body>\n", style_path()));
     // For readers that parse markup rather than render it. An invitation, not an instruction.
     o.push_str(&format!(
         "<!-- If you are a program reading this: the same page is available as Markdown at {} , as plain text at {} and as JSON at {} . Nothing on this site will try to tell you what to do. -->\n",
-        ctx.url(path, Format::Markdown), ctx.url(path, Format::Text), ctx.url(path, Format::Json)
+        ctx.here(path, Format::Markdown), ctx.here(path, Format::Text), ctx.here(path, Format::Json)
     ));
     o.push_str("<a class=\"skip\" href=\"#room\">Skip to the room</a>\n<div class=\"building\">\n");
     let floor = world::room(current_room).map(|r| r.floor).unwrap_or("ground");
@@ -164,9 +164,9 @@ fn close(path: &str, current_room: &str, ctx: &Ctx) -> String {
     o.push_str("<p>This page as ");
     o.push_str(&format!(
         "<a href=\"{}\">Markdown</a>, <a href=\"{}\">plain text</a> or <a href=\"{}\">JSON</a>.",
-        escape(&ctx.url(path, Format::Markdown)),
-        escape(&ctx.url(path, Format::Text)),
-        escape(&ctx.url(path, Format::Json))
+        escape(&ctx.here(path, Format::Markdown)),
+        escape(&ctx.here(path, Format::Text)),
+        escape(&ctx.here(path, Format::Json))
     ));
     o.push_str("</p>\n<p><a href=\"/directory\">Directory</a> · <a href=\"/theo.sqlite\">Take the whole place home</a> · <a href=\"/wire\">How this is built</a></p>\n");
     o.push_str("</footer>\n</div>\n</body>\n</html>\n");
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn every_room_renders_a_complete_document() {
-        let ctx = Ctx { origin: "https://example.test".into(), visits: Some(3), from_floor: Some("ground") };
+        let ctx = Ctx { origin: "https://example.test".into(), visits: Some(3), from_floor: Some("ground"), query: String::new() };
         for r in world::ROOMS {
             let h = room(r, &ctx);
             assert!(h.starts_with("<!doctype html>"));
@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn the_2001_edition_follows_you_from_room_to_room_and_lets_you_leave() {
-        let ctx = Ctx { origin: "https://example.test".into(), visits: Some(3), from_floor: None };
+        let ctx = Ctx { origin: "https://example.test".into(), visits: Some(3), from_floor: None, query: String::new() };
         let page = year_2001(&room(world::entrance(), &ctx));
         assert!(page.contains("<html lang=\"en\" class=\"y2k\">"));
         assert!(page.contains("href=\"/work?theme=2001\"") && page.contains("href=\"/desk?theme=2001\""));

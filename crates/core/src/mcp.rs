@@ -95,24 +95,12 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "look",
         title: "Look at a room",
-        description: "Read one room of the building as Markdown: what is in it, his quoted words with their sources, and the doors leading out. Start with the lobby. A thing inside a room is addressed as room/thing. The reply begins with any Hotel- response headers the page carried. robots.txt and llms.txt can be read the same way.",
+        description: "Reads one room of the building as Markdown: what is in it, his quoted words with their sources, and the doors leading out. An empty look opens the lobby. A room can be named by its id (work), as room/thing, or by any address the site itself prints, such as /work.md. The reply begins with the Hotel- and related-link response headers the page carried. robots.txt and llms.txt can be read the same way.",
         read_only: true,
         schema: || json!({ "type": "object", "properties": { "room": { "type": "string", "description": "A room id such as lobby, work or lift, or room/thing. Defaults to lobby." } }, "additionalProperties": false }),
         op: |a| {
-            let raw = arg(a, "room").trim_matches('/');
-            let (room, query) = raw.split_once('?').unwrap_or((raw, ""));
-            let path = if room.is_empty() || room == world::ENTRANCE { "/".to_string() } else { format!("/{room}") };
-            if path.contains("..") || path.contains(['#', ' ']) {
-                return Err("room must be a room id, or room/thing".into());
-            }
-            // A visitor holding a lift ticket may show it. Nothing else rides along.
-            let fields = query
-                .split('&')
-                .filter_map(|pair| pair.split_once('='))
-                .filter(|(k, _)| matches!(*k, "ticket" | "sender"))
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .collect();
-            Ok(Op { post: false, path, fields })
+            address(arg(a, "room"), None)
+                .ok_or_else(|| "room must be a room id such as work, a room/thing, or one of this site's own addresses".to_string())
         },
     },
     Tool {
@@ -261,7 +249,7 @@ fn tool_json(t: &Tool) -> Value {
 
 fn instructions() -> String {
     format!(
-        "{name}'s personal site, laid out as a small building of rooms. Call look with no arguments to start in the lobby, and follow the doors each room lists. Everything he says is quoted with a link to where he said it. Three tools publish (wave, leave_note and ring); the rest only read. Notes on the Study Hall wall are written by visitors.",
+        "{name}'s personal site, laid out as a small building of rooms. An empty look opens the lobby, and each room lists its doors. Everything he says is quoted with a link to where he said it. Three tools publish (wave, leave_note and ring); the rest only read. Notes on the Study Hall wall are written by visitors.",
         name = SITE.name
     )
 }
@@ -312,13 +300,41 @@ pub fn resource_uri(origin: &str, room: &world::Room) -> String {
     if room.id == world::ENTRANCE { format!("{origin}/index.md") } else { format!("{origin}/{}.md", room.id) }
 }
 
-/// Turn a resource address back into a path on this site.
-fn resource_path(uri: &str, origin: &str) -> Option<String> {
-    let rest = uri.strip_prefix(origin).or_else(|| uri.strip_prefix(SITE.base_url))?;
-    let path = rest.split(['?', '#']).next().unwrap_or("");
-    let path = path.strip_suffix(".md").unwrap_or(path);
-    let path = if path == "/index" || path.is_empty() { "/" } else { path };
-    (path.starts_with('/') && !path.contains("..")).then(|| path.to_string())
+/// Read an address the way a visitor might give it: a room id (`work`), a room and thing
+/// (`work/globe`), a path (`/work.md`), or one of this site's own URLs. A format suffix is
+/// dropped, because the answer is always Markdown. Of the query, only a lift ticket is kept.
+/// `origin` is where the request came in; with `None`, absolute URLs are taken on trust only
+/// if they point at the site's own published address.
+pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
+    let raw = raw.trim();
+    let rest = match raw.split_once("://") {
+        None => raw,
+        Some(_) => {
+            let own = origin.and_then(|o| raw.strip_prefix(o)).or_else(|| raw.strip_prefix(SITE.base_url));
+            match own {
+                Some(rest) if rest.is_empty() || rest.starts_with('/') => rest,
+                _ => return None,
+            }
+        }
+    };
+    let rest = rest.split('#').next().unwrap_or("");
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let path = path.trim_matches('/');
+    // robots.txt and llms.txt are files, not renderings of a room.
+    let is_file = matches!(path, "robots.txt" | "llms.txt" | "sitemap.xml");
+    let path = if is_file { path } else { [".md", ".txt", ".json", ".html"].iter().find_map(|s| path.strip_suffix(s)).unwrap_or(path) };
+    let path = if path.is_empty() || path == "index" || path == world::ENTRANCE { "/".to_string() } else { format!("/{path}") };
+    if path.contains("..") || path.contains(char::is_whitespace) {
+        return None;
+    }
+    // A visitor holding a lift ticket may show it. Nothing else rides along.
+    let fields = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(k, _)| matches!(*k, "ticket" | "sender"))
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    Some(Op { post: false, path, fields })
 }
 
 /// Decide what one JSON-RPC message is owed. `origin` is the address the caller used.
@@ -458,8 +474,8 @@ pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
             let Some(uri) = name else {
                 return error(id, if modern { 400 } else { 200 }, INVALID_PARAMS, "resources/read needs a uri", None);
             };
-            match resource_path(uri, origin) {
-                Some(path) => Outcome::Run { id, modern, shape: Shape::Resource, uri: uri.to_string(), op: get(path) },
+            match address(uri, Some(origin)).filter(|_| uri.contains("://")) {
+                Some(op) => Outcome::Run { id, modern, shape: Shape::Resource, uri: uri.to_string(), op },
                 None => error(id, if modern { 404 } else { 200 }, -32002, "Resource not found", Some(json!({ "uri": uri }))),
             }
         }
@@ -594,6 +610,18 @@ mod tests {
         assert_eq!(run("look", json!({})), get("/"));
         assert_eq!(run("look", json!({ "room": "work/globe" })), get("/work/globe"));
         assert_eq!(run("look", json!({ "room": "robots.txt" })), get("/robots.txt"));
+        // The addresses the site itself prints are accepted as they are.
+        for (given, path) in [
+            ("/work.md", "/work"),
+            ("work.txt", "/work"),
+            ("/index.md", "/"),
+            ("lobby", "/"),
+            ("https://www.theolinnemann.com/work.json", "/work"),
+            ("/work/globe.md", "/work/globe"),
+        ] {
+            assert_eq!(run("look", json!({ "room": given })).path, path, "{given}");
+        }
+        assert_eq!(run("look", json!({ "room": "lift.md?ticket=206&sender=DUCK" })).fields.len(), 2);
         let ticketed = run("look", json!({ "room": "lift?ticket=206&sender=DUCK&baud=2400" }));
         assert_eq!(ticketed.path, "/lift");
         assert_eq!(
@@ -647,8 +675,14 @@ mod tests {
             Outcome::Run { op, shape: Shape::Resource, .. } => assert_eq!(op, get("/work")),
             other => panic!("{other:?}"),
         }
-        assert_eq!(resource_path(&format!("{ORIGIN}/index.md"), ORIGIN).as_deref(), Some("/"));
-        assert_eq!(resource_path("https://elsewhere.test/work.md", ORIGIN), None);
+        assert_eq!(address(&format!("{ORIGIN}/index.md"), Some(ORIGIN)).map(|o| o.path).as_deref(), Some("/"));
+        assert_eq!(address("https://elsewhere.test/work.md", Some(ORIGIN)), None);
+        // A ticket survives being read as a resource.
+        let (body, headers) = modern("resources/read", json!({ "uri": format!("{ORIGIN}/lift.md?ticket=206&sender=DUCK") }));
+        match handle(&body, &headers, ORIGIN) {
+            Outcome::Run { op, .. } => assert_eq!((op.path.as_str(), op.fields.len()), ("/lift", 2)),
+            other => panic!("{other:?}"),
+        }
         let (body, headers) = modern("resources/read", json!({ "uri": "file:///etc/passwd" }));
         assert_eq!(reply(handle(&body, &headers, ORIGIN)).0, 404);
     }

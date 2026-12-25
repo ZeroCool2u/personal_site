@@ -18,6 +18,10 @@ pub struct Ctx {
     /// The floor of the page the visitor just left, when they came from inside the building.
     /// The dial's hand starts there.
     pub from_floor: Option<&'static str>,
+    /// The part of the visitor's query that makes this page what it is (a search, a lift
+    /// ticket, a page of the wall), already encoded, without the leading `?`. Links from a
+    /// page to itself in another format keep it. Links to other pages do not.
+    pub query: String,
 }
 
 impl Ctx {
@@ -28,6 +32,13 @@ impl Ctx {
             (p, Format::Html) => format!("{}{p}", self.origin),
             (p, f) => format!("{}{p}{}", self.origin, f.suffix()),
         }
+    }
+
+    /// The address of the page being served, in another format, with its query intact.
+    /// The format suffix goes before the `?`.
+    pub fn here(&self, path: &str, format: Format) -> String {
+        let url = self.url(path, format);
+        if self.query.is_empty() { url } else { format!("{url}?{}", self.query) }
     }
 }
 
@@ -70,13 +81,18 @@ pub fn absolutise(body: &str, open: &str, close: char, ctx: &Ctx, format: Format
 }
 
 fn first_sentence(markdown: &str) -> String {
-    let flat: String =
-        markdown.lines().find(|l| !l.trim().is_empty() && !l.starts_with('#') && !l.starts_with('>')).unwrap_or("").to_string();
+    // The first paragraph, with its line breaks taken out: content files are wrapped by hand.
+    let flat: String = markdown
+        .split("\n\n")
+        .map(str::trim)
+        .find(|p| !p.is_empty() && !p.starts_with('#') && !p.starts_with('>') && !p.starts_with("```"))
+        .unwrap_or("")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     match flat.find(". ") {
-        Some(i) if i < 160 => flat[..=i].to_string(),
-        _ if flat.chars().count() > 160 => {
-            format!("{}…", flat.chars().take(157).collect::<String>())
-        }
+        Some(i) if i < 200 => flat[..=i].to_string(),
+        _ if flat.chars().count() > 200 => format!("{}…", flat.chars().take(197).collect::<String>()),
         _ => flat,
     }
 }
@@ -144,10 +160,10 @@ fn footer_md(path: &str, ctx: &Ctx) -> String {
     let mut o = String::from("\n---\n\n");
     o.push_str(&format!(
         "You are at <{}>. The same page as [HTML]({}), [plain text]({}) or [JSON]({}).\n",
-        ctx.url(path, Format::Markdown),
-        ctx.url(path, Format::Html),
-        ctx.url(path, Format::Text),
-        ctx.url(path, Format::Json)
+        ctx.here(path, Format::Markdown),
+        ctx.here(path, Format::Html),
+        ctx.here(path, Format::Text),
+        ctx.here(path, Format::Json)
     ));
     if let Some(n) = ctx.visits {
         o.push_str(&format!("This room has been requested {}.\n", times(n)));
@@ -208,7 +224,7 @@ pub fn text(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -> St
             o.push_str(&format!("  - {}{date}\n      {}\n", s.label, s.url));
         }
     }
-    o.push_str(&format!("\n{}\nYou are at {}\n", "-".repeat(60), ctx.url(&room.path(), f)));
+    o.push_str(&format!("\n{}\nYou are at {}\n", "-".repeat(60), ctx.here(&room.path(), f)));
     if let Some(n) = ctx.visits {
         o.push_str(&format!("This room has been requested {}.\n", times(n)));
     }
@@ -238,12 +254,12 @@ pub fn json(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -> Va
         "blurb": room.blurb,
         "does": room.does,
         "updated": room.updated,
-        "url": ctx.url(&path, f),
+        "url": ctx.here(&path, f),
         "formats": {
-            "html": ctx.url(&path, Format::Html),
-            "markdown": ctx.url(&path, Format::Markdown),
-            "text": ctx.url(&path, Format::Text),
-            "json": ctx.url(&path, Format::Json),
+            "html": ctx.here(&path, Format::Html),
+            "markdown": ctx.here(&path, Format::Markdown),
+            "text": ctx.here(&path, Format::Text),
+            "json": ctx.here(&path, Format::Json),
         },
         "markdown": absolutise(room.markdown, "](", ')', ctx, f),
         "things": room.things.iter().map(|t| json!({ "id": t.id, "name": t.name, "url": ctx.url(&thing_path(room, t), f) })).collect::<Vec<_>>(),
@@ -261,7 +277,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Ctx {
-        Ctx { origin: "https://example.test".into(), visits: Some(7), from_floor: None }
+        Ctx { origin: "https://example.test".into(), visits: Some(7), from_floor: None, query: String::new() }
     }
 
     #[test]
@@ -314,6 +330,22 @@ mod tests {
             assert!(!markdown(room, None, &c).contains("](/"), "{} still has a relative link in Markdown", room.id);
             assert!(!text(room, None, &c).contains(" </"), "{} still has a relative link in plain text", room.id);
         }
+    }
+
+    #[test]
+    fn a_page_keeps_its_query_when_it_changes_format_and_drops_it_when_it_leaves() {
+        let c = Ctx { origin: "https://example.test".into(), visits: None, from_floor: None, query: "ticket=206&sender=DUCK".into() };
+        assert_eq!(c.here("/lift", Format::Text), "https://example.test/lift.txt?ticket=206&sender=DUCK");
+        assert_eq!(c.here("/", Format::Markdown), "https://example.test/index.md?ticket=206&sender=DUCK");
+        assert_eq!(c.here("/roof", Format::Html), "https://example.test/roof?ticket=206&sender=DUCK");
+        let lift = world::room("lift").unwrap();
+        let md = markdown(lift, None, &c);
+        assert!(md.contains("You are at <https://example.test/lift.md?ticket=206&sender=DUCK>"), "{md}");
+        assert!(md.contains("(https://example.test/lift.txt?ticket=206&sender=DUCK)"));
+        assert!(text(lift, None, &c).contains("You are at https://example.test/lift.txt?ticket=206&sender=DUCK"));
+        assert_eq!(json(lift, None, &c)["formats"]["markdown"], "https://example.test/lift.md?ticket=206&sender=DUCK");
+        // Doors lead to other rooms, and a ticket for one room is not a ticket for another.
+        assert!(md.contains("(https://example.test/work.md)") && !md.contains("work.md?ticket"));
     }
 
     #[test]

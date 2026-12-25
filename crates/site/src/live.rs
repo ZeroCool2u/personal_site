@@ -38,18 +38,24 @@ pub async fn fill(body: &str, format: Format, v: &Visit, env: &Env) -> String {
         values.insert("swimmer", (true, shown));
     }
     if body.contains("{{live:wave}}") {
-        let latest = state::waves(env, 1).await;
-        values.insert("wave", (false, inline(desk::wave_sentence(latest.first(), now), format)));
+        let sentence = match state::waves(env, None, 1).await {
+            Some(latest) => desk::wave_sentence(latest.first(), now),
+            None => "The flight log is downstairs being rebound, so the last wave cannot be read just now.".to_string(),
+        };
+        values.insert("wave", (false, inline(sentence, format)));
     }
     if body.contains("{{live:wave-desk}}") {
         values.insert("wave-desk", (true, fragment(&desk::wave_desk(Doc::new("", "/hangar/wave")), format, v)));
     }
     if body.contains("{{live:wall}}") {
-        let cells = state::cells(env, None, 5).await;
+        let read = state::cells(env, None, 5).await;
         let mut doc = Doc::new("", "/study-hall/wall");
-        if cells.is_empty() {
-            doc = doc.para("The wall is empty. The first cell is still free.");
+        match &read {
+            None => doc = doc.para("The wall is downstairs being rebound and cannot be read just now. Nothing on it has been lost."),
+            Some(cells) if cells.is_empty() => doc = doc.para("The wall is empty. The first cell is still free."),
+            Some(_) => {}
         }
+        let cells = read.unwrap_or_default();
         for c in &cells {
             doc = desk::cell_block(doc, c);
         }

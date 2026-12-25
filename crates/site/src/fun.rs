@@ -88,7 +88,12 @@ fn times(n: u64) -> String {
 }
 
 pub async fn bell_page(v: &Visit, env: &Env) -> Result<Response> {
-    let n = state::rings(env).await;
+    let Some(n) = state::rings(env).await else {
+        let doc = Doc::new("The bell", "/bell")
+            .para("A brass bell on the front desk. Its counter has been taken downstairs to be rewound and cannot be read just now.")
+            .links(vec![Link::new("Back to the front desk", "/desk", "")]);
+        return respond_doc(&doc, 503, v);
+    };
     let mut doc = Doc::new("The bell", "/bell");
     doc.description = "A brass bell on the front desk, and a count of how often it has been rung.".into();
     // A browser that has just rung the bell is sent back here, so that reloading does not ring it again.
@@ -186,12 +191,9 @@ pub async fn night_audit(mut res: Response, format: Format, path: &str) -> Resul
 // ---------------------------------------------------------------- the modem
 
 /// Send a finished response again, slowly. The bytes are the same; only the clock differs.
-pub async fn at_modem_speed(mut res: Response, baud: u32, format: Format, path: &str) -> Result<Response> {
+pub async fn at_modem_speed(mut res: Response, baud: u32, format: Format, hang_up: &str) -> Result<Response> {
     let status = res.status_code();
-    let content_type = res.headers().get("content-type")?.unwrap_or_else(|| "text/plain; charset=utf-8".into());
-    let link = res.headers().get("link")?;
-    let served_as = res.headers().get("x-served-as")?;
-    let csp = res.headers().get("content-security-policy")?;
+    let headers = res.headers().clone();
     let mut body = res.text().await?;
     // A terminal gets to watch the call being placed. A browser only gets the wait.
     if matches!(format, Format::Text | Format::Markdown) {
@@ -217,7 +219,7 @@ pub async fn at_modem_speed(mut res: Response, baud: u32, format: Format, path: 
                 "<p class=\"modem\">{} &middot; This page is arriving at {} on purpose and will take about {seconds} seconds. <a href=\"{}\">Hang up and load it at full speed</a></p>\n",
                 dialup::connect(baud),
                 dialup::name(baud),
-                site_core::html::escape(path)
+                site_core::html::escape(hang_up)
             );
             body.insert_str(at + 7, &banner);
         }
@@ -234,25 +236,14 @@ pub async fn at_modem_speed(mut res: Response, baud: u32, format: Format, path: 
         }
         Some((Ok::<Vec<u8>, Error>(piece.into_bytes()), (pieces, false)))
     });
-    let mut out = Response::from_stream(slow)?.with_status(status);
+    // Everything the page said about itself still holds. Only the pacing is new.
+    let mut out = Response::from_stream(slow)?.with_headers(headers).with_status(status);
     let h = out.headers_mut();
-    h.set("content-type", &content_type)?;
     // Ask every hop between here and the reader to leave the pacing alone.
     h.set("cache-control", "no-store, no-transform")?;
     h.set("content-encoding", "identity")?;
     h.set("x-accel-buffering", "no")?;
     h.set("x-modem", &format!("{}; about {seconds} s for this page", dialup::connect(baud)))?;
-    h.set("vary", "Accept")?;
-    h.set("access-control-allow-origin", "*")?;
-    h.set("x-content-type-options", "nosniff")?;
-    if let Some(v) = link {
-        h.set("link", &v)?;
-    }
-    if let Some(v) = served_as {
-        h.set("x-served-as", &v)?;
-    }
-    if let Some(v) = csp {
-        h.set("content-security-policy", &v)?;
-    }
+    h.delete("content-length")?;
     Ok(out)
 }

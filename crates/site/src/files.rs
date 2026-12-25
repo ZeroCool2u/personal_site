@@ -75,7 +75,7 @@ fn robots(origin: &str) -> String {
 }
 
 fn llms(origin: &str) -> String {
-    let ctx = Ctx { origin: origin.to_string(), visits: None, from_floor: None };
+    let ctx = Ctx { origin: origin.to_string(), visits: None, from_floor: None, query: String::new() };
     let site = &world::SITE;
     let mut o = format!(
         "# {}\n\n> {} A personal site laid out as a small building: each room is a page, each door is a link.\n\n",

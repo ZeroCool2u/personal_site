@@ -109,43 +109,51 @@ fn trim_slash(path: &str) -> &str {
     if path.len() > 1 { path.trim_end_matches('/') } else { path }
 }
 
-/// Parse an `Accept` header into (format, q) preferences, plus the q given to `*/*` if present.
-fn parse_accept(accept: &str) -> (Vec<(Format, f32)>, Option<f32>) {
+fn named(media: &str) -> Option<Format> {
+    match media {
+        "text/html" | "application/xhtml+xml" => Some(Format::Html),
+        "text/markdown" | "text/x-markdown" => Some(Format::Markdown),
+        "text/plain" => Some(Format::Text),
+        "application/json" | "application/ld+json" => Some(Format::Json),
+        _ => None,
+    }
+}
+
+/// Parse an `Accept` header into (format, q) preferences, the q given to `*/*` if present,
+/// and the formats the client refused outright with `q=0`. A refusal of a specific type
+/// outranks a wider range that would otherwise include it (RFC 9110, section 12.5.1).
+fn parse_accept(accept: &str) -> (Vec<(Format, f32)>, Option<f32>, Vec<Format>) {
+    let ranges: Vec<(String, f32)> = accept
+        .split(',')
+        .map(|part| {
+            let mut pieces = part.split(';');
+            let media = pieces.next().unwrap_or("").trim().to_ascii_lowercase();
+            let q =
+                pieces.filter_map(|p| p.trim().strip_prefix("q=").map(|v| v.trim().parse().unwrap_or(0.0))).next_back().unwrap_or(1.0f32);
+            (media, q)
+        })
+        .collect();
+    let refused: Vec<Format> = ranges.iter().filter(|(_, q)| *q <= 0.0).filter_map(|(m, _)| named(m)).collect();
     let mut prefs: Vec<(Format, f32)> = Vec::new();
     let mut wildcard = None;
-    for part in accept.split(',') {
-        let mut pieces = part.split(';');
-        let media = pieces.next().unwrap_or("").trim().to_ascii_lowercase();
-        let mut q = 1.0f32;
-        for p in pieces {
-            if let Some(v) = p.trim().strip_prefix("q=") {
-                q = v.trim().parse().unwrap_or(0.0);
-            }
-        }
-        if q <= 0.0 {
-            continue;
-        }
+    for (media, q) in ranges.iter().filter(|(_, q)| *q > 0.0) {
         let format = match media.as_str() {
-            "text/html" | "application/xhtml+xml" => Some(Format::Html),
-            "text/markdown" | "text/x-markdown" => Some(Format::Markdown),
-            "text/plain" => Some(Format::Text),
-            "application/json" | "application/ld+json" => Some(Format::Json),
             "*/*" => {
-                wildcard = Some(q);
+                wildcard = Some(*q);
                 None
             }
-            // `text/*` with nothing more specific: Markdown is the best text we have.
-            "text/*" => Some(Format::Markdown),
-            _ => None,
+            // `text/*` with nothing more specific: the best text that was not refused.
+            "text/*" => [Format::Markdown, Format::Text, Format::Html].into_iter().find(|f| !refused.contains(f)),
+            other => named(other),
         };
-        if let Some(f) = format {
+        if let Some(f) = format.filter(|f| !refused.contains(f)) {
             match prefs.iter_mut().find(|(pf, _)| *pf == f) {
-                Some(existing) => existing.1 = existing.1.max(q),
-                None => prefs.push((f, q)),
+                Some(existing) => existing.1 = existing.1.max(*q),
+                None => prefs.push((f, *q)),
             }
         }
     }
-    (prefs, wildcard)
+    (prefs, wildcard, refused)
 }
 
 /// A browser, as opposed to a script, a crawler or an agent. Deliberately conservative:
@@ -200,7 +208,17 @@ pub fn choose<'a>(path: &'a str, format_param: Option<&str>, accept: Option<&str
     let Some(accept) = accept.filter(|a| !a.trim().is_empty()) else {
         return fallback;
     };
-    let (prefs, wildcard) = parse_accept(accept);
+    let (prefs, wildcard, refused) = parse_accept(accept);
+    // The fallback is what we would send unasked. If the client refused exactly that, send
+    // the next best thing it did not refuse.
+    let fallback = if refused.contains(&fallback.format) {
+        match [Format::Markdown, Format::Text, Format::Html, Format::Json].into_iter().find(|f| !refused.contains(f)) {
+            Some(format) => Choice { format, reason: Reason::Accept, path: stem },
+            None => fallback,
+        }
+    } else {
+        fallback
+    };
     let best = prefs.iter().cloned().fold(None::<(Format, f32)>, |best, (f, q)| match best {
         Some((_, bq)) if bq >= q => best,
         _ => Some((f, q)),
@@ -209,8 +227,7 @@ pub fn choose<'a>(path: &'a str, format_param: Option<&str>, accept: Option<&str
         // A named type that outranks the wildcard wins outright.
         (Some((format, q)), w) if w.is_none_or(|wq| q > wq) => Choice { format, reason: Reason::Accept, path: stem },
         // Named types that only tie with `*/*` (browsers never do this; some tools do).
-        (Some((format, _)), _) if !browser && prefs.iter().any(|(f, _)| *f == Format::Markdown) => {
-            let _ = format;
+        (Some(_), _) if !browser && prefs.iter().any(|(f, _)| *f == Format::Markdown) => {
             Choice { format: Format::Markdown, reason: Reason::Accept, path: stem }
         }
         _ => fallback,
@@ -298,5 +315,19 @@ mod tests {
         assert!(!looks_like_browser("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)"));
         assert!(!looks_like_browser("curl/8.14.1"));
         assert!(!looks_like_browser(""));
+    }
+
+    #[test]
+    fn a_refusal_is_a_refusal() {
+        // text/markdown;q=0 refuses Markdown even though text/* would otherwise include it.
+        let c = choose("/work", None, Some("text/markdown;q=0, text/*;q=1"), Some("curl/8.7.1"));
+        assert_eq!(c.format, Format::Text);
+        // Refusing our default for non-browsers falls through to the next best thing.
+        let c = choose("/work", None, Some("text/markdown;q=0, */*"), Some("curl/8.7.1"));
+        assert_ne!(c.format, Format::Markdown);
+        let c = choose("/work", None, Some("text/html;q=0"), Some(FIREFOX));
+        assert_ne!(c.format, Format::Html);
+        // The last q on a range is the one that counts, and an explicit suffix still wins.
+        assert_eq!(choose("/work.md", None, Some("text/markdown;q=0"), None).format, Format::Markdown);
     }
 }

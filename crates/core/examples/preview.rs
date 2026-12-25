@@ -9,7 +9,7 @@ use site_core::{fixtures, html, live, world};
 fn main() {
     let out = std::path::PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "target/preview".into()));
     std::fs::create_dir_all(&out).unwrap();
-    let ctx = Ctx { origin: String::new(), visits: Some(1234), from_floor: Some("ground") };
+    let ctx = Ctx { origin: String::new(), visits: Some(1234), from_floor: Some("ground"), query: String::new() };
     for room in world::ROOMS {
         let mut page = html::room(room, &ctx);
         for name in ["map", "lift", "colophon", "sign"] {

@@ -21,10 +21,14 @@ label = "Back to the lobby"
 id = "typos"
 name = "the typos"
 text = """
-*rediculous*, *abbsolutely*, *Aphers* for Aphyr, *lscientists*, *passed* for *past*. All of them
-are in quotations on this site and all of them are his. None of them have been fixed here,
-because none of them were ever fixed there.
+*abbsolutely*, and *Aphers* for Aphyr. Both are in quotations on this site and both are his.
+Neither has been fixed here, because neither was ever fixed there.
 """
+
+[[corrections]]
+date = "2026-12-25"
+was = "This room listed five of his typos as quoted on this site."
+now = "Two of them are. The list was written before the rooms were finished and nobody counted again until a reviewer did."
 
 [[sources]]
 label = "Hacker News, pulling funding from the Linux touchpad project"

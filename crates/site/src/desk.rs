@@ -92,7 +92,7 @@ pub fn wave_desk(doc: Doc) -> Doc {
 
 pub async fn wave_draft(v: &Visit, env: &Env) -> Result<Response> {
     let now = state::now_ms();
-    let latest = state::waves(env, 1).await;
+    let latest = state::waves(env, None, 1).await.unwrap_or_default();
     let Some(raw) = v.query.get("gesture") else {
         let doc = wave_desk(
             Doc::new("Leave a wave", "/hangar/wave")
@@ -148,7 +148,7 @@ pub async fn wave_send(v: &Visit, env: &Env, fields: &HashMap<String, String>) -
         return respond_with(&doc, 429, v, serde_json::json!({ "published": false }));
     }
     let now = state::now_ms();
-    let before = state::waves(env, 1).await;
+    let before = state::waves(env, None, 1).await.unwrap_or_default();
     let n = match state::add_wave(env, gesture.id(), kind.id(), family).await {
         Ok(n) => n,
         Err(e) => {
@@ -168,20 +168,37 @@ pub async fn wave_send(v: &Visit, env: &Env, fields: &HashMap<String, String>) -
     respond_with(&doc, 200, v, serde_json::json!({ "published": true, "n": n, "gesture": gesture.id(), "as": kind.id(), "model": family }))
 }
 
+/// What a page says when the database cannot be read. Never "empty": that would be a lie.
+fn rebinding(what: &str, path: &str, v: &Visit) -> Result<Response> {
+    let doc = Doc::new(format!("{what}: back shortly"), path)
+        .para(format!(
+            "{what} is downstairs being rebound and cannot be read just now. Nothing in it has been lost. Try again in a minute."
+        ))
+        .links(vec![Link::new("Back to the lobby", "/", "")]);
+    respond_doc(&doc, 503, v)
+}
+
+const LOG_PAGE: u32 = 100;
+
 pub async fn wave_log(v: &Visit, env: &Env) -> Result<Response> {
-    let waves = state::waves(env, 100).await;
+    let before = v.query.get("before").and_then(|b| b.parse::<u64>().ok());
+    let Some(waves) = state::waves(env, before, LOG_PAGE).await else {
+        return rebinding("The flight log", "/hangar/log", v);
+    };
+    let older = waves.last().map(|w| w.n as u64).filter(|n| *n > 1 && waves.len() == LOG_PAGE as usize);
     if v.format == Format::Json {
         let body = serde_json::json!({
             "kind": "flight-log",
             "waves": waves.iter().map(|w| serde_json::json!({ "n": w.n as u64, "gesture": w.gesture, "as": w.kind, "model": w.family, "at": guest::utc_stamp(w.at as u64) })).collect::<Vec<_>>(),
+            "older": older.map(|n| format!("{}/hangar/log.json?before={n}", v.ctx.origin)),
             "draft": format!("{}/hangar/wave.json", v.ctx.origin),
         });
         return respond(body.to_string(), 200, "/hangar/log", v);
     }
     let mut doc = Doc::new("Flight log", "/hangar/log")
-        .para("Every wave left in the hangar, newest first. A wave is one gesture from a fixed list. Nothing here says who anyone was, and nothing is ever removed.");
+        .para("Waves left in the hangar, newest first, a hundred to a page. A wave is one gesture from a fixed list. Nothing here says who anyone was, and nothing is ever removed.");
     if waves.is_empty() {
-        doc = doc.para("No entries yet.");
+        doc = doc.para(if before.is_some() { "Nothing older than that." } else { "No entries yet." });
     } else {
         let lines: Vec<String> = waves
             .iter()
@@ -193,11 +210,13 @@ pub async fn wave_log(v: &Visit, env: &Env) -> Result<Response> {
             .collect();
         doc = doc.pre(lines.join("\n"));
     }
-    doc = doc.links(vec![
-        Link::new("Leave a wave", "/hangar/wave", "draft one; sending is a separate step"),
-        Link::new("Back to the hangar", "/hangar", ""),
-    ]);
-    respond_doc(&doc, 200, v)
+    let mut links = Vec::new();
+    if let Some(n) = older {
+        links.push(Link::new("Older waves", format!("/hangar/log?before={n}"), ""));
+    }
+    links.push(Link::new("Leave a wave", "/hangar/wave", "draft one; sending is a separate step"));
+    links.push(Link::new("Back to the hangar", "/hangar", ""));
+    respond_doc(&doc.links(links), 200, v)
 }
 
 // ---------------------------------------------------------------- Study Hall
@@ -227,7 +246,9 @@ fn cell_json(c: &Cell, v: &Visit) -> serde_json::Value {
 
 pub async fn wall(v: &Visit, env: &Env) -> Result<Response> {
     let before = v.query.get("before").and_then(|b| b.parse::<u64>().ok());
-    let cells = state::cells(env, before, 20).await;
+    let Some(cells) = state::cells(env, before, 20).await else {
+        return rebinding("The wall", "/study-hall/wall", v);
+    };
     let older = cells.last().map(|c| c.id as u64).filter(|id| *id > 1 && cells.len() == 20);
     if v.format == Format::Json {
         let body = serde_json::json!({
@@ -413,17 +434,13 @@ pub async fn note_send(v: &Visit, env: &Env, fields: &HashMap<String, String>) -
         Ok(n) => n,
         Err(problems) => return refusal(&problems, v, 400),
     };
-    // The same note twice is not two notes.
-    let squash = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
-    let wanted = squash(&note.text);
-    if state::cells(env, None, 50).await.iter().any(|c| squash(&c.body) == wanted) {
-        return refusal(&["A note saying the same thing is already on the wall.".to_string()], v, 409);
-    }
     if !state::allow(env, "note", NOTES_PER_HOUR).await {
         return refusal(&["The wall has taken as many notes as it accepts in one hour. Try again later.".to_string()], v, 429);
     }
+    // The same note twice is not two notes. The database decides, in the same breath as it stores.
     let id = match state::add_cell(env, note.kind.id(), note.family, &note.text).await {
-        Ok(id) => id,
+        Ok(Some(id)) => id,
+        Ok(None) => return refusal(&["A note saying exactly that is already on the wall.".to_string()], v, 409),
         Err(e) => {
             console_error!("note not stored: {e}");
             return refusal(&["The wall could not be written just now.".to_string()], v, 503);
