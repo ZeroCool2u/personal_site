@@ -3,6 +3,15 @@
 
 import { startPcmCapture } from './audio_capture.js';
 
+/** Filter out non-speech artifacts (e.g. "♪♪♪♪", "...", "[Music]") so they never submit as questions. */
+export function sanitizeTranscript(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  if (/^[\[(](?:music|silence|applause|laughter|inaudible|noise|blank_audio)[\])]$/i.test(text)) return '';
+  if (!/[\p{L}\p{N}]/u.test(text)) return '';
+  return text;
+}
+
 export function formatMegabytes(bytes) {
   if (!bytes || bytes <= 0) return '0 MB';
   const mb = bytes / (1024 * 1024);
@@ -119,7 +128,7 @@ export function createLocalStt({
       { type: 'transcribe', pcm, maxTokens },
       { transfer: [pcm.buffer] },
     );
-    return { text: String(res.text || '').trim(), ms: res.ms || 0 };
+    return { text: sanitizeTranscript(res.text), ms: res.ms || 0 };
   }
 
   function stopListening() {

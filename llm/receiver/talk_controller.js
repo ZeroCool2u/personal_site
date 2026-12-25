@@ -131,7 +131,7 @@ export function createTalkController({
   }
   // Nothing related to speech is even imported until a visitor asks.
   // The offer is single-use. No second service inherits mic consent.
-  async function prepare(browserOnly=false){
+  async function prepare(browserOnly=false, failed=false){
     interrupt();
     const seq=job;
     draft=inputText;
@@ -146,7 +146,7 @@ export function createTalkController({
       clearTimeout(timer);
       offer=choice;
       speechState='ready';
-      note=choice.notice;
+      note=failed?'Local speech failed. '+choice.notice:choice.notice;
       emit();
     }catch{
       if(seq===job)reset('Speech could not load. You can still type.');
@@ -156,7 +156,7 @@ export function createTalkController({
     clearTimeout(timer);
     timer=setTimeout(()=>{
       if(seq!==job)return;
-      if(offer?.download)prepare(true);
+      if(offer?.download)prepare(true,true);
       else reset('Speech timed out. Try again or type.');
     },ms);
   }
@@ -168,7 +168,7 @@ export function createTalkController({
     const fail=(code,message)=>{
       if(!valid())return;
       if(choice.model && !['not-allowed','audio-capture','no-speech','aborted'].includes(code)){
-        prepare(true);
+        prepare(true,true);
       } else reset(message||'Could not listen. Try typing.');
     };
     // Unlock on the confirmation tap. Resume again after the mic gives

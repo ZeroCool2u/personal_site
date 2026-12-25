@@ -241,7 +241,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     tune(rows[0].id,false);
     suggestions(rows,true,warning);
   }
-  function suggestions(rows,recorded,warning=''){
+  function suggestions(rows,recorded,warning='',recovery=''){
     forgetSignals();
     const describeRank=k=>say('Signal '+(k+1)+' of '+rows.length+' · '+(rows[k].prob*100).toFixed(1)+'%'+warning);
     let index=0;
@@ -259,6 +259,8 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     const label=document.createElement('p');
     label.textContent=recorded
       ? 'Top five recordings. Scores are over all '+n+'.'
+      : recovery==='bracket'
+      ? 'The last retry supplied the opening bracket. These were the model’s first choices.'
       : 'First token candidates before sampling.';
     lineUp.append(label);
     for(const [i,r] of rows.entries()){
@@ -293,7 +295,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       if(voice==='record'){
         recordedReplies(engine.listen(prefix,5),warning);
       }else{
-        const {ids,trace:steps}=engine.compose(prefix);
+        const {ids,trace:steps,recovery}=engine.compose(prefix);
         if(!ids.length) throw Error('Empty');
         item={ids};
         caption(display(ids.map(i=>bank.words[i])),ids);
@@ -301,7 +303,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
         $('.medium').textContent='Token probabilities';
         $('.time').textContent=ids.length+' tokens';
         trace($('canvas'),steps.map(row=>row[0].prob),true);
-        suggestions(steps[0],false);
+        suggestions(steps[0],false,'',recovery);
         say('Generated here'+warning+' · Turn the dial to return to recordings.');
       }
       busy(false);

@@ -1,6 +1,6 @@
 import {digest} from './bundle.js';
 import {makeInputs} from './inputs.mjs';
-import {createEngine} from './model.js';
+import {createWasmEngine} from './model.js';
 
 export async function fetchVerified(name,hash,signal){
   const response=await fetch(new URL(name,import.meta.url),{signal,credentials:'omit',referrerPolicy:'no-referrer'});
@@ -25,6 +25,8 @@ export async function openBank(){
 
 // Keep the model download independent of the dial.
 export async function loadModel(){
-  const name='relay.tlm2';
-  return createEngine(await fetchVerified(name,digest[name]));
+  const [wasm,weights]=await Promise.all(['tlm3_wasm.wasm','relay.tlm3'].map(name=>fetchVerified(name,digest[name])));
+  const engine=await createWasmEngine(wasm,weights,{boundedBracketRetry:true});
+  if(engine.info.nLines!==121)throw Error('Wrong selector');
+  return engine;
 }
