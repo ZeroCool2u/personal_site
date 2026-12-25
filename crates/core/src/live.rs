@@ -48,7 +48,9 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
     Some(match name {
         "rustc" => env!("SITE_RUSTC").to_string(),
         "built" => env!("SITE_BUILT").to_string(),
-        "pages" => PAGES.len().to_string(),
+        "pages" => PAGES.iter().filter(|p| !p.unlisted).count().to_string(),
+        // The playable circuit is put in by the page itself before anything else is filled in.
+        "latch" => String::new(),
         "waiting" => SITE.waiting.to_string(),
         "origin" => facts.origin.clone(),
         "sqlite_bytes" => facts.sqlite_bytes.map(crate::html::thousands).unwrap_or_else(|| "some number of".to_string()),

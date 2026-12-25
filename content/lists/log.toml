@@ -1,0 +1,16 @@
+id = "log"
+title = "Log"
+blurb = "One line at a time."
+dated = true
+
+# One line per entry, newest date first on the page. The latest three show on the home
+# page and every entry goes in the feed. To add one, copy three lines and change them.
+# A `url` turns the line into a link.
+#
+# The entry below was written for you. Keep it (delete `unconfirmed = true`), change it
+# or delete it.
+
+[[items]]
+date = "2026-12-25"
+note = "Threw out a hotel. Started again."
+unconfirmed = true

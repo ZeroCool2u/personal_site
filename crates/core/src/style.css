@@ -24,8 +24,7 @@ a:hover{text-decoration-thickness:2px}
 /* A draft says so. */
 .draft{margin:.75rem 0 0;padding:.5rem .75rem;border:1px dashed var(--word);background:var(--surface);font:.8125rem/1.5 var(--mono);color:var(--ink)}
 .draft b{color:var(--word)}
-.waiting{border-left:3px solid var(--word);padding-left:.75rem;margin-left:-.9rem}
-li.waiting{margin-left:0;list-style-position:outside}
+.waiting{border-left:3px solid var(--word);padding-left:.75rem}
 .waiting-mark{font:.6875rem/1 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--word);border:1px solid var(--word);border-radius:3px;padding:.1rem .3rem;margin-right:.35rem;white-space:nowrap;vertical-align:.1em}
 
 h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:-.01em;line-height:1.2}
@@ -47,11 +46,11 @@ hr{border:0;border-top:1px solid var(--rule);margin:2rem 0}
 /* A claim with a way to check it. */
 .claim{margin:0 0 1.15rem}
 .claim>p{margin-bottom:.3rem}
-.rcpt>summary{display:inline-flex;align-items:center;gap:.4em;list-style:none;cursor:pointer;padding:.3rem .65rem;border:1px solid var(--rule);border-radius:999px;background:var(--surface);color:var(--ok);font:.75rem/1.35 var(--mono)}
+.rcpt>summary{display:inline-flex;align-items:center;gap:.4em;list-style:none;cursor:pointer;padding:.3rem .65rem;border:1px solid var(--rule);border-radius:999px;background:var(--surface);color:var(--ink);font:.75rem/1.35 var(--mono)}
 .rcpt>summary::-webkit-details-marker{display:none}
-.rcpt>summary::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
-.rcpt[open]>summary{border-color:var(--ok)}
-.slip{margin-top:.45rem;padding:.7rem .9rem;background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--ok);font:.8125rem/1.5 var(--mono)}
+.rcpt>summary::before{content:"$";color:var(--muted)}
+.rcpt[open]>summary{border-color:var(--ink)}
+.slip{margin-top:.45rem;padding:.7rem .9rem;background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--ink);font:.8125rem/1.5 var(--mono)}
 .slip pre{border:0;padding:0;margin:0 0 .4rem;background:none}
 .slip p{margin:0}
 .slip code{background:var(--bg)}
@@ -70,6 +69,28 @@ button:hover{background:var(--accent)}
 .links .to{color:var(--muted)}
 .links .to::before{content:" \00b7  "}
 
+img[src^="/static/badges/"]{width:88px;height:31px;vertical-align:middle}
+
+/* One bit of memory. A wire's colour is its level. */
+.bit{margin:0 0 1.25rem;padding:1rem;background:var(--surface);border:1px solid var(--rule)}
+.latch{display:block;width:100%;max-width:30rem;height:auto;margin:0 auto .75rem;font:11px var(--mono);fill:var(--muted)}
+.latch path{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.latch circle{fill:var(--muted)}
+.latch .gate{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.latch .lo{stroke:var(--rule)}
+.latch .hi{stroke:var(--accent)}
+.latch .x{stroke:var(--muted);stroke-dasharray:3 5}
+.latch .lamp{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.latch .lamp.on{fill:var(--accent);stroke:var(--accent);filter:drop-shadow(0 0 8px var(--accent))}
+.latch .lamp.unknown{stroke-dasharray:3 5}
+.bit-state{font:.8125rem/1.5 var(--mono);color:var(--muted)}
+.moves{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
+.move{font:.875rem/1 var(--mono);padding:.7rem 1rem;color:var(--bg);background:var(--ink);border-radius:3px;text-decoration:none}
+.move:hover{background:var(--accent)}
+.move.quiet{color:var(--ink);background:none;border:1px solid var(--rule)}
+.bit-log{margin-top:.9rem;font:.8125rem/1.5 var(--mono);color:var(--muted)}
+.bit-log summary{cursor:pointer}
+
 .nfo{background:var(--surface);border:1px solid var(--rule);padding:1rem;font:.78rem/1.45 var(--mono);white-space:pre;overflow-x:auto}
 
 /* The foot: a hit counter, what the page weighs, and the ways out. */
@@ -82,7 +103,7 @@ button:hover{background:var(--accent)}
 .weight b{color:var(--ink)}
 .modem{margin:.75rem 0 0;padding:.4rem .75rem;border:1px solid var(--rule);font:.75rem/1.5 var(--mono);color:var(--muted)}
 
-@media (max-width:30rem){.wrap{padding:1rem 1rem 3rem}.waiting{margin-left:0}}
+@media (max-width:30rem){.wrap{padding:1rem 1rem 3rem}}
 @media print{.bench,.site-nav,.site-foot,.draft,.skip{display:none}body{background:#fff;color:#000}}
 
 /* The 2001 edition: add ?theme=2001 to any address. */
@@ -92,8 +113,10 @@ button:hover{background:var(--accent)}
 .y2k h1,.y2k h2,.y2k h3{font-family:var(--mono);text-shadow:0 0 .6rem rgba(57,255,20,.75);letter-spacing:.02em}
 .y2k h1{text-transform:uppercase}
 .y2k h1::after{content:"_";animation:blink 1s steps(1) infinite}
-.y2k form,.y2k pre,.y2k .cell,.y2k .slip,.y2k .draft,.y2k .nfo{border:2px outset #1fa84a;box-shadow:0 0 1rem rgba(57,255,20,.18)}
+.y2k form,.y2k pre,.y2k .cell,.y2k .slip,.y2k .draft,.y2k .nfo,.y2k .bit{border:2px outset #1fa84a;box-shadow:0 0 1rem rgba(57,255,20,.18)}
 .y2k .hits b{color:#021205;background:#39ff14;text-shadow:none}
+.y2k .move{color:#012806;background:linear-gradient(#aaffb5,#39ff14);border:2px outset #9dffab}
+.y2k .move.quiet{color:var(--ink);background:none}
 .y2k button{color:#012806;background:linear-gradient(#aaffb5,#39ff14);border:2px outset #9dffab}
 .y2k a{text-shadow:0 0 .35rem rgba(109,255,154,.45)}
 .y2k .modem{text-align:center;border-style:dashed}

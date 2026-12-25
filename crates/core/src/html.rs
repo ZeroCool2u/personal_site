@@ -94,7 +94,20 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     if let Some(source) = source {
         o.push_str(&format!(" &middot; <a href=\"{}\">source</a>", escape(source)));
     }
-    o.push_str(" &middot; <a href=\"/site.nfo\">.nfo</a></span>\n</header>\n");
+    o.push_str(" &middot; <a href=\"/site.nfo\">.nfo</a>");
+    // Two doors to the past, kept where a visitor might try them.
+    let here = ctx.here(path, Format::Html).replacen(&ctx.origin, "", 1);
+    let with = |extra: &str| format!("{here}{}{extra}", if here.contains('?') { "&" } else { "?" });
+    if !ctx.query.contains("theme=2001") {
+        o.push_str(&format!(
+            " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page in green phosphor\">2001</a>",
+            escape(&with("theme=2001"))
+        ));
+    }
+    o.push_str(&format!(
+        " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a></span>\n</header>\n",
+        escape(&with("baud=14.4k"))
+    ));
     if let Some(note) = crate::page::draft_notice() {
         o.push_str(&format!(
             "<p class=\"draft\"><b>Draft.</b> {} <a href=\"/todo\">What is waiting</a></p>\n",
@@ -142,11 +155,14 @@ fn checks(page: &Page, ctx: &Ctx) -> String {
     if page.checks.is_empty() {
         return String::new();
     }
-    let mut o = String::from("<section class=\"checks\" aria-labelledby=\"checks\">\n<h2 id=\"checks\">Check it yourself</h2>\n");
+    let mut o = String::from(
+        "<section class=\"checks\" aria-labelledby=\"check-it-yourself\">\n<h2 id=\"check-it-yourself\">Check it yourself <a class=\"anchor\" href=\"#check-it-yourself\" aria-label=\"Link to this section\">#</a></h2>\n",
+    );
     for c in page.checks {
         o.push_str(&format!(
-            "<div class=\"claim\">\n<p>{}</p>\n<details class=\"rcpt\"><summary>how</summary>\n<div class=\"slip\"><pre><code>{}</code></pre>\n",
+            "<div class=\"claim\">\n<p>{}</p>\n<details class=\"rcpt\"><summary>{}</summary>\n<div class=\"slip\"><pre><code>{}</code></pre>\n",
             escape(c.claim),
+            escape(if c.label.is_empty() { "How to check" } else { c.label }),
             escape(&crate::page::command(c.run, ctx))
         ));
         if !c.expect.is_empty() {

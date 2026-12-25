@@ -52,18 +52,29 @@ pub fn split_front(source: &str) -> Option<(&str, &str)> {
 /// untouched and is swapped for something readable in each format afterwards.
 pub const WAITING: &str = "\u{27e6}waiting\u{27e7}";
 
-/// A list as Markdown: newest first when the entries are dated, otherwise as written.
-fn list_markdown(list: &List) -> String {
+/// A list as Markdown: newest first when every entry is dated, otherwise as written.
+/// `limit` keeps only the first few.
+fn list_markdown(list: &List, limit: Option<usize>) -> String {
     let mut items: Vec<&Item> = list.items.iter().collect();
     if items.iter().all(|i| !i.date.is_empty()) {
         items.sort_by(|a, b| b.date.cmp(&a.date));
     }
     let mut out = String::new();
-    for it in items {
+    for it in items.into_iter().take(limit.unwrap_or(usize::MAX)) {
         let waiting = if it.unconfirmed { format!("{WAITING} ") } else { String::new() };
-        let name = if it.url.is_empty() { format!("**{}**", it.name) } else { format!("[{}]({})", it.name, it.url) };
-        let note = if it.note.is_empty() { String::new() } else { format!(": {}", it.note) };
-        out.push_str(&format!("- {waiting}{name}{note}\n"));
+        let date = if list.dated && !it.date.is_empty() { format!("**{}** ", it.date) } else { String::new() };
+        let name = match (it.name.is_empty(), it.url.is_empty()) {
+            (true, true) => String::new(),
+            (true, false) => format!("[{}]({})", it.note, it.url),
+            (false, true) => format!("**{}**", it.name),
+            (false, false) => format!("[{}]({})", it.name, it.url),
+        };
+        let note = match (it.name.is_empty(), it.url.is_empty(), it.note.is_empty()) {
+            (_, _, true) | (true, false, _) => String::new(),
+            (true, true, false) => it.note.clone(),
+            (false, _, false) => format!(": {}", it.note),
+        };
+        out.push_str(&format!("- {waiting}{date}{name}{note}\n"));
     }
     if out.is_empty() {
         out.push_str("Nothing here yet.\n");
@@ -84,11 +95,16 @@ fn expand(markdown: &str, lists: &[List], whence: &str) -> Result<String, LoadEr
         };
         let parts: Vec<&str> = after[..end].trim().split(':').collect();
         match parts.as_slice() {
-            ["list", id] => {
+            ["list", id] | ["list", id, _] => {
                 let Some(list) = lists.iter().find(|l| l.id == *id) else {
                     return err(format!("{whence}: no list named {id:?} in content/lists"));
                 };
-                out.push_str(&list_markdown(list));
+                let limit = match parts.get(2).map(|n| n.parse::<usize>()) {
+                    None => None,
+                    Some(Ok(n)) if n > 0 => Some(n),
+                    Some(_) => return err(format!("{whence}: {{{{{}}}}} should end in a number of entries", &after[..end])),
+                };
+                out.push_str(&list_markdown(list, limit));
             }
             ["live", _] => out.push_str(&rest[start..start + 2 + end + 2]),
             _ => return err(format!("{whence}: unknown marker {{{{{}}}}}", &after[..end])),
@@ -174,12 +190,12 @@ pub fn load(content: &Path) -> Result<World, LoadError> {
         let list: List = toml::from_str(&read(&path)?).map_err(|e| LoadError(format!("{}: {e}", path.display())))?;
         let file = format!("lists/{}", path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
         for it in list.items.iter().filter(|it| it.unconfirmed) {
-            open.push(Open {
-                file: file.clone(),
-                line: 0,
-                note: "a suggested link; keep it, change the note, or delete it".into(),
-                text: it.name.clone(),
-            });
+            let (note, text) = if it.name.is_empty() {
+                ("a line written for you; keep it, change it, or delete it", it.note.clone())
+            } else {
+                ("a suggested link; keep it, write your own note, or delete it", it.name.clone())
+            };
+            open.push(Open { file: file.clone(), line: 0, note: note.into(), text });
         }
         lists.push(list);
     }
@@ -196,7 +212,12 @@ pub fn load(content: &Path) -> Result<World, LoadError> {
         let front: Front = toml::from_str(front).map_err(|e| LoadError(format!("{whence}: {e}")))?;
         let (body, marks) = take_marks(body.trim(), &file, first_line);
         open.extend(marks);
-        let marked = expand(body.trim(), &lists, &whence)?;
+        // A question for the author leaves a hole where its marker stood, and a list ends
+        // with a line of its own. Close the gaps up.
+        let mut marked = expand(body.trim(), &lists, &whence)?;
+        while marked.contains("\n\n\n") {
+            marked = marked.replace("\n\n\n", "\n\n");
+        }
         let html = mark_html(&render::to_html(&marked));
         let markdown = mark_plain(&marked);
         let text = render::to_text(&markdown);
@@ -224,14 +245,42 @@ mod tests {
 
     #[test]
     fn lists_expand_newest_first() {
-        let lists = vec![List {
-            id: "links".into(),
-            title: "T".into(),
-            blurb: String::new(),
-            items: vec![item("Old", "2026-01-01"), item("New", "2026-12-01")],
-        }];
+        let line = |note: &str, url: &str, date: &str, unconfirmed: bool| Item {
+            name: String::new(),
+            note: note.into(),
+            url: url.into(),
+            date: date.into(),
+            unconfirmed,
+        };
+        let lists = vec![
+            List {
+                id: "links".into(),
+                title: "T".into(),
+                blurb: String::new(),
+                dated: false,
+                items: vec![item("Old", "2026-01-01"), item("New", "2026-12-01")],
+            },
+            List {
+                id: "log".into(),
+                title: "L".into(),
+                blurb: String::new(),
+                dated: true,
+                items: vec![
+                    line("Started.", "", "2026-01-01", false),
+                    line("Read this", "https://example.org", "2026-03-01", false),
+                    line("Stopped.", "", "2026-02-01", true),
+                ],
+            },
+        ];
         let out = expand("Before\n\n{{list:links}}\nAfter", &lists, "test").unwrap();
         assert_eq!(out, "Before\n\n- [New](https://example.org): worth it\n- [Old](https://example.org): worth it\n\nAfter");
+        // A log leads with the date, newest first, and can be cut short.
+        assert_eq!(
+            expand("{{list:log}}", &lists, "test").unwrap(),
+            format!("- **2026-03-01** [Read this](https://example.org)\n- {WAITING} **2026-02-01** Stopped.\n- **2026-01-01** Started.\n")
+        );
+        assert_eq!(expand("{{list:log:1}}", &lists, "test").unwrap(), "- **2026-03-01** [Read this](https://example.org)\n");
+        assert!(expand("{{list:log:many}}", &lists, "test").is_err());
         assert!(expand("{{list:nope}}", &lists, "test").is_err());
         assert!(expand("{{bogus}}", &lists, "test").is_err());
         assert_eq!(expand("It is {{live:now}}.", &lists, "test").unwrap(), "It is {{live:now}}.");

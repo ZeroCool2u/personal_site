@@ -62,6 +62,9 @@ fn ok() -> u16 {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Check {
     pub claim: String,
+    /// What the control that reveals the command says: "Weigh the teapot".
+    #[serde(default)]
+    pub label: String,
     /// A command to run. `{origin}` becomes the address the visitor used.
     pub run: String,
     /// What the command prints when the claim holds.
@@ -77,12 +80,17 @@ pub struct List {
     pub title: String,
     #[serde(default)]
     pub blurb: String,
+    /// A dated list is a log: each line leads with its date.
+    #[serde(default)]
+    pub dated: bool,
     #[serde(default)]
     pub items: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Item {
+    /// What the link says. A line in a log may have no name and be nothing but its note.
+    #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub note: String,

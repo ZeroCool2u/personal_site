@@ -11,15 +11,21 @@ I'm a product manager at [Domino Data Lab](https://domino.ai). Before that I spe
 
 I'm American-Dutch. I was born in New York City, and I also spent much of my childhood in Iowa City, Santa Barbara and Amsterdam.
 
-[THEO: Your 2019 list, seven years on. Keep, cut or correct.] In my free time I enjoy running, hiking, swimming (I swam competitively for a decade), rock climbing and reading.
+[THEO: Your 2019 list, word for word, seven years on. Keep, cut or correct.] In my free time I enjoy volleyball, running, hiking, swimming (I swam competitively for a decade), rock climbing, and reading.
 
 [THEO: Your 2019 sentence. Still true?] The line between my work and play is often blurred.
+
+## Lately
+
+{{list:log:3}}
+
+[The whole log](/log).
 
 ## Around here
 
 - [Work](/work): what I do for a living, what I did before, and a few old things I made.
-- [Reading](/reading): what I can't stop reading about, and where to find it.
-- [Spiky](/spiky): obvious things I never learned.
+- [One bit](/bit): two logic gates that remember which switch you pressed last. You can play with it.
+- [Reading](/reading): things I'd send you.
 - [The painter](/painter): my grandfather. You may have been looking for him.
 - [How this was made](/colophon): four language models, one rejected hotel, some Rust.
 - [Guestbook](/guestbook): sign it. People and programs are both welcome.

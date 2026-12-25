@@ -165,13 +165,19 @@ fn feed(origin: &str) -> String {
         entries.push((p.updated.to_string(), p.title.to_string(), url.clone(), url, p.summary.to_string()));
     }
     for list in world::LISTS {
-        for item in list.items.iter().filter(|i| !i.unconfirmed && !i.url.is_empty() && !i.date.is_empty()) {
-            let link = if item.url.starts_with('/') { format!("{origin}{}", item.url) } else { item.url.to_string() };
+        // A line the author has not confirmed is not news. Neither is one without a date.
+        for (n, item) in list.items.iter().enumerate().filter(|(_, i)| !i.unconfirmed && !i.date.is_empty()) {
+            let link = match item.url {
+                "" => format!("{origin}/{}", list.id),
+                url if url.starts_with('/') => format!("{origin}{url}"),
+                url => url.to_string(),
+            };
+            let title = if item.name.is_empty() { item.note } else { item.name };
             entries.push((
                 item.date.to_string(),
-                item.name.to_string(),
-                link.clone(),
-                format!("{origin}/{}#{}", list.id, link),
+                title.to_string(),
+                link,
+                format!("{origin}/{}#{}-{n}", list.id, item.date),
                 item.note.to_string(),
             ));
         }

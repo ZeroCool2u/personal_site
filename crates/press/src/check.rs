@@ -103,6 +103,12 @@ pub fn check(world: &World) -> Vec<String> {
 
     for list in &world.lists {
         for item in &list.items {
+            if item.name.is_empty() && item.note.is_empty() {
+                problems.push(format!("lists/{}: an entry has neither a name nor a note", list.id));
+            }
+            if list.dated && item.date.is_empty() {
+                problems.push(format!("lists/{}: every entry in a dated list needs a date", list.id));
+            }
             if !item.url.is_empty() && !item.url.starts_with("https://") && !item.url.starts_with('/') {
                 problems.push(format!("lists/{}: {:?} is not an https link", list.id, item.name));
             }

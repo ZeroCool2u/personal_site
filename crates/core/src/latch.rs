@@ -1,0 +1,533 @@
+//! One bit of memory: two NOR gates, each listening to the other.
+//!
+//! This is the smallest circuit that remembers anything, simulated the way an event-driven
+//! logic simulator does it: every gate takes one unit of time to answer, a signal that
+//! nobody has driven yet is unknown (X), and the simulation runs until nothing changes.
+//!
+//! There is no stored state anywhere. The whole history of the two switches is in the
+//! address (`/bit?h=SsRr`), and the bit is worked out again from that history on every
+//! request. So an address *is* a bit, and can be sent to somebody.
+
+use crate::html::escape;
+use serde_json::{Value, json};
+
+/// A wire is low, high, or not yet known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Lo,
+    Hi,
+    X,
+}
+
+impl Level {
+    pub fn digit(self) -> &'static str {
+        match self {
+            Level::Lo => "0",
+            Level::Hi => "1",
+            Level::X => "X",
+        }
+    }
+}
+
+fn level(pressed: bool) -> Level {
+    if pressed { Level::Hi } else { Level::Lo }
+}
+
+/// NOR with three values: any high input makes it low; it is high only when both are
+/// known to be low; otherwise nobody can say.
+pub fn nor(a: Level, b: Level) -> Level {
+    match (a, b) {
+        (Level::Hi, _) | (_, Level::Hi) => Level::Lo,
+        (Level::Lo, Level::Lo) => Level::Hi,
+        _ => Level::X,
+    }
+}
+
+/// The longest history an address may carry.
+pub const MAX_HISTORY: usize = 64;
+/// How many gate delays the simulation watches before deciding a circuit will never settle.
+const PATIENCE: usize = 8;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Latch {
+    /// Whether each switch is held down.
+    pub set: bool,
+    pub reset: bool,
+    pub q: Level,
+    pub not_q: Level,
+}
+
+/// What one move did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub event: char,
+    /// What happened, in words.
+    pub said: &'static str,
+    /// The outputs (Q, not-Q) after each gate delay, until they stopped changing.
+    pub trace: Vec<(Level, Level)>,
+    /// True when the outputs never stopped changing.
+    pub flickered: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    pub history: String,
+    pub latch: Latch,
+    pub steps: Vec<Step>,
+}
+
+impl Latch {
+    /// Power on: both switches up, and neither output driven by anything yet.
+    pub fn new() -> Latch {
+        Latch { set: false, reset: false, q: Level::X, not_q: Level::X }
+    }
+
+    /// Let the two gates answer each other until nothing changes. Each pass is one gate
+    /// delay: both gates read the wires as they were and answer together.
+    fn settle(&mut self) -> (Vec<(Level, Level)>, bool) {
+        let mut trace = Vec::new();
+        for _ in 0..PATIENCE {
+            let next = (nor(level(self.reset), self.not_q), nor(level(self.set), self.q));
+            if next == (self.q, self.not_q) {
+                return (trace, false);
+            }
+            (self.q, self.not_q) = next;
+            trace.push(next);
+        }
+        // Perfectly matched gates, released at the same instant, chase each other for ever.
+        // A real latch falls to one side; which side is not something this model knows.
+        (self.q, self.not_q) = (Level::X, Level::X);
+        (trace, true)
+    }
+
+    fn apply(&mut self, event: char) -> Result<Step, String> {
+        let said = match event {
+            'S' if !self.set => {
+                self.set = true;
+                "Pressed Set."
+            }
+            's' if self.set => {
+                self.set = false;
+                "Let go of Set."
+            }
+            'R' if !self.reset => {
+                self.reset = true;
+                "Pressed Reset."
+            }
+            'r' if self.reset => {
+                self.reset = false;
+                "Let go of Reset."
+            }
+            'B' if self.set && self.reset => {
+                self.set = false;
+                self.reset = false;
+                "Let go of both at the same instant."
+            }
+            'S' => return Err("Set is already down".into()),
+            's' => return Err("Set is not down, so it cannot be let go of".into()),
+            'R' => return Err("Reset is already down".into()),
+            'r' => return Err("Reset is not down, so it cannot be let go of".into()),
+            'B' => return Err("both switches have to be down before both can be let go of".into()),
+            other => return Err(format!("{other:?} is not a move; the moves are S, s, R, r and B")),
+        };
+        let (trace, flickered) = self.settle();
+        Ok(Step { event, said, trace, flickered })
+    }
+
+    /// The moves that are possible now: what the link says, and the event it adds.
+    pub fn moves(&self) -> Vec<(&'static str, char)> {
+        let mut m = vec![
+            if self.set { ("Let go of Set", 's') } else { ("Press Set", 'S') },
+            if self.reset { ("Let go of Reset", 'r') } else { ("Press Reset", 'R') },
+        ];
+        if self.set && self.reset {
+            m.push(("Let go of both at the same instant", 'B'));
+        }
+        m
+    }
+
+    pub fn lamp(&self) -> &'static str {
+        match self.q {
+            Level::Hi => "on",
+            Level::Lo => "off",
+            Level::X => "neither on nor off",
+        }
+    }
+}
+
+impl Default for Latch {
+    fn default() -> Self {
+        Latch::new()
+    }
+}
+
+/// Replay a history from power-on. An impossible history is an error that says where.
+pub fn run(history: &str) -> Result<Run, String> {
+    if history.chars().count() > MAX_HISTORY {
+        return Err(format!("that is more than {MAX_HISTORY} moves, which is enough history for one bit"));
+    }
+    let mut latch = Latch::new();
+    let mut steps = Vec::new();
+    for (i, event) in history.chars().enumerate() {
+        steps.push(latch.apply(event).map_err(|why| format!("move {} is not possible: {why}", i + 1))?);
+    }
+    Ok(Run { history: history.to_string(), latch, steps })
+}
+
+/// What there is to notice about the present state. This is the point of the page.
+pub fn remark(run: &Run) -> String {
+    let l = &run.latch;
+    let last_flickered = run.steps.last().is_some_and(|s| s.flickered);
+    match (l.set, l.reset, l.q) {
+        _ if last_flickered => "Both gates were let go at once and each answered the other for ever, on, off, on, off. Real gates are never perfectly matched, so a real one falls to one side. This model has no way to know which, so it says X.".to_string(),
+        (false, false, Level::X) => "Both switches are up and nothing has been pressed, so nothing has ever told either gate what to say. The lamp is neither on nor off. A simulator calls that X.".to_string(),
+        (false, false, q) => format!(
+            "Both switches are up, exactly as they were at the start. The lamp is {}. Nothing you can see explains why. That is one bit of memory.",
+            if q == Level::Hi { "on" } else { "off" }
+        ),
+        (true, true, _) => "Both switches are down, which a latch is not meant to be asked. Both outputs are low, so for once they agree. Let go of one and the other wins. Let go of both at once and see.".to_string(),
+        (true, false, _) => "Set is held down, so the lamp is on. The question is what happens when you let go.".to_string(),
+        (false, true, _) => "Reset is held down, so the lamp is off. The question is what happens when you let go.".to_string(),
+    }
+}
+
+fn link(path: &str, history: &str) -> String {
+    if history.is_empty() { path.to_string() } else { format!("{path}?h={history}") }
+}
+
+/// The circuit as characters, for a terminal.
+pub fn diagram(l: &Latch) -> String {
+    let sw = |down: bool| if down { "down (1)" } else { "up   (0)" };
+    format!(
+        "  Reset  {r}  ────────┐\n\
+         \x20                      NOR ───┬─── Q     = {q}   lamp: {lamp}\n\
+         \x20                  ┌───┘      │\n\
+         \x20                  │   ╲    ╱ │\n\
+         \x20                  │     ╳    │\n\
+         \x20                  │   ╱    ╲ │\n\
+         \x20                  └───┐      │\n\
+         \x20                      NOR ───┴─── not-Q = {nq}\n\
+         \x20 Set    {s}  ────────┘\n",
+        r = sw(l.reset),
+        s = sw(l.set),
+        q = l.q.digit(),
+        nq = l.not_q.digit(),
+        lamp = l.lamp(),
+    )
+}
+
+fn wire(l: Level) -> &'static str {
+    match l {
+        Level::Hi => "hi",
+        Level::Lo => "lo",
+        Level::X => "x",
+    }
+}
+
+/// The circuit as a drawing. The colour of a wire is its level; the words underneath say
+/// the same thing, so the drawing is decoration and is hidden from screen readers.
+fn svg(l: &Latch) -> String {
+    let (r, s, q, nq) = (wire(level(l.reset)), wire(level(l.set)), wire(l.q), wire(l.not_q));
+    let lamp = match l.q {
+        Level::Hi => "lamp on",
+        Level::Lo => "lamp",
+        Level::X => "lamp unknown",
+    };
+    let switch = |y: i32, down: bool, name: &str, class: &str| {
+        let arm = if down { format!("M70 {y} H104") } else { format!("M70 {y} L102 {}", y - 14) };
+        format!(
+            "<text x=\"8\" y=\"{}\">{name}</text><circle cx=\"70\" cy=\"{y}\" r=\"3\"/><circle cx=\"104\" cy=\"{y}\" r=\"3\"/><path class=\"{class}\" d=\"{arm}\"/><path class=\"{class}\" d=\"M104 {y} H180\"/>",
+            y + 4
+        )
+    };
+    // A NOR gate: a curved back, a pointed front, and a bubble.
+    let gate = |y: i32| {
+        format!(
+            "<path class=\"gate\" d=\"M176 {} Q196 {y} 176 {} Q214 {} 232 {y} Q214 {} 176 {} Z\"/><circle class=\"gate\" cx=\"237\" cy=\"{y}\" r=\"5\"/>",
+            y - 22,
+            y + 22,
+            y + 22,
+            y - 22,
+            y - 22
+        )
+    };
+    let mut o = String::from("<svg class=\"latch\" viewBox=\"0 0 420 190\" aria-hidden=\"true\" focusable=\"false\">");
+    o.push_str(&switch(38, l.reset, "Reset", r));
+    o.push_str(&switch(152, l.set, "Set", s));
+    o.push_str(&gate(50));
+    o.push_str(&gate(140));
+    // Outputs, and each one fed back across to the other gate.
+    o.push_str(&format!("<path class=\"{q}\" d=\"M242 50 H330\"/><path class=\"{q}\" d=\"M270 50 V78 L150 112 V128 H180\"/>"));
+    o.push_str(&format!("<path class=\"{nq}\" d=\"M242 140 H330\"/><path class=\"{nq}\" d=\"M270 140 V112 L150 78 V62 H180\"/>"));
+    o.push_str(&format!("<circle class=\"{lamp}\" cx=\"352\" cy=\"50\" r=\"18\"/>"));
+    o.push_str(&format!("<text x=\"380\" y=\"55\">Q {}</text><text x=\"340\" y=\"145\">not-Q {}</text>", l.q.digit(), l.not_q.digit()));
+    o.push_str("</svg>");
+    o
+}
+
+/// "X,0 → 1,0": the outputs after each gate delay.
+fn trace(step: &Step) -> String {
+    if step.trace.is_empty() {
+        return "nothing changed".to_string();
+    }
+    let seen: Vec<String> = step.trace.iter().map(|(q, nq)| format!("{},{}", q.digit(), nq.digit())).collect();
+    if step.flickered { format!("{} … and never settled", seen.join(" → ")) } else { seen.join(" → ") }
+}
+
+fn state_line(l: &Latch) -> String {
+    format!(
+        "Set is {}. Reset is {}. Q is {} and not-Q is {}. The lamp is {}.",
+        if l.set { "down" } else { "up" },
+        if l.reset { "down" } else { "up" },
+        l.q.digit(),
+        l.not_q.digit(),
+        l.lamp()
+    )
+}
+
+/// The playable part of the page, as HTML. `path` is the page's own address and `suffix` is
+/// whatever every link on the page has to keep (the 2001 edition, say).
+pub fn html(run: &Run, path: &str) -> String {
+    let l = &run.latch;
+    let mut o = String::from("<div class=\"bit\">\n");
+    o.push_str(&svg(l));
+    o.push_str(&format!("\n<p class=\"bit-state\">{}</p>\n<p>{}</p>\n<p class=\"moves\">", escape(&state_line(l)), escape(&remark(run))));
+    for (label, event) in l.moves() {
+        o.push_str(&format!("<a class=\"move\" href=\"{}\">{label}</a> ", escape(&link(path, &format!("{}{event}", run.history)))));
+    }
+    if !run.history.is_empty() {
+        o.push_str(&format!("<a class=\"move quiet\" href=\"{path}\">Start again</a>"));
+    }
+    o.push_str("</p>\n");
+    if !run.steps.is_empty() {
+        o.push_str("<details class=\"bit-log\"><summary>What the gates did, one gate delay at a time</summary>\n<ol>\n");
+        for s in &run.steps {
+            o.push_str(&format!("<li>{} <code>{}</code></li>\n", s.said, escape(&trace(s))));
+        }
+        o.push_str("</ol>\n<p>Each pair is Q, not-Q. X means nobody knows yet.</p>\n</details>\n");
+    }
+    o.push_str("</div>");
+    o
+}
+
+/// The playable part of the page for readers of text. `url` builds the address for a history.
+pub fn text(run: &Run, url: impl Fn(&str) -> String, markdown: bool) -> String {
+    let l = &run.latch;
+    let mut o = String::new();
+    let (open, close) = if markdown { ("```text\n", "```\n") } else { ("", "") };
+    o.push_str(&format!("{open}{}{close}\n{}\n\n{}\n\n", diagram(l), state_line(l), remark(run)));
+    o.push_str(if markdown { "Your move:\n\n" } else { "YOUR MOVE\n" });
+    for (label, event) in l.moves() {
+        let to = url(&format!("{}{event}", run.history));
+        o.push_str(&if markdown { format!("- [{label}]({to})\n") } else { format!("  * {label}\n      {to}\n") });
+    }
+    if !run.history.is_empty() {
+        let to = url("");
+        o.push_str(&if markdown { format!("- [Start again]({to})\n") } else { format!("  * Start again\n      {to}\n") });
+    }
+    if !run.steps.is_empty() {
+        o.push_str(if markdown {
+            "\nWhat the gates did, one gate delay at a time (each pair is Q, not-Q):\n\n"
+        } else {
+            "\nWHAT THE GATES DID (each pair is Q, not-Q)\n"
+        });
+        for (i, s) in run.steps.iter().enumerate() {
+            o.push_str(&format!("{}{}. {} {}\n", if markdown { "" } else { "  " }, i + 1, s.said, trace(s)));
+        }
+    }
+    o
+}
+
+pub fn json(run: &Run, url: impl Fn(&str) -> String) -> Value {
+    let l = &run.latch;
+    json!({
+        "history": run.history,
+        "switches": { "set": if l.set { "down" } else { "up" }, "reset": if l.reset { "down" } else { "up" } },
+        "q": l.q.digit(),
+        "not_q": l.not_q.digit(),
+        "lamp": l.lamp(),
+        "remark": remark(run),
+        "moves": l.moves().iter().map(|(label, event)| json!({ "label": label, "event": event.to_string(), "url": url(&format!("{}{event}", run.history)) })).collect::<Vec<_>>(),
+        "start_again": url(""),
+        "steps": run.steps.iter().map(|s| json!({
+            "event": s.event.to_string(), "said": s.said, "flickered": s.flickered,
+            "outputs_after_each_gate_delay": s.trace.iter().map(|(q, nq)| format!("{},{}", q.digit(), nq.digit())).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "how": "S presses Set, s lets go of it, R presses Reset, r lets go of it, B lets go of both at once. The history is the whole state: nothing is stored on the server.",
+    })
+}
+
+/// The id of the page the circuit lives on, and the marker that says where.
+pub const PAGE: &str = "bit";
+const MARKER: &str = "{{live:latch}}";
+
+/// What a history came to: the circuit, or why that history cannot have happened.
+pub fn play(history: &str) -> (Run, Option<String>) {
+    match run(history) {
+        Ok(run) => (run, None),
+        Err(why) => (run("").expect("an empty history is always possible"), Some(why)),
+    }
+}
+
+/// Put the circuit where the page's marker is, in the page's own format. `url` builds the
+/// address of a history in that format; in HTML the links are relative to `path`.
+pub fn place(
+    body: &str,
+    format: crate::negotiate::Format,
+    run: &Run,
+    problem: Option<&str>,
+    path: &str,
+    url: impl Fn(&str) -> String,
+) -> String {
+    use crate::negotiate::Format;
+    let sorry = |plain: bool| match problem {
+        Some(why) if plain => format!("That history never happened: {why}. So here is the circuit as it wakes up.\n\n"),
+        Some(why) => {
+            format!("<p class=\"bit-state\">That history never happened: {}. So here is the circuit as it wakes up.</p>\n", escape(why))
+        }
+        None => String::new(),
+    };
+    match format {
+        Format::Html => body.replacen(&format!("<p>{MARKER}</p>"), &format!("{}{}", sorry(false), html(run, path)), 1),
+        Format::Markdown => body.replacen(MARKER, &format!("{}{}", sorry(true), text(run, url, true).trim_end()), 1),
+        Format::Text => body.replacen(MARKER, &format!("{}{}", sorry(true), text(run, url, false).trim_end()), 1),
+        Format::Json => body.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Level::{Hi, Lo, X};
+
+    fn outputs(history: &str) -> (Level, Level) {
+        let r = run(history).unwrap();
+        (r.latch.q, r.latch.not_q)
+    }
+
+    #[test]
+    fn nor_knows_what_it_cannot_know() {
+        assert_eq!((nor(Lo, Lo), nor(Lo, Hi), nor(Hi, Lo), nor(Hi, Hi)), (Hi, Lo, Lo, Lo));
+        assert_eq!((nor(X, Hi), nor(Hi, X)), (Lo, Lo), "one high input is enough");
+        assert_eq!((nor(X, Lo), nor(Lo, X), nor(X, X)), (X, X, X));
+    }
+
+    #[test]
+    fn it_wakes_up_not_knowing_and_one_press_tells_it() {
+        assert_eq!(outputs(""), (X, X));
+        assert_eq!(outputs("S"), (Hi, Lo));
+        assert_eq!(outputs("R"), (Lo, Hi));
+        // Set takes two gate delays from unknown: first not-Q falls, then Q rises.
+        assert_eq!(run("S").unwrap().steps[0].trace, vec![(X, Lo), (Hi, Lo)]);
+    }
+
+    #[test]
+    fn it_remembers_which_switch_was_pressed_last() {
+        // The same switch positions, opposite answers. That is the whole trick.
+        assert_eq!(outputs("Ss"), (Hi, Lo));
+        assert_eq!(outputs("Rr"), (Lo, Hi));
+        assert_eq!(outputs("SsRr"), (Lo, Hi));
+        assert_eq!(outputs("SsRrSs"), (Hi, Lo));
+        for h in ["Ss", "Rr", "SsRrSs"] {
+            let r = run(h).unwrap();
+            assert!(!r.latch.set && !r.latch.reset);
+            assert!(remark(&r).contains("one bit of memory"), "{h}");
+            assert!(r.steps.last().unwrap().trace.is_empty(), "letting go changes nothing: that is the memory");
+        }
+        // Pressing the switch it already agrees with changes nothing either.
+        assert!(run("SsS").unwrap().steps[2].trace.is_empty());
+    }
+
+    #[test]
+    fn both_down_is_the_state_you_are_not_meant_to_ask_for() {
+        assert_eq!(outputs("SR"), (Lo, Lo));
+        assert_eq!(outputs("RS"), (Lo, Lo));
+        // Let go of one and the other wins.
+        assert_eq!(outputs("SRs"), (Lo, Hi));
+        assert_eq!(outputs("SRr"), (Hi, Lo));
+    }
+
+    #[test]
+    fn letting_go_of_both_at_once_never_settles() {
+        let r = run("SRB").unwrap();
+        let last = r.steps.last().unwrap();
+        assert!(last.flickered);
+        assert_eq!(&last.trace[..4], &[(Hi, Hi), (Lo, Lo), (Hi, Hi), (Lo, Lo)], "each gate answers the other, for ever");
+        assert_eq!((r.latch.q, r.latch.not_q), (X, X), "and the model admits it does not know how that ends");
+        assert!(remark(&r).contains("falls to one side"));
+        // It can be told again afterwards.
+        assert_eq!(outputs("SRBS"), (Hi, Lo));
+    }
+
+    #[test]
+    fn impossible_histories_say_where_they_went_wrong() {
+        assert!(run("SS").unwrap_err().contains("move 2") && run("SS").unwrap_err().contains("already down"));
+        assert!(run("s").unwrap_err().contains("move 1"));
+        assert!(run("SB").unwrap_err().contains("both switches"));
+        assert!(run("Sx").unwrap_err().contains("not a move"));
+        assert!(run(&"Ss".repeat(40)).unwrap_err().contains("enough history"));
+        assert!(run(&"Ss".repeat(32)).is_ok());
+    }
+
+    #[test]
+    fn every_move_offered_is_a_move_that_works() {
+        // Walk every history up to six moves long using only the moves on offer.
+        let mut frontier = vec![String::new()];
+        for _ in 0..6 {
+            let mut next = Vec::new();
+            for h in &frontier {
+                let r = run(h).unwrap();
+                for (_, event) in r.latch.moves() {
+                    let longer = format!("{h}{event}");
+                    assert!(run(&longer).is_ok(), "{longer}");
+                    next.push(longer);
+                }
+            }
+            frontier = next;
+        }
+        assert!(frontier.len() > 64);
+    }
+
+    #[test]
+    fn every_rendering_says_the_same_thing_and_links_to_the_next_move() {
+        let r = run("Ss").unwrap();
+        let h = html(&r, "/bit");
+        assert!(h.contains("href=\"/bit?h=SsS\"") && h.contains("href=\"/bit?h=SsR\"") && h.contains("href=\"/bit\">Start again"));
+        assert!(h.contains("The lamp is on.") && h.contains("class=\"lamp on\"") && h.contains("aria-hidden=\"true\""));
+        assert!(!h.contains("Let go of both"));
+        let url = |hist: &str| {
+            if hist.is_empty() { "https://example.test/bit.md".to_string() } else { format!("https://example.test/bit.md?h={hist}") }
+        };
+        let md = text(&r, url, true);
+        assert!(md.contains("[Press Reset](https://example.test/bit.md?h=SsR)") && md.contains("Q     = 1   lamp: on"));
+        assert!(text(&run("SR").unwrap(), url, false).contains("Let go of both at the same instant"));
+        let j = json(&r, url);
+        assert_eq!((j["q"].as_str(), j["lamp"].as_str(), j["moves"].as_array().map(Vec::len)), (Some("1"), Some("on"), Some(2)));
+        assert!(html(&run("").unwrap(), "/bit").contains("lamp unknown") && !html(&run("").unwrap(), "/bit").contains("Start again"));
+        assert!(diagram(&r.latch).lines().all(|l| l.chars().count() <= 72));
+    }
+
+    #[test]
+    fn the_circuit_goes_where_the_page_says_and_an_impossible_history_is_explained() {
+        use crate::negotiate::Format;
+        let (r, problem) = play("Ss");
+        assert!(problem.is_none());
+        let page = place("<p>Before.</p>\n<p>{{live:latch}}</p>\n<p>After.</p>", Format::Html, &r, None, "/bit", |h| h.to_string());
+        assert!(page.contains("<div class=\"bit\">") && !page.contains("{{live:latch}}") && page.contains("<p>After.</p>"));
+        let (fresh, problem) = play("SS");
+        assert_eq!(fresh.history, "");
+        let md = place("Before.\n\n{{live:latch}}\n\nAfter.", Format::Markdown, &fresh, problem.as_deref(), "/bit", |h| format!("u?h={h}"));
+        assert!(
+            md.contains("That history never happened: move 2 is not possible")
+                && md.contains("[Press Set](u?h=S)")
+                && md.ends_with("After.")
+        );
+        // The page that carries the circuit exists and has the marker in every rendering.
+        if let Some(p) = crate::world::page(PAGE) {
+            assert!(
+                p.html.contains("<p>{{live:latch}}</p>") && p.markdown.contains(MARKER) && p.text.contains(MARKER),
+                "the bit page lost its marker"
+            );
+        }
+    }
+}

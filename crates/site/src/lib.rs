@@ -4,7 +4,7 @@
 use site_core::doc::{Doc, Link};
 use site_core::negotiate::{self, Format};
 use site_core::page::{self, Ctx};
-use site_core::{audit, html, live, mcp, search, world};
+use site_core::{audit, html, latch, live, mcp, search, world};
 use std::collections::HashMap;
 use worker::*;
 
@@ -46,7 +46,7 @@ fn allowed(path: &str) -> &'static str {
 /// the guestbook, the 2001 edition. It is kept when the page links to itself in another
 /// format, so that changing format does not lose the place. Drafts of entries are never kept.
 fn kept(query: &HashMap<String, String>) -> String {
-    ["q", "ticket", "before", "theme"]
+    ["q", "ticket", "before", "h", "theme"]
         .iter()
         .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
         .collect::<Vec<_>>()
@@ -78,7 +78,7 @@ pub fn respond(body: String, status: u16, canonical: &str, v: &Visit) -> Result<
     if v.format == Format::Html {
         h.set(
             "content-security-policy",
-            "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         )?;
     }
     Ok(res)
@@ -208,17 +208,43 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     if v.method == Method::Get {
         v.ctx.visits = state::hit(env, ctx, page.id).await;
     }
+    // One page has a circuit on it. Its state is the history in the address and nothing else.
+    let played = (page.id == latch::PAGE).then(|| latch::play(v.query.get("h").map(String::as_str).unwrap_or("")));
+    let bit_url = |ctx: &Ctx, format: Format, history: &str| {
+        let base = ctx.url(&format!("/{}", latch::PAGE), format);
+        if history.is_empty() { base } else { format!("{base}?h={history}") }
+    };
     let body = match v.format {
         Format::Html => html::page(page, &v.ctx),
         Format::Markdown => page::markdown(page, &v.ctx),
         Format::Text => page::text(page, &v.ctx),
-        Format::Json => page::json(page, &v.ctx).to_string(),
+        Format::Json => {
+            let mut value = page::json(page, &v.ctx);
+            if let Some((run, problem)) = &played {
+                value["bit"] = latch::json(run, |h| bit_url(&v.ctx, Format::Json, h));
+                value["bit"]["problem"] = serde_json::json!(problem);
+                if let Some(md) = value["markdown"].as_str().map(str::to_string) {
+                    value["markdown"] = serde_json::json!(latch::place(&md, Format::Markdown, run, problem.as_deref(), "", |h| bit_url(
+                        &v.ctx,
+                        Format::Markdown,
+                        h
+                    )));
+                }
+            }
+            value.to_string()
+        }
+    };
+    let body = match &played {
+        Some((run, problem)) => latch::place(&body, v.format, run, problem.as_deref(), &page.path(), |h| bit_url(&v.ctx, v.format, h)),
+        None => body,
     };
     // The few facts that are only known now. They are numbers and addresses, so they are
     // safe to write into any of the four renderings as they stand.
     let facts = files::facts(&v.ctx.origin);
     let body = live::fill(&body, |name| live::value(name, &facts));
-    let mut res = respond(body, page.status, &page.path(), v)?;
+    // A history that cannot have happened is the visitor's mistake, and the status says so.
+    let status = if played.as_ref().is_some_and(|(_, problem)| problem.is_some()) { 422 } else { page.status };
+    let mut res = respond(body, status, &page.path(), v)?;
     if page.id == world::ENTRANCE {
         // The first thing a visitor with `curl -i` sees that a visitor with a browser does not.
         let h = res.headers_mut();

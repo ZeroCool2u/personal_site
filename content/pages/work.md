@@ -9,9 +9,11 @@ order = 1
 
 I'm a Senior Product Manager at [Domino Data Lab](https://domino.ai). I started in April 2026. Before that I was a customer.
 
-One of the first things I did was lead the work on [our docs](https://docs.domino.ai). I'd spent a lot of time reading them as a customer, so getting to improve them was a dream come true. If something in them is wrong or confusing, tell me.
+I led the work on [our docs](https://docs.domino.ai). I'd spent a lot of time reading them as a customer.
 
-[THEO: Anything else you want said about the job? What you own, what you're building next.] 
+[THEO: Your LinkedIn post said "feel free to send any feedback my way". This is that, shorter.] If something in them is wrong or confusing, tell me.
+
+[THEO: Anything else you want said about the job? What you own, what you're building next. Also: LinkedIn shows Domino from April 2026 and the Fed until May 2026. Say which date you want.] 
 
 ## The New York Fed, 2017 to 2026
 
@@ -20,12 +22,12 @@ I started at the Federal Reserve Bank of New York in the summer of 2017 as a cyb
 Some of what I did there:
 
 - Researched, built and shipped deep learning models to production for natural language and image classification work.
-- Drove the development of a natural language application that is now used for market monitoring.
+- Drove the development of a natural language application that went on to be used for market monitoring.
 - Built ensemble models to estimate price impact on 10-year Treasury notes.
 - Designed and built a real-time global sentiment monitor on BigQuery.
 - Led the design and implementation of a cloud platform for developing data science work and deploying models.
 
-I played a small part on the team that won the New York Fed's 2025 President's Award, and I'm a member of the Economic Club of New York's 2026 class of Fellows.
+I played a small part on the team that won the New York Fed's 2025 President's Award, and I was selected for the Economic Club of New York's 2026 class of Fellows.
 
 Due to the proprietary and confidential nature of a lot of my work, it often can't be made public. I know this is sort of a bummer. If you're interested in learning more about it, feel free to reach out.
 
@@ -37,12 +39,10 @@ Along the way I was an IT and information security intern and then a software en
 
 ## A few old things I made
 
-They're from school. I've left them as they were.
-
 - [Stride Compute](https://github.com/ZeroCool2u/StrideCompute): a simple pedometer app built for Android.
-- [Logic Circuit Simulator](https://github.com/ZeroCool2u/LogicCircuit): an event driven circuit simulator.
+- [Logic Circuit Simulator](https://github.com/ZeroCool2u/LogicCircuit): an event driven circuit simulator. Its smallest interesting circuit is [running here](/bit).
 - [Chatem](https://github.com/ZeroCool2u/Chatem): a toy chat server and client. It calls you Shepherd Commander by default.
-- [SafeSwarm](https://github.com/ZeroCool2u/SafeSwarm): an autonomous drone system that navigates to and follows a target in real time, with built-in obstacle avoidance. There's [a video](https://www.youtube.com/watch?v=TTUQ2x3RqP8).
+- [SafeSwarm](https://github.com/ZeroCool2u/SafeSwarm): an autonomous drone system designed to both navigate to and follow a designated target in real time, with built-in obstacle avoidance. There's [a video](https://www.youtube.com/watch?v=TTUQ2x3RqP8).
 
 ## What I write code in
 

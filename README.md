@@ -9,6 +9,7 @@ reaches the browser.
 Every word a visitor reads is in `content/`.
 
 - `content/pages/*.md` — one file per page: a few lines of settings between `+++` lines, then Markdown.
+- `content/lists/log.toml` — the log. One dated line per entry; the latest three show on the home page.
 - `content/lists/links.toml` — the links on the Reading page. Adding one is four lines.
 - `content/site.toml` — name, tagline, the links in the footer, and two switches (`draft`, `guestbook`).
 - `content/site.nfo` — the release card at `/site.nfo`.
@@ -34,6 +35,10 @@ can be published by accident.
 - A hit counter.
 - A place in `/theo.sqlite` (the whole site as one SQLite file, served with Range support), the feed, the sitemap, `llms.txt`, and the MCP endpoint at `/mcp`.
 - `?baud=2400` (the page at modem speed) and `?theme=2001` (green phosphor).
+
+One page is not prose: `/bit` is an SR latch (two cross-coupled NOR gates) simulated one
+gate delay at a time. Its whole state is the history of moves in the address (`/bit?h=SsRr`),
+so nothing is stored and an address is a bit.
 
 ## Layout
 

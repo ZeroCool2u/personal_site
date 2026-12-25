@@ -9,6 +9,7 @@ pub mod doc;
 pub mod guest;
 pub mod html;
 pub mod hunt;
+pub mod latch;
 pub mod live;
 pub mod mcp;
 pub mod negotiate;

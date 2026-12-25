@@ -49,7 +49,13 @@ pub fn rust(world: &World) -> String {
             "        checks: &[{}],",
             f.checks
                 .iter()
-                .map(|c| format!("Check {{ claim: {}, run: {}, expect: {} }}", lit(&c.claim), lit(&c.run), lit(&c.expect)))
+                .map(|c| format!(
+                    "Check {{ claim: {}, label: {}, run: {}, expect: {} }}",
+                    lit(&c.claim),
+                    lit(&c.label),
+                    lit(&c.run),
+                    lit(&c.expect)
+                ))
                 .collect::<Vec<_>>()
                 .join(", ")
         )

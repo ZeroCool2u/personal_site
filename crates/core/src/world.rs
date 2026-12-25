@@ -46,6 +46,8 @@ pub struct Page {
 #[derive(Debug)]
 pub struct Check {
     pub claim: &'static str,
+    /// What the control that reveals the command says.
+    pub label: &'static str,
     pub run: &'static str,
     pub expect: &'static str,
 }
