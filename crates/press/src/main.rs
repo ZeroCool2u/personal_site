@@ -127,7 +127,7 @@ Pages are in `pages`, the links I keep in `items`, and `search` is a full-text i
 /// Everything still waiting for its author, as a list he can work down.
 fn todo(world: &World) {
     if world.open.is_empty() {
-        println!("Nothing is waiting. Every sentence on the site has been confirmed by its author.");
+        println!("Nothing is waiting: no passage on the site is marked as unconfirmed.");
         return;
     }
     println!("{} passage(s) are waiting for you. Each is a draft somebody else wrote in your voice.", world.open.len());

@@ -132,7 +132,7 @@ fn todo(v: &Visit) -> Result<Response> {
     let mut doc = Doc::new("What is waiting", "/todo");
     doc.description = "Passages that were drafted for the author and have not been confirmed by him.".into();
     if world::WAITING.is_empty() {
-        doc = doc.para("Nothing is waiting. Every sentence on this site has been confirmed by its author.");
+        doc = doc.para("Nothing is waiting: no passage on this site is marked as unconfirmed.");
         return respond_doc(&doc, 200, v);
     }
     doc = doc
