@@ -392,16 +392,16 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 @media(max-width:22rem){
   .bench>span:nth-child(2) :is(a,button){font-size:.66rem;padding-inline:0}
 }
-@media(max-width:24rem){
-  .bench>span:nth-child(2){column-gap:.04rem}
-  .bench>span:nth-child(2) button[data-sound]{min-inline-size:calc(10ch + .4rem + 2px);padding-inline:.15rem}
+@media(max-width:26rem){
+  .bench>span:nth-child(2){column-gap:.03rem}
+  .bench>span:nth-child(2) button[data-sound]{min-inline-size:calc(12ch + .3rem + 2px);padding-inline:.15rem}
 }
 /* Inline in the shared CSS. The three places live in the initial HTML.
    Each can be emitted only when the corresponding feature is enabled. */
 .bench [data-sound]:disabled,.flyway[data-crossing]{display:none}
 @media screen and (scripting:enabled){
   .bench [data-sound]:disabled{display:inline-block;visibility:hidden}
-  .bench [data-sound]{min-inline-size:calc(10ch + .9rem + 2px)}
+  .bench [data-sound]{min-inline-size:calc(12ch + .9rem + 2px)}
   .flyway[data-crossing]{display:block;height:calc(147px + .36rem)}
   .relay-slot{container:relay-slot / inline-size}
   .relay-slot>[data-relay]{

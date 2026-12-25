@@ -55,7 +55,7 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
         // Speech is the one thing here that is somebody else's work, and the card says so.
         "speech" => crate::relay::speech_mb().map_or_else(
             || "your browser's own, and only if you ask".to_string(),
-            |mb| format!("Moonshine Tiny, somebody else's (MIT); {mb} MB, only if you ask"),
+            |mb| format!("Moonshine Tiny (MIT, not mine), {mb} MB on request"),
         ),
         // The scripts every page carries: who else is here, and sound. Counted at build time.
         "js_bytes" => crate::html::thousands(env!("SITE_JS_BYTES").parse().unwrap_or(0)),
@@ -106,6 +106,22 @@ mod tests {
             assert!(card.contains("https://example.test/theo.sqlite") && card.contains("61,440 bytes"), "{card}");
             assert!(!card.contains('{') && !card.contains('}'), "a blank was left unfilled:\n{card}");
             assert!(card.lines().all(|l| l.chars().count() <= 72), "the card fits a terminal");
+            // The numbers written in here are small ones. The card has to fit with the
+            // largest that could be, and with either thing the speech line can say.
+            for speech in ["Moonshine Tiny (MIT, not mine), 999 MB on request", "your browser's own, and only if you ask"] {
+                let widest = crate::world::SITE
+                    .nfo
+                    .replace("{js_bytes}", "999,999")
+                    .replace("{sqlite_bytes}", "9,999,999")
+                    .replace("{pages}", "99")
+                    .replace("{waiting}", "99")
+                    .replace("{rustc}", "1.999.0-nightly")
+                    .replace("{built}", "2026-12-25")
+                    .replace("{speech}", speech);
+                for l in widest.lines().filter(|l| !l.contains("{origin}")) {
+                    assert!(l.chars().count() <= 72, "too wide for a terminal: {l}");
+                }
+            }
         }
     }
 }

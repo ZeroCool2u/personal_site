@@ -130,9 +130,9 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a>",
         escape(&with("baud=14.4k"))
     );
-    // A place kept for the sound switch, so that nothing moves when its script arrives.
+    // Reserve the effects switch before the script arrives.
     if SITE.sound {
-        o.push_str(" <button type=\"button\" class=\"mist-hold\" data-sound disabled>Sound: off</button>");
+        o.push_str(" <button type=\"button\" class=\"mist-hold\" data-sound disabled>Effects: off</button>");
     }
     o.push_str("</span>\n");
     if !stock {
@@ -191,7 +191,7 @@ fn close(updated: Option<&str>, ctx: &Ctx) -> String {
     if SITE.presence {
         _ = writeln!(o, "<script type=\"module\" src=\"/static/live/live.js?v={}\"></script>", env!("SITE_LIVE_V"));
     }
-    // Small sounds for what a reader does. Nothing is heard until they turn it on.
+    // Page effects start disabled. The Relay handles its own playback.
     if SITE.sound {
         _ = writeln!(o, "<script type=\"module\" src=\"/static/sound/sound.js?v={}\"></script>", env!("SITE_SOUND_V"));
     }

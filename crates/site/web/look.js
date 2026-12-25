@@ -305,16 +305,18 @@ function updateControls(){
 }
 pass.addEventListener("blur",()=>{if(!inbox.length)foot.hidden=true;});
 function status(){
-  if(!online) {
+  const total=nOnPage+other;
+  if(!online || !total) {
     who.textContent="Who is here?";
     who.removeAttribute("aria-label");
     who.removeAttribute("title");
     positions.textContent="";
     return;
   }
-  const local=nOnPage ? nOnPage+" other"+(nOnPage===1?"":"s")+" here" : "Just you here";
-  who.textContent=local+(other?" · "+other+" elsewhere":"");
-  const total=nOnPage+other;
+  const counts=[];
+  if(nOnPage)counts.push(nOnPage+" other"+(nOnPage===1?"":"s")+" here");
+  if(other)counts.push(other+" elsewhere");
+  who.textContent=counts.join(" · ");
   who.setAttribute("aria-label",`${who.textContent}. Who is here? ${total} other ${total===1?"window":"windows"} on this site.`);
   who.title="Swallows read this page from left to right. Windows elsewhere light the skyline.";
   const progress=ys.map(y=>Math.round(y*100));
