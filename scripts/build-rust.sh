@@ -35,8 +35,14 @@ if [ -f "$root/llm/MANIFEST.sha256" ]; then
   cp "$root"/llm/receiver/* "$root/public/llm/receiver/"
   audio="${LLM_AUDIO_DIR:-$root/llm/audio}"
   if ls "$audio"/*.m4a >/dev/null 2>&1; then
-    cp "$audio"/*.m4a "$root/public/llm/audio/"
-    echo "relay: $(ls "$root/public/llm/audio" | wc -l | tr -d ' ') recordings staged"
+    # Only the files the delivery names: each recording in its index, and its instrument.
+    named="$( (grep -o '"media":"[^"]*"' "$root/llm/receiver/utterances.json" | cut -d'"' -f4; grep -oh 'reeds-[0-9a-f]*\.m4a' "$root"/llm/receiver/*.js) | sort -u)"
+    missing=0
+    for f in $named; do
+      if [ -f "$audio/$f" ]; then cp "$audio/$f" "$root/public/llm/audio/$f"; else echo "relay: $f is named by the delivery but is not in $audio" >&2; missing=1; fi
+    done
+    [ "$missing" = 0 ] || { echo "relay: the audio folder does not match the delivery" >&2; exit 1; }
+    echo "relay: $(ls "$root/public/llm/audio" | wc -l | tr -d ' ') audio files staged, as the delivery names them"
   else
     echo "relay: no recordings found; the receiver will speak every line in its own voice"
   fi

@@ -1,10 +1,13 @@
-//! The Relay: a receiver for 132 recordings and a very small language model that answers
+//! The Relay: a receiver for a bank of recordings and a very small language model that answers
 //! in them, all of it running in the visitor's browser.
 //!
 //! The model, the meanings of its recordings, its receiver and its voices are other
 //! authors' work. It is delivered whole in `llm/`, checked against its own manifest, and
 //! served unchanged under `/llm/`. This module only says where the receiver goes on a
 //! page, and tells a reader without a browser where the same things can be read.
+
+/// How many recordings the receiver has, as its authors' own index says.
+pub const LINES: &str = env!("SITE_RELAY_LINES");
 
 /// The marker a page carries where the receiver goes.
 pub const MARKER: &str = "{{live:relay}}";
@@ -21,11 +24,11 @@ pub fn says(origin: &str, markdown: bool) -> String {
         if markdown { format!("- [{what}]({url})") } else { format!("  * {what}\n      {url}") }
     };
     [
-        "In a browser there is a receiver here. Its dial tunes through 132 recordings, each drawn as a waveform with what it means written under it. Typing a question asks a language model of about 590,000 parameters, which runs in the page: in one voice it chooses a whole recording, in the other it makes up a sentence a word at a time. Nothing typed leaves the page.".to_string(),
+        format!("In a browser there is a receiver here. Its dial tunes through {LINES} recordings, each drawn as a waveform with what it means written under it. Typing a question asks a language model of about 590,000 parameters, which runs in the page: in one voice it chooses a whole recording, in the other it makes up a sentence a word at a time. Nothing typed leaves the page."),
         String::new(),
         "A program cannot turn the dial, but it can read what the receiver reads:".to_string(),
         String::new(),
-        file("utterances.json", "The 132 recordings and what each one means"),
+        file("utterances.json", &format!("The {LINES} recordings and what each one means")),
         file("vocab.json", "The model's vocabulary"),
         file("relay.tlm2", "The model's weights"),
     ]
@@ -44,7 +47,9 @@ mod tests {
     #[test]
     fn a_reader_without_a_browser_is_told_where_to_look() {
         let md = says("https://example.test", true);
-        assert!(md.contains("- [The 132 recordings and what each one means](https://example.test/llm/receiver/utterances.json)"));
+        assert!(
+            md.contains(&format!("- [The {LINES} recordings and what each one means](https://example.test/llm/receiver/utterances.json)"))
+        );
         let txt = says("https://example.test", false);
         assert!(txt.contains("  * The model's weights\n      https://example.test/llm/receiver/relay.tlm2"));
         assert!(!txt.contains("]("), "plain text has no Markdown in it");

@@ -156,7 +156,8 @@ fn llms(origin: &str) -> String {
     o.push_str("## The Relay\n\n");
     _ = writeln!(
         o,
-        "- [The Relay]({origin}/relay.md): a receiver for 132 recordings and a very small language model that answers in them. It runs in a browser, so a program cannot turn its dial, but everything it reads is plain files: [the recordings and what each one means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json) and [the weights]({origin}/llm/receiver/relay.tlm2).\n"
+        "- [The Relay]({origin}/relay.md): a receiver for {lines} recordings and a very small language model that answers in them. It runs in a browser, so a program cannot turn its dial, but everything it reads is plain files: [the recordings and what each one means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json) and [the weights]({origin}/llm/receiver/relay.tlm2).\n",
+        lines = site_core::relay::LINES
     );
     o.push_str("## Dry ice\n\n");
     _ = write!(

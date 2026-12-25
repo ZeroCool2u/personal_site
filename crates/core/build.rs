@@ -34,6 +34,18 @@ fn main() {
     // The day the site was built, as the build script was told it. See scripts/build-rust.sh.
     println!("cargo:rerun-if-env-changed=SNAPSHOT_DATE");
     println!("cargo:rustc-env=SITE_BUILT={}", std::env::var("SNAPSHOT_DATE").unwrap_or_else(|_| "an unrecorded day".into()));
+    // The Relay's authors say how many recordings there are; the site repeats their number.
+    let lines = manifest.join("../../llm/receiver/utterances.json");
+    println!("cargo:rerun-if-changed={}", lines.display());
+    let count = std::fs::read_to_string(&lines)
+        .ok()
+        .and_then(|s| {
+            let rest = s.split_once("\"count\":")?.1;
+            let digits: String = rest.chars().skip_while(|c| c.is_whitespace()).take_while(char::is_ascii_digit).collect();
+            (!digits.is_empty()).then_some(digits)
+        })
+        .unwrap_or_else(|| "some".into());
+    println!("cargo:rustc-env=SITE_RELAY_LINES={count}");
     // The fog's script and module are fetched at an address that carries their checksum.
     println!("cargo:rerun-if-env-changed=SITE_JS_BYTES");
     println!("cargo:rustc-env=SITE_JS_BYTES={}", std::env::var("SITE_JS_BYTES").unwrap_or_else(|_| "0".into()));

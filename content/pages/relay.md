@@ -1,11 +1,11 @@
 +++
 id = "relay"
 title = "The Relay"
-summary = "A receiver for 132 recordings, and a very small language model that answers in them."
+summary = "A receiver for a bank of recordings, and a very small language model that answers in them."
 updated = "2026-12-25"
 order = 3
 +++
-[THEO] Turn the dial to tune through 132 recordings, or ask a question and let a very small language model choose one. It runs in this page, and nothing typed here leaves it.
+[THEO] Turn the dial to tune through {{live:relay_lines}} recordings, or ask a question and let a very small language model choose one. It runs in this page, and nothing typed here leaves it.
 
 {{live:relay}}
 

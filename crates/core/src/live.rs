@@ -51,6 +51,7 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
         "waiting" => SITE.waiting.to_string(),
         "origin" => facts.origin.clone(),
         "sqlite_bytes" => facts.sqlite_bytes.map_or_else(|| "some number of".to_string(), crate::html::thousands),
+        "relay_lines" => crate::relay::LINES.to_string(),
         // The scripts every page carries: who else is here, and sound. Counted at build time.
         "js_bytes" => crate::html::thousands(env!("SITE_JS_BYTES").parse().unwrap_or(0)),
         _ => return None,
