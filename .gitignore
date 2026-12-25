@@ -50,3 +50,6 @@ public/static/sound/
 public/llm/
 llm/audio/
 *.m4a
+
+# left behind by running the colophon's own checks from this folder
+page.txt
