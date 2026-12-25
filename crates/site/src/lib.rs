@@ -560,7 +560,8 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
         for (name, value) in processor::headers(cpu) {
             res.headers_mut().set(name, &value)?;
         }
-        return Ok(res);
+        // It is a page like any other: it states its own weight, in the edition asked for.
+        return if whole { finish(res, v).await } else { Ok(res) };
     }
     let mut res = dispatch(v, None, env, ctx).await?;
     for (name, value) in processor::headers(cpu) {

@@ -52,6 +52,11 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
         "origin" => facts.origin.clone(),
         "sqlite_bytes" => facts.sqlite_bytes.map_or_else(|| "some number of".to_string(), crate::html::thousands),
         "relay_lines" => crate::relay::LINES.to_string(),
+        // Speech is the one thing here that is somebody else's work, and the card says so.
+        "speech" => crate::relay::speech_mb().map_or_else(
+            || "your browser's own, and only if you ask".to_string(),
+            |mb| format!("Moonshine Tiny, somebody else's (MIT); {mb} MB, only if you ask"),
+        ),
         // The scripts every page carries: who else is here, and sound. Counted at build time.
         "js_bytes" => crate::html::thousands(env!("SITE_JS_BYTES").parse().unwrap_or(0)),
         _ => return None,
@@ -62,7 +67,7 @@ pub fn value(name: &str, facts: &Facts) -> Option<String> {
 #[must_use]
 pub fn nfo(facts: &Facts) -> String {
     let mut out = crate::world::SITE.nfo.to_string();
-    for name in ["rustc", "built", "pages", "waiting", "origin", "sqlite_bytes", "js_bytes"] {
+    for name in ["rustc", "built", "pages", "waiting", "origin", "sqlite_bytes", "js_bytes", "speech"] {
         if let Some(v) = value(name, facts) {
             out = out.replace(&format!("{{{name}}}"), &v);
         }

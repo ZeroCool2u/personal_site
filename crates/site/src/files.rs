@@ -156,9 +156,17 @@ fn llms(origin: &str) -> String {
     o.push_str("## The Relay\n\n");
     _ = writeln!(
         o,
-        "- [The Relay]({origin}/relay.md): a receiver for {lines} recordings and a very small language model that answers in them. It runs in a browser, so a program cannot turn its dial, but everything it reads is plain files: [the recordings and what each one means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json) and [the weights]({origin}/llm/receiver/{weights}).\n",
+        "- [The Relay]({origin}/relay.md): a receiver for {lines} recordings and a very small language model that answers in them. It runs in a browser, so a program cannot turn its dial, but everything it reads is plain files: [the recordings and what each one means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json) and [the weights]({origin}/llm/receiver/{weights}).{engine}{speech}\n",
         lines = site_core::relay::LINES,
-        weights = site_core::relay::WEIGHTS
+        weights = site_core::relay::WEIGHTS,
+        engine = if site_core::relay::ENGINE.is_empty() {
+            String::new()
+        } else {
+            format!(" [Its engine]({origin}/llm/receiver/{}) is WebAssembly.", site_core::relay::ENGINE)
+        },
+        speech = site_core::relay::speech_mb().map_or_else(String::new, |mb| format!(
+            " A visitor may speak to it; if they ask, their speech is recognised in the page by Moonshine Tiny, a {mb} MB model that is somebody else's work: [what is served]({origin}/llm/speech/manifest.json), [its licence]({origin}/llm/speech/LICENSE)."
+        ))
     );
     o.push_str("## Dry ice\n\n");
     _ = write!(

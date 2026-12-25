@@ -9,6 +9,7 @@
    Packager ........: several language models, supervised
    Platform ........: Rust {rustc} on a Cloudflare Worker
    JavaScript ......: {js_bytes} bytes on every page, none of it anyone else's
+   Speech ..........: {speech}
    Pages ...........: {pages}, and a duck
    Size ............: {sqlite_bytes} bytes, as one SQLite file
    Built ...........: {built}

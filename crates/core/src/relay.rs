@@ -24,6 +24,15 @@ pub const MOUNT: &str = "<div class=\"relay-slot\"><div data-relay>Switch on Jav
 /// speech model staged, the same snippet names that model's files and their checksums.
 pub const MOUNT_HOME: &str = include_str!(concat!(env!("OUT_DIR"), "/relay_home_mount.html"));
 
+/// The size in megabytes of the speech model a visitor may ask for, if one is being served.
+/// The entrance's mount names it, so the mount is where this is read from.
+#[must_use]
+pub fn speech_mb() -> Option<u64> {
+    let bytes: u64 =
+        MOUNT_HOME.split_once("\"modelBytes\":")?.1.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok()?;
+    Some((bytes + 500_000) / 1_000_000)
+}
+
 /// What stands in the receiver's place where nothing can run: what it is, and where a
 /// program can read the same things for itself.
 #[must_use]
@@ -74,6 +83,11 @@ pub fn says_home(origin: &str, relay: &str, markdown: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_speech_model_is_sized_from_the_mount_or_not_at_all() {
+        assert_eq!(speech_mb().is_some(), MOUNT_HOME.contains("data-speech"));
+    }
 
     #[test]
     fn the_entrance_gets_the_small_receiver_and_a_way_to_the_whole_one() {
