@@ -31,21 +31,11 @@ fn open(title: &str, description: &str, path: &str, current_room: &str, ctx: &Ct
     o.push_str("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     o.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     o.push_str(&format!("<title>{}</title>\n", escape(title)));
-    o.push_str(&format!(
-        "<meta name=\"description\" content=\"{}\">\n",
-        escape(description)
-    ));
+    o.push_str(&format!("<meta name=\"description\" content=\"{}\">\n", escape(description)));
     o.push_str("<meta name=\"color-scheme\" content=\"light dark\">\n");
-    o.push_str(&format!(
-        "<link rel=\"canonical\" href=\"{}\">\n",
-        escape(&ctx.url(path, Format::Html))
-    ));
+    o.push_str(&format!("<link rel=\"canonical\" href=\"{}\">\n", escape(&ctx.url(path, Format::Html))));
     for f in [Format::Markdown, Format::Text, Format::Json] {
-        o.push_str(&format!(
-            "<link rel=\"alternate\" type=\"{}\" href=\"{}\">\n",
-            f.media_type(),
-            escape(&ctx.url(path, f))
-        ));
+        o.push_str(&format!("<link rel=\"alternate\" type=\"{}\" href=\"{}\">\n", f.media_type(), escape(&ctx.url(path, f))));
     }
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
     o.push_str("<style>");
@@ -57,62 +47,130 @@ fn open(title: &str, description: &str, path: &str, current_room: &str, ctx: &Ct
         ctx.url(path, Format::Markdown), ctx.url(path, Format::Text), ctx.url(path, Format::Json)
     ));
     o.push_str("<a class=\"skip\" href=\"#room\">Skip to the room</a>\n<div class=\"building\">\n");
+    let floor = world::room(current_room).map(|r| r.floor).unwrap_or("ground");
     o.push_str("<header class=\"board\">\n");
-    o.push_str(&format!(
-        "<p class=\"name\"><a href=\"/\">{}</a></p>\n",
-        escape(SITE.name)
-    ));
-    o.push_str("<nav aria-label=\"Directory\">\n");
+    o.push_str(&dial(floor, ctx.from_floor));
+    o.push_str(&format!("<p class=\"name\"><a href=\"/\">{}</a></p>\n", escape(SITE.name)));
+    o.push_str("<p class=\"jump\"><a href=\"#directory\">Directory</a></p>\n");
+    o.push_str("<nav id=\"directory\" aria-label=\"Directory\">\n");
     for floor in SITE.floors {
         let rooms: Vec<&Room> = world::listed().filter(|r| r.floor == floor.id).collect();
         if rooms.is_empty() {
             continue;
         }
         o.push_str(&format!(
-            "<p class=\"floor\">{}</p>\n<ul>\n",
+            "<p class=\"floor\"><b>{}</b> {}</p>\n<ul>\n",
+            escape(crate::fixtures::floor_code(floor.id)),
             escape(floor.name)
         ));
         for r in rooms {
-            let here = if r.id == current_room {
-                " aria-current=\"page\""
-            } else {
-                ""
-            };
-            o.push_str(&format!(
-                "<li><a href=\"{}\"{here}>{}</a></li>\n",
-                escape(&r.path()),
-                escape(r.title)
-            ));
+            let here = if r.id == current_room { " aria-current=\"page\"" } else { "" };
+            o.push_str(&format!("<li><a href=\"{}\"{here}>{}</a></li>\n", escape(&r.path()), escape(r.title)));
         }
         o.push_str("</ul>\n");
     }
-    o.push_str("</nav>\n</header>\n");
+    o.push_str("</nav>\n");
+    o.push_str("<p class=\"take\"><a href=\"/theo.sqlite\">theo.sqlite</a><br>the whole building, to keep</p>\n</header>\n");
     o
 }
 
-fn close(path: &str, ctx: &Ctx) -> String {
+/// The brass half-moon above the lift doors. The hand starts on the floor the visitor came
+/// from and swings to this one, in CSS, so it works with scripts turned off.
+fn dial(floor: &str, from: Option<&str>) -> String {
+    use crate::fixtures::{floor_angle, floor_code};
+    let to = floor_angle(floor);
+    let from = from.map(floor_angle).unwrap_or(to);
+    let name = SITE.floors.iter().find(|f| f.id == floor).map(|f| f.name).unwrap_or("Ground floor");
+    let mut o = format!(
+        "<svg class=\"dial\" viewBox=\"-8 -8 148 90\" width=\"148\" height=\"90\" role=\"img\" aria-label=\"Floor indicator: {}\">\n<path class=\"arc\" d=\"M18 66A48 48 0 0 1 114 66\"/>\n",
+        escape(name)
+    );
+    for f in SITE.floors.iter().rev() {
+        let a = (floor_angle(f.id) as f64).to_radians();
+        let at = |r: f64| (66.0 + r * a.sin(), 66.0 - r * a.cos());
+        let ((x1, y1), (x2, y2), (tx, ty)) = (at(43.0), at(48.0), at(58.0));
+        o.push_str(&format!("<line class=\"tick\" x1=\"{x1:.1}\" y1=\"{y1:.1}\" x2=\"{x2:.1}\" y2=\"{y2:.1}\"/>"));
+        // The roof has a mark on the dial and no number beside it.
+        if f.id != "roof" {
+            let label = floor_code(f.id).trim_end_matches('F');
+            let on = if f.id == floor { " class=\"on\"" } else { "" };
+            o.push_str(&format!("<text x=\"{tx:.1}\" y=\"{:.1}\"{on}>{label}</text>", ty + 3.0));
+        }
+        o.push('\n');
+    }
+    o.push_str(&format!(
+        "<g class=\"hand\" style=\"--from:{from}deg;--to:{to}deg\"><path d=\"M66 68L64.4 32L66 21L67.6 32Z\"/></g>\n<circle class=\"hub\" cx=\"66\" cy=\"66\" r=\"3.6\"/>\n</svg>\n"
+    ));
+    o
+}
+
+/// The hit counter, as six wheels.
+fn odometer(n: u64) -> String {
+    let digits = format!("{:06}", n.min(999_999));
+    let wheels: String = digits.chars().map(|d| format!("<b>{d}</b>")).collect();
+    format!("<span class=\"odo\" role=\"img\" aria-label=\"Requested {n} times\">{wheels}</span>")
+}
+
+/// The building is a webring with one member. Each room links to its neighbours in the directory.
+fn ring(current_room: &str) -> String {
+    let rooms: Vec<&Room> = world::listed().collect();
+    let Some(i) = rooms.iter().position(|r| r.id == current_room) else {
+        return "<nav class=\"ring\" aria-label=\"Webring\"><span>This page is not a member of <b>The Building Webring</b>.</span> <a href=\"/random\">Random room</a></nav>\n".to_string();
+    };
+    let prev = rooms[(i + rooms.len() - 1) % rooms.len()];
+    let next = rooms[(i + 1) % rooms.len()];
+    format!(
+        "<nav class=\"ring\" aria-label=\"Webring\"><a rel=\"prev\" href=\"{}\">&larr; {}</a> <span><b>The Building Webring</b><br><a href=\"/random\">random room</a></span> <a rel=\"next\" href=\"{}\">{} &rarr;</a></nav>\n",
+        escape(&prev.path()),
+        escape(prev.title),
+        escape(&next.path()),
+        escape(next.title)
+    )
+}
+
+/// 88 by 31, as was the custom: file name, where it goes, and what it says.
+const BADGES: [(&str, &str, &str); 6] = [
+    ("anything", "/desk", "Best viewed with anything"),
+    ("rust", "/wire", "Made with Rust nightly"),
+    ("zerojs", "/wire", "0 kB of JavaScript"),
+    ("agents", "/llms.txt", "Agents welcome"),
+    ("curl", "/desk", "curl friendly"),
+    ("nopool", "/robots.txt", "There is no pool"),
+];
+
+fn badges() -> String {
+    let mut o = String::from("<p class=\"badges\">");
+    for (file, href, says) in BADGES {
+        o.push_str(&format!(
+            "<a href=\"{href}\"><img src=\"/static/badges/{file}.svg\" width=\"88\" height=\"31\" alt=\"{says}\" loading=\"lazy\"></a>"
+        ));
+    }
+    o.push_str("</p>\n");
+    o
+}
+
+fn close(path: &str, current_room: &str, ctx: &Ctx) -> String {
     let mut o = String::new();
-    o.push_str("<footer class=\"foot\">\n<p>This page as ");
+    o.push_str("<footer class=\"foot\">\n");
+    o.push_str(&ring(current_room));
+    if let Some(n) = ctx.visits {
+        o.push_str(&format!("<p class=\"counter\">{} <span>requests for this room, robots included</span></p>\n", odometer(n)));
+    }
+    o.push_str(&badges());
+    o.push_str("<p>This page as ");
     o.push_str(&format!(
         "<a href=\"{}\">Markdown</a>, <a href=\"{}\">plain text</a> or <a href=\"{}\">JSON</a>.",
         escape(&ctx.url(path, Format::Markdown)),
         escape(&ctx.url(path, Format::Text)),
         escape(&ctx.url(path, Format::Json))
     ));
-    if let Some(n) = ctx.visits {
-        o.push_str(&format!(
-            " <span class=\"count\">Visits to this room: <b>{n}</b>.</span>"
-        ));
-    }
-    o.push_str("</p>\n<p><a href=\"/directory\">Directory</a> · <a href=\"/theo.sqlite\">Take the whole place home</a> · <a href=\"/colophon\">How this is built</a></p>\n");
+    o.push_str("</p>\n<p><a href=\"/directory\">Directory</a> · <a href=\"/theo.sqlite\">Take the whole place home</a> · <a href=\"/wire\">How this is built</a></p>\n");
     o.push_str("</footer>\n</div>\n</body>\n</html>\n");
     o
 }
 
 fn doors(room: &Room) -> String {
-    let mut o = String::from(
-        "<nav class=\"doors\" aria-labelledby=\"doors\">\n<h2 id=\"doors\">Doors</h2>\n<ul>\n",
-    );
+    let mut o = String::from("<nav class=\"doors\" aria-labelledby=\"doors\">\n<h2 id=\"doors\">Doors</h2>\n<ul>\n");
     for d in room.doors {
         if let Some(to) = world::room(d.to) {
             o.push_str(&format!(
@@ -127,33 +185,50 @@ fn doors(room: &Room) -> String {
     o
 }
 
+/// `<main>`, with a note of which way the lift travelled to get here.
+fn main_open(floor: &str, ctx: &Ctx) -> String {
+    use crate::fixtures::floor_height;
+    let way = match ctx.from_floor.map(floor_height) {
+        Some(from) if from < floor_height(floor) => " class=\"went-up\"",
+        Some(from) if from > floor_height(floor) => " class=\"went-down\"",
+        _ => "",
+    };
+    format!("<main id=\"room\"{way}>\n")
+}
+
 pub fn room(room: &'static Room, ctx: &Ctx) -> String {
     let path = room.path();
-    let title = if room.id == world::ENTRANCE {
-        SITE.name.to_string()
-    } else {
-        format!("{} · {}", room.title, SITE.name)
-    };
+    let title = if room.id == world::ENTRANCE { SITE.name.to_string() } else { format!("{} · {}", room.title, SITE.name) };
     let mut o = open(&title, room.blurb, &path, room.id, ctx);
-    o.push_str("<main id=\"room\">\n");
-    o.push_str(&format!(
-        "<p class=\"where\">{}</p>\n<h1>{}</h1>\n<p class=\"blurb\">{}</p>\n",
-        escape(room.floor_name()),
-        escape(room.title),
-        escape(room.blurb)
-    ));
+    o.push_str(&main_open(room.floor, ctx));
+    let plate = if room.number.is_empty() { String::new() } else { format!("<b class=\"plate\">{}</b> ", escape(room.number)) };
+    if !room.hanger.is_empty() {
+        o.push_str(&format!("<p class=\"hanger\"><span>{}</span></p>\n", escape(room.hanger)));
+    }
+    if room.id == world::ENTRANCE {
+        // The lobby is the front page: his name is the headline, and the room is the small print.
+        o.push_str(&format!(
+            "<p class=\"where\">{plate}{} · {}</p>\n<h1>{}</h1>\n<p class=\"blurb\">{}</p>\n",
+            escape(room.title),
+            escape(room.floor_name()),
+            escape(SITE.name),
+            escape(room.blurb)
+        ));
+    } else {
+        o.push_str(&format!(
+            "<p class=\"where\">{plate}{}</p>\n<h1>{}</h1>\n<p class=\"blurb\">{}</p>\n",
+            escape(room.floor_name()),
+            escape(room.title),
+            escape(room.blurb)
+        ));
+    }
     o.push_str("<div class=\"prose\">\n");
     o.push_str(room.html);
     o.push_str("</div>\n");
     if !room.things.is_empty() {
         o.push_str("<section class=\"things\" aria-labelledby=\"things\">\n<h2 id=\"things\">Things in this room</h2>\n<ul>\n");
         for t in room.things {
-            o.push_str(&format!(
-                "<li><a href=\"{}/{}\">{}</a></li>\n",
-                escape(path.trim_end_matches('/')),
-                escape(t.id),
-                escape(t.name)
-            ));
+            o.push_str(&format!("<li><a href=\"{}/{}\">{}</a></li>\n", escape(path.trim_end_matches('/')), escape(t.id), escape(t.name)));
         }
         o.push_str("</ul>\n</section>\n");
     }
@@ -161,41 +236,19 @@ pub fn room(room: &'static Room, ctx: &Ctx) -> String {
     if !room.sources.is_empty() {
         o.push_str("<section class=\"sources\" aria-labelledby=\"sources\">\n<h2 id=\"sources\">Sources</h2>\n<ul>\n");
         for s in room.sources {
-            let date = if s.date.is_empty() {
-                String::new()
-            } else {
-                format!(" <time>{}</time>", escape(s.date))
-            };
-            o.push_str(&format!(
-                "<li><a href=\"{}\">{}</a>{date}</li>\n",
-                escape(s.url),
-                escape(s.label)
-            ));
+            let date = if s.date.is_empty() { String::new() } else { format!(" <time>{}</time>", escape(s.date)) };
+            o.push_str(&format!("<li><a href=\"{}\">{}</a>{date}</li>\n", escape(s.url), escape(s.label)));
         }
         o.push_str("</ul>\n</section>\n");
     }
     o.push_str("</main>\n");
-    o.push_str(&close(&path, ctx));
+    o.push_str(&close(&path, room.id, ctx));
     o
 }
 
 pub fn thing(room: &'static Room, thing: &'static Thing, ctx: &Ctx) -> String {
-    let path = format!(
-        "{}/{}",
-        if room.id == world::ENTRANCE {
-            format!("/{}", room.id)
-        } else {
-            room.path()
-        },
-        thing.id
-    );
-    let mut o = open(
-        &format!("{} · {}", thing.name, SITE.name),
-        thing.name,
-        &path,
-        room.id,
-        ctx,
-    );
+    let path = format!("{}/{}", if room.id == world::ENTRANCE { format!("/{}", room.id) } else { room.path() }, thing.id);
+    let mut o = open(&format!("{} · {}", thing.name, SITE.name), thing.name, &path, room.id, ctx);
     o.push_str("<main id=\"room\">\n");
     o.push_str(&format!(
         "<p class=\"where\">In the <a href=\"{}\">{}</a></p>\n<h1>{}</h1>\n",
@@ -206,32 +259,21 @@ pub fn thing(room: &'static Room, thing: &'static Thing, ctx: &Ctx) -> String {
     o.push_str("<div class=\"prose\">\n");
     o.push_str(thing.html);
     o.push_str("</div>\n");
-    o.push_str(&format!("<nav class=\"doors\" aria-label=\"Doors\"><ul><li><a href=\"{}\">Back to the {}</a></li></ul></nav>\n", escape(&room.path()), escape(room.title)));
+    o.push_str(&format!(
+        "<nav class=\"doors\" aria-label=\"Doors\"><ul><li><a href=\"{}\">Back to the {}</a></li></ul></nav>\n",
+        escape(&room.path()),
+        escape(room.title)
+    ));
     o.push_str("</main>\n");
-    o.push_str(&close(&path, ctx));
+    o.push_str(&close(&path, room.id, ctx));
     o
 }
 
 /// A page that is not a room: the directory, the colophon, a not-found notice.
-pub fn plain_page(
-    title: &str,
-    description: &str,
-    path: &str,
-    body_html: &str,
-    ctx: &Ctx,
-) -> String {
-    let mut o = open(
-        &format!("{title} · {}", SITE.name),
-        description,
-        path,
-        "",
-        ctx,
-    );
-    o.push_str(&format!(
-        "<main id=\"room\">\n<h1>{}</h1>\n<div class=\"prose\">\n{body_html}</div>\n</main>\n",
-        escape(title)
-    ));
-    o.push_str(&close(path, ctx));
+pub fn plain_page(title: &str, description: &str, path: &str, body_html: &str, ctx: &Ctx) -> String {
+    let mut o = open(&format!("{title} · {}", SITE.name), description, path, "", ctx);
+    o.push_str(&format!("<main id=\"room\">\n<h1>{}</h1>\n<div class=\"prose\">\n{body_html}</div>\n</main>\n", escape(title)));
+    o.push_str(&close(path, "", ctx));
     o
 }
 
@@ -241,14 +283,13 @@ mod tests {
 
     #[test]
     fn every_room_renders_a_complete_document() {
-        let ctx = Ctx {
-            origin: "https://example.test".into(),
-            visits: Some(3),
-        };
+        let ctx = Ctx { origin: "https://example.test".into(), visits: Some(3), from_floor: Some("ground") };
         for r in world::ROOMS {
             let h = room(r, &ctx);
             assert!(h.starts_with("<!doctype html>"));
-            assert!(h.contains("<main id=\"room\">") && h.ends_with("</html>\n"));
+            assert!(h.contains("<main id=\"room\"") && h.ends_with("</html>\n"));
+            assert!(h.contains("class=\"dial\"") && h.contains("class=\"ring\"") && h.contains("class=\"odo\""));
+            assert_eq!(h.contains("class=\"plate\""), !r.hidden, "{}: every door has a number except the one that was never cut", r.id);
             assert!(h.contains("rel=\"alternate\" type=\"text/markdown\""));
             assert!(!h.contains("<script"), "pages must work without scripts");
         }
@@ -259,19 +300,12 @@ mod tests {
         let ctx = Ctx::default();
         let h = room(world::entrance(), &ctx);
         for r in world::ROOMS.iter().filter(|r| r.hidden) {
-            assert!(
-                !h.contains(&format!("href=\"{}\"", r.path())),
-                "{} leaked into the directory",
-                r.id
-            );
+            assert!(!h.contains(&format!("href=\"{}\"", r.path())), "{} leaked into the directory", r.id);
         }
     }
 
     #[test]
     fn escaping() {
-        assert_eq!(
-            escape("<a href=\"x\">&'</a>"),
-            "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;"
-        );
+        assert_eq!(escape("<a href=\"x\">&'</a>"), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
     }
 }

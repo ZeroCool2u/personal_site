@@ -11,8 +11,10 @@ description = "Everything about the site that is not I/O: the world, its renderi
 name = "site_core"
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
+base64 = "0.23.1"
+hmac = "0.13.0"
 serde_json = "1"
+sha2 = "0.11.3"
 
 [build-dependencies]
 press = { path = "../press" }

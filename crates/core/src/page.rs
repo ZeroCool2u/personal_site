@@ -15,6 +15,9 @@ pub struct Ctx {
     pub origin: String,
     /// How many times this room has been visited, if the counter could be read.
     pub visits: Option<u64>,
+    /// The floor of the page the visitor just left, when they came from inside the building.
+    /// The dial's hand starts there.
+    pub from_floor: Option<&'static str>,
 }
 
 impl Ctx {
@@ -28,12 +31,47 @@ impl Ctx {
     }
 }
 
+/// Rewrite the site-relative links in a rendered body so that they are absolute and stay in
+/// the format the visitor arrived in. `open` is what precedes a link target in this rendering
+/// (`](` in Markdown, `<` in plain text) and `close` is what ends it.
+pub fn absolutise(body: &str, open: &str, close: char, ctx: &Ctx, format: Format) -> String {
+    let needle = format!("{open}/");
+    if !body.contains(&needle) {
+        return body.to_string();
+    }
+    let mut out = String::with_capacity(body.len() + 256);
+    let mut rest = body;
+    while let Some(at) = rest.find(&needle) {
+        let start = at + open.len();
+        out.push_str(&rest[..start]);
+        let after = &rest[start..];
+        match after.find(close) {
+            Some(end) if !after[..end].contains(char::is_whitespace) && !after.starts_with("//") => {
+                let target = &after[..end];
+                let cut = target.find(['?', '#']).unwrap_or(target.len());
+                let (path, tail) = target.split_at(cut);
+                if world::resolve(path).is_some() {
+                    out.push_str(&ctx.url(path, format));
+                } else {
+                    out.push_str(&ctx.origin);
+                    out.push_str(path);
+                }
+                out.push_str(tail);
+                rest = &after[end..];
+            }
+            _ => {
+                out.push('/');
+                rest = &after[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn first_sentence(markdown: &str) -> String {
-    let flat: String = markdown
-        .lines()
-        .find(|l| !l.trim().is_empty() && !l.starts_with('#') && !l.starts_with('>'))
-        .unwrap_or("")
-        .to_string();
+    let flat: String =
+        markdown.lines().find(|l| !l.trim().is_empty() && !l.starts_with('#') && !l.starts_with('>')).unwrap_or("").to_string();
     match flat.find(". ") {
         Some(i) if i < 160 => flat[..=i].to_string(),
         _ if flat.chars().count() > 160 => {
@@ -44,11 +82,7 @@ fn first_sentence(markdown: &str) -> String {
 }
 
 fn thing_path(room: &Room, thing: &Thing) -> String {
-    if room.id == world::ENTRANCE {
-        format!("/{}/{}", room.id, thing.id)
-    } else {
-        format!("{}/{}", room.path(), thing.id)
-    }
+    if room.id == world::ENTRANCE { format!("/{}/{}", room.id, thing.id) } else { format!("{}/{}", room.path(), thing.id) }
 }
 
 /// Markdown: what an agent, or a person with curl, reads.
@@ -56,66 +90,45 @@ pub fn markdown(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -
     let f = Format::Markdown;
     let mut o = String::with_capacity(room.markdown.len() + 2048);
     if let Some(t) = thing {
-        o.push_str(&format!(
-            "# {}\n\n*In the {}, {}.*\n\n{}\n\n",
-            capitalise(t.name),
-            room.title,
-            SITE.name,
-            t.markdown.trim()
-        ));
-        o.push_str(&format!(
-            "## Doors\n\n- [Back to the {}]({})\n",
-            room.title,
-            ctx.url(&room.path(), f)
-        ));
+        let body = absolutise(t.markdown.trim(), "](", ')', ctx, f);
+        o.push_str(&format!("# {}\n\n*In the {}, {}.*\n\n{body}\n\n", capitalise(t.name), room.title, SITE.name));
+        o.push_str(&format!("## Doors\n\n- [Back to the {}]({})\n", room.title, ctx.url(&room.path(), f)));
         o.push_str(&footer_md(&thing_path(room, t), ctx));
         return o;
     }
-    o.push_str(&format!(
-        "# {}\n\n*{} · {}*\n\n{}\n\n",
-        room.title,
-        room.floor_name(),
-        SITE.name,
-        room.blurb
-    ));
-    o.push_str(room.markdown.trim());
+    o.push_str(&format!("# {}\n\n*{}{} · {}*\n\n{}\n\n", room.title, door(room), room.floor_name(), SITE.name, room.blurb));
+    if !room.hanger.is_empty() {
+        o.push_str(&format!("The card on the door handle says: {}\n\n", room.hanger));
+    }
+    o.push_str(&absolutise(room.markdown.trim(), "](", ')', ctx, f));
     o.push_str("\n\n");
     if !room.things.is_empty() {
         o.push_str("## Things in this room\n\n");
         for t in room.things {
-            o.push_str(&format!(
-                "- [{}]({}): {}\n",
-                capitalise(t.name),
-                ctx.url(&thing_path(room, t), f),
-                first_sentence(t.markdown)
-            ));
+            o.push_str(&format!("- [{}]({}): {}\n", capitalise(t.name), ctx.url(&thing_path(room, t), f), first_sentence(t.markdown)));
         }
         o.push('\n');
     }
     o.push_str("## Doors\n\n");
     for d in room.doors {
         if let Some(to) = world::room(d.to) {
-            o.push_str(&format!(
-                "- [{}]({}): {}\n",
-                d.label,
-                ctx.url(&to.path(), f),
-                to.blurb
-            ));
+            o.push_str(&format!("- [{}]({}): {}\n", d.label, ctx.url(&to.path(), f), to.blurb));
         }
     }
     if !room.sources.is_empty() {
         o.push_str("\n## Sources\n\n");
         for s in room.sources {
-            let date = if s.date.is_empty() {
-                String::new()
-            } else {
-                format!(", {}", s.date)
-            };
+            let date = if s.date.is_empty() { String::new() } else { format!(", {}", s.date) };
             o.push_str(&format!("- [{}]({}){date}\n", s.label, s.url));
         }
     }
     o.push_str(&footer_md(&room.path(), ctx));
     o
+}
+
+/// "Room 301 · " for a door with a number on it, and nothing for the one without.
+fn door(room: &Room) -> String {
+    if room.number.is_empty() { String::new() } else { format!("Room {} · ", room.number) }
 }
 
 fn footer_md(path: &str, ctx: &Ctx) -> String {
@@ -128,7 +141,7 @@ fn footer_md(path: &str, ctx: &Ctx) -> String {
         ctx.url(path, Format::Json)
     ));
     if let Some(n) = ctx.visits {
-        o.push_str(&format!("Visits to this room so far: {n}.\n"));
+        o.push_str(&format!("This room has been requested {n} times.\n"));
     }
     o.push_str(&format!(
         "[Directory]({}) · [Take the whole place home]({}/theo.sqlite)\n",
@@ -152,73 +165,45 @@ pub fn text(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -> St
     let mut o = String::with_capacity(room.text.len() + 2048);
     let rule = "=".repeat(60);
     if let Some(t) = thing {
-        o.push_str(&format!(
-            "{}\n{rule}\nIn the {}, {}\n\n{}\n",
-            t.name.to_uppercase(),
-            room.title,
-            SITE.name,
-            t.text.trim_end()
-        ));
-        o.push_str(&format!(
-            "\nDOORS\n  [1] Back to the {}\n      {}\n",
-            room.title,
-            ctx.url(&room.path(), f)
-        ));
+        let body = absolutise(t.text.trim_end(), "<", '>', ctx, f);
+        o.push_str(&format!("{}\n{rule}\nIn the {}, {}\n\n{body}\n", t.name.to_uppercase(), room.title, SITE.name));
+        o.push_str(&format!("\nDOORS\n  [1] Back to the {}\n      {}\n", room.title, ctx.url(&room.path(), f)));
         return o;
     }
     o.push_str(&format!(
-        "{}\n{rule}\n{} · {}\n\n{}\n\n{}\n",
+        "{}\n{rule}\n{}{} · {}\n\n{}\n{}\n{}\n",
         room.title.to_uppercase(),
+        door(room),
         room.floor_name(),
         SITE.name,
         room.blurb,
-        room.text.trim_end()
+        if room.hanger.is_empty() { String::new() } else { format!("\nThe card on the door handle says: {}\n", room.hanger) },
+        absolutise(room.text.trim_end(), "<", '>', ctx, f)
     ));
     if !room.things.is_empty() {
         o.push_str("\nTHINGS IN THIS ROOM\n");
         for t in room.things {
-            o.push_str(&format!(
-                "  * {}\n      {}\n",
-                t.name,
-                ctx.url(&thing_path(room, t), f)
-            ));
+            o.push_str(&format!("  * {}\n      {}\n", t.name, ctx.url(&thing_path(room, t), f)));
         }
     }
     o.push_str("\nDOORS\n");
     for (i, d) in room.doors.iter().enumerate() {
         if let Some(to) = world::room(d.to) {
-            o.push_str(&format!(
-                "  [{}] {}\n      {}\n",
-                i + 1,
-                d.label,
-                ctx.url(&to.path(), f)
-            ));
+            o.push_str(&format!("  [{}] {}\n      {}\n", i + 1, d.label, ctx.url(&to.path(), f)));
         }
     }
     if !room.sources.is_empty() {
         o.push_str("\nSOURCES\n");
         for s in room.sources {
-            let date = if s.date.is_empty() {
-                String::new()
-            } else {
-                format!(" ({})", s.date)
-            };
+            let date = if s.date.is_empty() { String::new() } else { format!(" ({})", s.date) };
             o.push_str(&format!("  - {}{date}\n      {}\n", s.label, s.url));
         }
     }
-    o.push_str(&format!(
-        "\n{}\nYou are at {}\n",
-        "-".repeat(60),
-        ctx.url(&room.path(), f)
-    ));
+    o.push_str(&format!("\n{}\nYou are at {}\n", "-".repeat(60), ctx.url(&room.path(), f)));
     if let Some(n) = ctx.visits {
-        o.push_str(&format!("Visits to this room so far: {n}\n"));
+        o.push_str(&format!("This room has been requested {n} times.\n"));
     }
-    o.push_str(&format!(
-        "Directory: {}\nThe whole place, to keep: {}/theo.sqlite\n",
-        ctx.url("/directory", f),
-        ctx.origin
-    ));
+    o.push_str(&format!("Directory: {}\nThe whole place, to keep: {}/theo.sqlite\n", ctx.url("/directory", f), ctx.origin));
     o
 }
 
@@ -229,7 +214,7 @@ pub fn json(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -> Va
         return json!({
             "kind": "thing", "id": t.id, "name": t.name, "room": room.id,
             "url": ctx.url(&thing_path(room, t), f),
-            "markdown": t.markdown,
+            "markdown": absolutise(t.markdown, "](", ')', ctx, f),
             "doors": [{ "to": room.id, "label": format!("Back to the {}", room.title), "url": ctx.url(&room.path(), f) }],
         });
     }
@@ -239,6 +224,8 @@ pub fn json(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -> Va
         "id": room.id,
         "title": room.title,
         "floor": { "id": room.floor, "name": room.floor_name() },
+        "number": room.number,
+        "door_hanger": room.hanger,
         "blurb": room.blurb,
         "does": room.does,
         "updated": room.updated,
@@ -249,13 +236,13 @@ pub fn json(room: &'static Room, thing: Option<&'static Thing>, ctx: &Ctx) -> Va
             "text": ctx.url(&path, Format::Text),
             "json": ctx.url(&path, Format::Json),
         },
-        "markdown": room.markdown,
+        "markdown": absolutise(room.markdown, "](", ')', ctx, f),
         "things": room.things.iter().map(|t| json!({ "id": t.id, "name": t.name, "url": ctx.url(&thing_path(room, t), f) })).collect::<Vec<_>>(),
         "doors": room.doors.iter().filter_map(|d| world::room(d.to).map(|to| json!({
             "to": to.id, "label": d.label, "title": to.title, "blurb": to.blurb, "url": ctx.url(&to.path(), f),
         }))).collect::<Vec<_>>(),
         "sources": room.sources.iter().map(|s| json!({ "label": s.label, "url": s.url, "date": s.date })).collect::<Vec<_>>(),
-        "visits": ctx.visits,
+        "requests": ctx.visits,
         "site": { "name": SITE.name, "directory": ctx.url("/directory", f), "offline_copy": format!("{}/theo.sqlite", ctx.origin) },
     })
 }
@@ -265,10 +252,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Ctx {
-        Ctx {
-            origin: "https://example.test".into(),
-            visits: Some(7),
-        }
+        Ctx { origin: "https://example.test".into(), visits: Some(7), from_floor: None }
     }
 
     #[test]
@@ -278,12 +262,7 @@ mod tests {
             assert!(md.starts_with(&format!("# {}", room.title)));
             for d in room.doors {
                 let to = world::room(d.to).unwrap();
-                assert!(
-                    md.contains(&ctx().url(&to.path(), Format::Markdown)),
-                    "{} is missing its door to {}",
-                    room.id,
-                    d.to
-                );
+                assert!(md.contains(&ctx().url(&to.path(), Format::Markdown)), "{} is missing its door to {}", room.id, d.to);
             }
         }
     }
@@ -292,14 +271,8 @@ mod tests {
     fn links_stay_in_the_format_the_visitor_arrived_in() {
         let c = ctx();
         assert_eq!(c.url("/", Format::Html), "https://example.test/");
-        assert_eq!(
-            c.url("/", Format::Markdown),
-            "https://example.test/index.md"
-        );
-        assert_eq!(
-            c.url("/vault", Format::Text),
-            "https://example.test/vault.txt"
-        );
+        assert_eq!(c.url("/", Format::Markdown), "https://example.test/index.md");
+        assert_eq!(c.url("/vault", Format::Text), "https://example.test/vault.txt");
     }
 
     #[test]
@@ -308,7 +281,29 @@ mod tests {
             let v = json(room, None, &ctx());
             assert_eq!(v["id"], room.id);
             assert_eq!(v["doors"].as_array().unwrap().len(), room.doors.len());
-            assert_eq!(v["visits"], 7);
+            assert_eq!(v["requests"], 7);
+        }
+    }
+
+    #[test]
+    fn links_inside_a_room_are_absolute_outside_a_browser() {
+        let c = ctx();
+        let md = absolutise(
+            "See [his work](/work), [the file](/theo.sqlite) and [a search](/search?q=fed). Not [this](https://x.test/a).",
+            "](",
+            ')',
+            &c,
+            Format::Markdown,
+        );
+        assert_eq!(
+            md,
+            "See [his work](https://example.test/work.md), [the file](https://example.test/theo.sqlite) and [a search](https://example.test/search?q=fed). Not [this](https://x.test/a)."
+        );
+        let txt = absolutise("His work </work> and the lobby </>.", "<", '>', &c, Format::Text);
+        assert_eq!(txt, "His work <https://example.test/work.txt> and the lobby <https://example.test/index.txt>.");
+        for room in world::ROOMS {
+            assert!(!markdown(room, None, &c).contains("](/"), "{} still has a relative link in Markdown", room.id);
+            assert!(!text(room, None, &c).contains(" </"), "{} still has a relative link in plain text", room.id);
         }
     }
 

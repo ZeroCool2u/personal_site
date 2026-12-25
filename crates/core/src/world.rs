@@ -34,6 +34,9 @@ pub struct Room {
     pub does: &'static str,
     pub updated: &'static str,
     pub hidden: bool,
+    /// The number on the door, and the card hanging from its handle.
+    pub number: &'static str,
+    pub hanger: &'static str,
     pub markdown: &'static str,
     pub html: &'static str,
     pub text: &'static str,
@@ -64,7 +67,20 @@ pub struct Source {
     pub date: &'static str,
 }
 
+/// A question whose answer can be read somewhere in the building.
+#[derive(Debug)]
+pub struct Question {
+    pub id: &'static str,
+    pub ask: &'static str,
+    pub answers: &'static [&'static str],
+    pub room: &'static str,
+}
+
 include!(concat!(env!("OUT_DIR"), "/world.rs"));
+
+pub fn question(id: &str) -> Option<&'static Question> {
+    QUESTIONS.iter().find(|q| q.id == id)
+}
 
 /// The room every visitor starts in.
 pub const ENTRANCE: &str = "lobby";
@@ -80,11 +96,7 @@ pub fn entrance() -> &'static Room {
 impl Room {
     /// Site-relative address. The lobby lives at `/`.
     pub fn path(&self) -> String {
-        if self.id == ENTRANCE {
-            "/".to_string()
-        } else {
-            format!("/{}", self.id)
-        }
+        if self.id == ENTRANCE { "/".to_string() } else { format!("/{}", self.id) }
     }
 
     pub fn thing(&self, id: &str) -> Option<&'static Thing> {
@@ -92,11 +104,7 @@ impl Room {
     }
 
     pub fn floor_name(&self) -> &'static str {
-        SITE.floors
-            .iter()
-            .find(|f| f.id == self.floor)
-            .map(|f| f.name)
-            .unwrap_or(self.floor)
+        SITE.floors.iter().find(|f| f.id == self.floor).map(|f| f.name).unwrap_or(self.floor)
     }
 }
 
@@ -126,15 +134,8 @@ mod tests {
 
     #[test]
     fn exactly_one_room_has_no_way_in() {
-        let destinations: BTreeSet<&str> = ROOMS
-            .iter()
-            .flat_map(|r| r.doors.iter().map(|d| d.to))
-            .collect();
-        let orphans: Vec<&str> = ROOMS
-            .iter()
-            .map(|r| r.id)
-            .filter(|id| !destinations.contains(id) && *id != ENTRANCE)
-            .collect();
+        let destinations: BTreeSet<&str> = ROOMS.iter().flat_map(|r| r.doors.iter().map(|d| d.to)).collect();
+        let orphans: Vec<&str> = ROOMS.iter().map(|r| r.id).filter(|id| !destinations.contains(id) && *id != ENTRANCE).collect();
         assert_eq!(orphans.len(), 1, "rooms with no way in: {orphans:?}");
         assert!(room(orphans[0]).unwrap().hidden);
     }
@@ -144,12 +145,7 @@ mod tests {
         for r in ROOMS {
             assert!(!r.doors.is_empty(), "{} has no way out", r.id);
             for d in r.doors {
-                assert!(
-                    room(d.to).is_some(),
-                    "{} has a door to nowhere: {}",
-                    r.id,
-                    d.to
-                );
+                assert!(room(d.to).is_some(), "{} has a door to nowhere: {}", r.id, d.to);
             }
         }
     }

@@ -106,11 +106,7 @@ pub fn split_suffix(path: &str) -> (&str, Option<Format>) {
 }
 
 fn trim_slash(path: &str) -> &str {
-    if path.len() > 1 {
-        path.trim_end_matches('/')
-    } else {
-        path
-    }
+    if path.len() > 1 { path.trim_end_matches('/') } else { path }
 }
 
 /// Parse an `Accept` header into (format, q) preferences, plus the q given to `*/*` if present.
@@ -186,68 +182,36 @@ pub fn looks_like_browser(user_agent: &str) -> bool {
 }
 
 /// Decide what to serve.
-pub fn choose<'a>(
-    path: &'a str,
-    format_param: Option<&str>,
-    accept: Option<&str>,
-    user_agent: Option<&str>,
-) -> Choice<'a> {
+pub fn choose<'a>(path: &'a str, format_param: Option<&str>, accept: Option<&str>, user_agent: Option<&str>) -> Choice<'a> {
     let (stem, suffix) = split_suffix(path);
     let stem = trim_slash(stem);
     if let Some(format) = suffix {
-        return Choice {
-            format,
-            reason: Reason::Suffix,
-            path: stem,
-        };
+        return Choice { format, reason: Reason::Suffix, path: stem };
     }
     if let Some(format) = format_param.and_then(Format::from_name) {
-        return Choice {
-            format,
-            reason: Reason::Query,
-            path: stem,
-        };
+        return Choice { format, reason: Reason::Query, path: stem };
     }
     let browser = looks_like_browser(user_agent.unwrap_or(""));
     let fallback = if browser {
-        Choice {
-            format: Format::Html,
-            reason: Reason::BrowserDefault,
-            path: stem,
-        }
+        Choice { format: Format::Html, reason: Reason::BrowserDefault, path: stem }
     } else {
-        Choice {
-            format: Format::Markdown,
-            reason: Reason::NonBrowserDefault,
-            path: stem,
-        }
+        Choice { format: Format::Markdown, reason: Reason::NonBrowserDefault, path: stem }
     };
     let Some(accept) = accept.filter(|a| !a.trim().is_empty()) else {
         return fallback;
     };
     let (prefs, wildcard) = parse_accept(accept);
-    let best = prefs
-        .iter()
-        .cloned()
-        .fold(None::<(Format, f32)>, |best, (f, q)| match best {
-            Some((_, bq)) if bq >= q => best,
-            _ => Some((f, q)),
-        });
+    let best = prefs.iter().cloned().fold(None::<(Format, f32)>, |best, (f, q)| match best {
+        Some((_, bq)) if bq >= q => best,
+        _ => Some((f, q)),
+    });
     match (best, wildcard) {
         // A named type that outranks the wildcard wins outright.
-        (Some((format, q)), w) if w.is_none_or(|wq| q > wq) => Choice {
-            format,
-            reason: Reason::Accept,
-            path: stem,
-        },
+        (Some((format, q)), w) if w.is_none_or(|wq| q > wq) => Choice { format, reason: Reason::Accept, path: stem },
         // Named types that only tie with `*/*` (browsers never do this; some tools do).
         (Some((format, _)), _) if !browser && prefs.iter().any(|(f, _)| *f == Format::Markdown) => {
             let _ = format;
-            Choice {
-                format: Format::Markdown,
-                reason: Reason::Accept,
-                path: stem,
-            }
+            Choice { format: Format::Markdown, reason: Reason::Accept, path: stem }
         }
         _ => fallback,
     }
@@ -257,28 +221,20 @@ pub fn choose<'a>(
 mod tests {
     use super::*;
 
-    const FIREFOX: &str =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0";
-    const CHROME_ACCEPT: &str =
-        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+    const FIREFOX: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0";
+    const CHROME_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
     const CLAUDE_USER: &str = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)";
 
     #[test]
     fn a_browser_gets_html() {
         let c = choose("/vault", None, Some(CHROME_ACCEPT), Some(FIREFOX));
-        assert_eq!(
-            (c.format, c.reason, c.path),
-            (Format::Html, Reason::Accept, "/vault")
-        );
+        assert_eq!((c.format, c.reason, c.path), (Format::Html, Reason::Accept, "/vault"));
     }
 
     #[test]
     fn curl_gets_markdown() {
         let c = choose("/", None, Some("*/*"), Some("curl/8.14.1"));
-        assert_eq!(
-            (c.format, c.reason),
-            (Format::Markdown, Reason::NonBrowserDefault)
-        );
+        assert_eq!((c.format, c.reason), (Format::Markdown, Reason::NonBrowserDefault));
     }
 
     #[test]
@@ -288,12 +244,7 @@ mod tests {
 
     #[test]
     fn an_agent_asking_for_markdown_gets_it() {
-        let c = choose(
-            "/vault",
-            None,
-            Some("text/markdown, text/html;q=0.9, */*;q=0.1"),
-            Some(CLAUDE_USER),
-        );
+        let c = choose("/vault", None, Some("text/markdown, text/html;q=0.9, */*;q=0.1"), Some(CLAUDE_USER));
         assert_eq!((c.format, c.reason), (Format::Markdown, Reason::Accept));
     }
 
@@ -311,50 +262,27 @@ mod tests {
 
     #[test]
     fn suffix_beats_everything() {
-        let c = choose(
-            "/vault.json",
-            Some("md"),
-            Some(CHROME_ACCEPT),
-            Some(FIREFOX),
-        );
-        assert_eq!(
-            (c.format, c.reason, c.path),
-            (Format::Json, Reason::Suffix, "/vault")
-        );
+        let c = choose("/vault.json", Some("md"), Some(CHROME_ACCEPT), Some(FIREFOX));
+        assert_eq!((c.format, c.reason, c.path), (Format::Json, Reason::Suffix, "/vault"));
     }
 
     #[test]
     fn query_beats_accept() {
         let c = choose("/vault/", Some("txt"), Some(CHROME_ACCEPT), Some(FIREFOX));
-        assert_eq!(
-            (c.format, c.reason, c.path),
-            (Format::Text, Reason::Query, "/vault")
-        );
+        assert_eq!((c.format, c.reason, c.path), (Format::Text, Reason::Query, "/vault"));
     }
 
     #[test]
     fn index_suffixes_address_the_front_page() {
         assert_eq!(split_suffix("/index.md"), ("/", Some(Format::Markdown)));
-        assert_eq!(
-            split_suffix("/vault/index.json"),
-            ("/vault", Some(Format::Json))
-        );
+        assert_eq!(split_suffix("/vault/index.json"), ("/vault", Some(Format::Json)));
         assert_eq!(split_suffix("/vault"), ("/vault", None));
         assert_eq!(split_suffix("/a.b/readme"), ("/a.b/readme", None));
     }
 
     #[test]
     fn json_is_served_when_it_is_the_only_thing_asked_for() {
-        assert_eq!(
-            choose(
-                "/vault",
-                None,
-                Some("application/json"),
-                Some("python-requests/2.32")
-            )
-            .format,
-            Format::Json
-        );
+        assert_eq!(choose("/vault", None, Some("application/json"), Some("python-requests/2.32")).format, Format::Json);
     }
 
     #[test]
@@ -367,9 +295,7 @@ mod tests {
     fn bots_inside_mozilla_strings_are_not_browsers() {
         assert!(looks_like_browser(FIREFOX));
         assert!(!looks_like_browser(CLAUDE_USER));
-        assert!(!looks_like_browser(
-            "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)"
-        ));
+        assert!(!looks_like_browser("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)"));
         assert!(!looks_like_browser("curl/8.14.1"));
         assert!(!looks_like_browser(""));
     }
