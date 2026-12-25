@@ -8,6 +8,7 @@
 //   "live:here"   detail { n, ys, site }             others on this page, where each is (0 top, 1 bottom),
 //                                                    and how many other windows have the site open at all
 //   "live:plane"  detail { y, v, waited_s, from }    a paper plane has arrived in this window
+//   "live:disconnect"                                the line has dropped; it will be tried again
 // To throw one, dispatch on `document`:
 //   new CustomEvent("live:throw", { detail: { y, v } })   y: 0 top to 1 bottom of the window; v: 0.2 to 3
 const where = () => {
@@ -46,6 +47,8 @@ function connect() {
   // less and less often if it keeps dropping. A window nobody is looking at does not try.
   socket.onclose = () => {
     clearInterval(beat);
+    // The look is told, so that it does not go on showing a count nobody is keeping.
+    document.dispatchEvent(new Event("live:disconnect"));
     if (document.visibilityState === "visible") again = setTimeout(connect, wait * (0.75 + Math.random() / 2));
     wait = Math.min(wait * 2, 300000);
   };

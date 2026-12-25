@@ -56,7 +56,9 @@ pub struct Room {
 
 impl Room {
     fn seats(&self) -> Vec<(WebSocket, Seat)> {
-        let open = |ws: &WebSocket| AsRef::<web_sys::WebSocket>::as_ref(ws).ready_state() == web_sys::WebSocket::OPEN;
+        // A window that is leaving is not counted. One that has only just been let in is:
+        // its socket does not call itself open until its first answer has gone out.
+        let open = |ws: &WebSocket| AsRef::<web_sys::WebSocket>::as_ref(ws).ready_state() < web_sys::WebSocket::CLOSING;
         let seated = |ws: WebSocket| {
             let seat = ws.deserialize_attachment::<Seat>().ok().flatten().unwrap_or_default();
             (ws, seat)

@@ -41,7 +41,7 @@ expect = "202"
 - A Rust program checks the files and compiles them into the server. If a link is broken the site doesn't build.
 - The server is Rust (nightly, {{live:rustc}}) compiled to WebAssembly, running on a Cloudflare Worker.
 - There may be [dry ice](/fog) in the site. Anyone can drop a pellet in, and while there is any, fog pours down every page for every visitor. The fog is a small heavy-gas simulation, also Rust, that runs in the browser. Its script is sent only while there is ice.
-- Each page shows how many other windows have it open and how far down it they are, as marks on the right-hand edge. No names, nothing to type, nothing kept. Anyone can throw a paper plane, which lands in somebody else's window; thrown at an empty site, it waits in the air for whoever comes next. [Who is here](/here) says the same to a program, which can throw and catch too.
+- Each page shows the other windows that have it open as swallows on a wire, each perched as far along it as its reader is down the page. No names, nothing to type, nothing kept. Anyone can throw a paper plane, which lands in somebody else's window; thrown at an empty site, it waits in the air for whoever comes next. [Who is here](/here) says the same to a program, which can throw and catch too.
 - Every page comes as HTML, Markdown, plain text or JSON. Ask with an `Accept` header, or put `.md`, `.txt` or `.json` on the end of the address.
 - The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite).
 - Programs that speak the Model Context Protocol can use `/mcp`. There's a note for them at [/llms.txt](/llms.txt).

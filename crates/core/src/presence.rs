@@ -221,8 +221,8 @@ pub fn flown(ms: u64) -> String {
 }
 
 pub const HOW: [&str; 2] = [
-    "Each page shows how many other windows have it open and how far down it each one is, as marks down the right-hand edge. That is all it shows. There are no names, there is nothing to type, and nothing is kept once a window closes. A program that fetches a page and leaves is not counted, because it never stays.",
-    "The one thing a visitor can send is a paper plane, and a plane carries nothing. Thrown while the site is open somewhere else, it lands in one of those windows. Thrown when it is not, it stays in the air until somebody opens a page, or until somebody catches it. Twelve can wait at once, and one that has waited a week is gone.",
+    "In a browser, each page has a wire strung between two rooftops near its top. Every swallow on it is another window that has the page open. The wire runs from the top of the page at its left end to the bottom at its right, so a bird sits where its reader is, and birds can share a perch. Windows open elsewhere on the site light up the skyline behind. That is all it shows. There are no names, there is nothing to type, and nothing is kept once a window closes. A program that fetches a page and leaves is not counted, because it never stays.",
+    "The one thing a visitor can send is a paper plane, and a plane carries nothing. Thrown while the site is open somewhere else, it lands in one of those windows. Thrown when it is not, it stays in the air until somebody opens a page, or until somebody catches it. Twelve can wait at once, and one that has waited a week is gone. One that waited a day or more arrives with a flower on it for each day.",
 ];
 
 /// The page that says who is here.
