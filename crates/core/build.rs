@@ -63,8 +63,7 @@ fn main() {
     let receiver = manifest.join("../../llm/receiver");
     println!("cargo:rerun-if-changed={}", receiver.display());
     let delivered: Vec<String> = std::fs::read_dir(&receiver)
-        .map(|d| d.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
-        .unwrap_or_default();
+        .map_or_else(|_| Vec::new(), |d| d.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect());
     let named = |starts: &str, ends: &str| {
         delivered.iter().filter(|n| n.starts_with(starts) && n.ends_with(ends)).max().cloned().unwrap_or_default()
     };
