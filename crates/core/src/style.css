@@ -679,3 +679,35 @@ main>h1:first-child{margin-top:1.12rem}
 @keyframes glint{from{color:white;text-shadow:0 0 .55rem #acf1ff}}
 @keyframes scan{0%,100%{opacity:0}20%,80%{opacity:1}}
 @media(forced-colors:active){.cool-path path{stroke:CanvasText}}
+
+/* The pull hangs from the wire. Leave every vertical swipe to the page. */
+.flyway .fw-pull{
+ position:absolute;right:54px;width:86px;height:50px;background:none;
+ border:0;padding:0;touch-action:manipulation;cursor:grab;user-select:none;
+ -webkit-user-select:none;-webkit-touch-callout:none}
+.fw-pull::before{
+ content:attr(data-tag);position:absolute;bottom:12px;right:36px;min-width:42px;
+ padding:.18rem .55rem .18rem .36rem;border-radius:3px 0 0 3px;
+ font:600 .7rem/1 var(--mono);letter-spacing:.015em;
+ color:#ffe8a9;background:#382920;border:1px solid #d99753}
+.fw-pull svg{display:block;margin-left:auto;width:48px;pointer-events:none;filter:drop-shadow(0 2px 1px #19243455)}
+.fw-pull:is(:hover,:focus-visible) svg{filter:drop-shadow(0 0 4px #fff2ab) brightness(1.15)}
+.fw-pull:active{cursor:grabbing}
+.fw-pull[aria-busy=true]{cursor:progress}
+.flyway .fw-pull:focus-visible{outline:2px solid white;box-shadow:0 0 0 4px #151c22}
+@container(max-width:14rem){.flyway .fw-pull{width:48px}.fw-pull::before{display:none}}
+@media(forced-colors:active){.fw-pull svg{forced-color-adjust:none}}
+
+/* With scripts off the same switches still control the lights. */
+@media screen and (scripting:none){
+ .lamp-line:has(~ .flyway[data-crossing])>span::after{
+  display:block;color:var(--word);content:"Under the glass, a city shares that one switch."}
+ .lamp-line:has(~ .flyway[data-crossing]):has(.lamp.on)>span::after{content:"Every window in the city is lit."}
+ .lamp-line:has(~ .flyway[data-crossing]):has(.lamp:not(.on,.unknown))>span::after{content:"Every window in the city is dark."}
+ .lamp-line:has(~ .flyway[data-crossing])::after{
+  content:"";flex:1 0 100%;height:36px;--pane:#415661;
+  background:repeating-linear-gradient(90deg,#152b3d 0 6px,transparent 6px 10px),
+  repeating-linear-gradient(#152b3d 0 4px,var(--pane) 4px 8px);
+  clip-path:polygon(0 100%,0 46%,7% 46%,7% 24%,12% 24%,12% 53%,21% 53%,21% 27%,25% 27%,25% 14%,27% 1%,29% 14%,29% 27%,32% 27%,32% 45%,41% 45%,41% 73%,64% 73%,64% 29%,69% 29%,69% 51%,74% 51%,74% 22%,84% 22%,84% 56%,93% 56%,93% 17%,100% 17%,100% 100%)}
+ .lamp-line:has(~ .flyway[data-crossing]):has(.lamp.on)::after{--pane:#ffd479}
+}

@@ -57,12 +57,16 @@ document.querySelector(".site-foot")?.prepend(foot);
 // Build paths at the available width so the round sun stays round on phones.
 let width=0, other=0, lights=[], lit, reflected, nOnPage=0, ys=[];
 const peg=48, knot=47, dockX=27, dockY=50;
+const lamp=main?.querySelector(".lamp-line");
+const hasGlass=lamp && main.contains(strip);
+let plan, hang;
 function skyline() {
   let seed=1523;
   const dice=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(n*seed/4294967296);};
   const w=width,sun=Math.round(w*.686),edge=w-29;
   let stars="",cloud="",shore="",buildings="",sills="",windows="",river="";
   lights=[];
+  if(hasGlass)plan={w,far:[],near:[]};
   for(let i=0;i<w/26;i++)stars+=`M${dice(w)} ${5+dice(35)}h${1+dice(2)}`;
   for(let i=0;i<6;i++){
     const x=dice(w), y=6+dice(35);
@@ -70,11 +74,13 @@ function skyline() {
   }
   for(let x=0;x<w;){
     const b=4+dice(12),h=dice(15)+6;
+    plan?.far.push([x,b,h]);
     shore+=`M${x} 96v-${h}h${b}v${h}z`;x+=b+1;
   }
   for(let x=0;x<w;){
     const b=10+dice(15),h=10+dice(18),y=99-h;
     if(Math.abs(x+b/2-sun)>w*.105){
+      plan?.near.push([x,b,h]);
       buildings+=`M${x} 100V${y}h${b}V100zM${x+3} ${y}v-4h4v4z`;
       sills+=`M${x-1} ${y}h${b+2}M${x+2} ${y+1}v${h}`;
       for(let i=x+5;i<x+b-1;i+=5)for(let j=y+4;j<=96;j+=6){
@@ -249,6 +255,7 @@ function perch(animate) {
   while(birds.length>spots.length)birds.pop().g.remove();
   sag=13+Math.min(11,Math.sqrt(nOnPage)*2.4);
   path(line,`M48 47Q${(width+19)/2} ${43.5+2*sag} ${width-29} 40`);
+  hang?.();
   path(ticks,ys.map(y=>{
     const x=reach(y);
     return `M${round(x)} ${round(level(x))}v4`;
@@ -542,6 +549,84 @@ if(typeof ResizeObserver!=="undefined")new ResizeObserver(fit).observe(strip);
 else window.addEventListener("resize",fit);
 fit();updateControls();
 
+// Only the home crossing has a lamp. A tap, Space or Enter pulls the ring.
+// A mouse can also lift it by hand. Never capture a touch or consume a wheel event.
+if(hasGlass){
+  const ring=document.createElement("button");
+  ring.className="fw-pull";
+  ring.type="button";
+  ring.title="Pull the skyline up";
+  ring.dataset.tag="Pull";
+  ring.setAttribute("aria-label","Pull the brass ring to fold the skyline into the lamp");
+  ring.innerHTML=`<svg aria-hidden="true" viewBox="0 0 48 50">
+   <defs><linearGradient id="fw-brass" x2=".28" y2="1">
+    <stop stop-color="#ffea99"/><stop offset=".35" stop-color="#cf792c"/>
+    <stop offset=".64" stop-color="#fff4ac"/><stop offset="1" stop-color="#b56a20"/>
+   </linearGradient></defs>
+   <g stroke="#482918" stroke-width="1.5" fill="url(#fw-brass)">
+    <rect x="21" y="2" width="6" height="13" rx="3"/>
+    <path d="M18 13h12l-2 6h-8Z"/>
+    <circle cx="24" cy="29" r="14.4"/><circle cx="24" cy="29" r="9" fill="#362a23"/>
+   </g>
+   <path d="M13 28a11 11 0 0 1 9-10" fill="none" stroke="#fff9da" stroke-width="2"/>
+   <path d="M24 34V24m-4 4 4-4 4 4" fill="none" stroke="#ffe293" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  </svg>`;
+  strip.append(ring);
+  hang=()=>ring.style.top=round(level(width-78)-5)+"px";
+  hang();
+  let load,world,grip,aborted=false;
+  function halt(){
+    aborted=true;
+    if(grip?.drag)grip.cancel=true;
+  }
+  function pull(resume=false){
+    if(load)return;
+    aborted=false;
+    // Yield even during a slow import if the reader has moved on.
+    const waiting=["wheel","touchstart","pointerdown","pointercancel","pagehide","blur","keydown"];
+    for(const name of waiting)window.addEventListener(name,halt,{passive:true});
+    ring.setAttribute("aria-busy","true");
+    load=import(new URL("planet.js"+new URL(import.meta.url).search,import.meta.url))
+      .then(m=>{
+        world=m.glass({lamp,strip,ring,sky,reduce,plan:()=>plan,cancel:()=>{if(grip?.drag)halt();}});
+        if(aborted||document.hidden)return;
+        if(resume)world.seat();
+        else if(grip?.drag)world.lift(grip.dy);
+        else world.pull();
+      })
+      .catch(()=>{
+        announce.textContent="The ring is stuck. The lamp still works.";
+        ring.title="Stuck. The lamp still works.";
+        ring.dataset.tag="Stuck";
+        ring.setAttribute("aria-label",ring.title);
+      }).finally(()=>{
+        for(const name of waiting)window.removeEventListener(name,halt);
+        load=null;ring.removeAttribute("aria-busy");
+      });
+  }
+  ring.addEventListener("click",e=>{
+    if(e.detail&&aborted&&!load){aborted=false;return;}
+    if(world)world.pull();else pull();
+  });
+  ring.addEventListener("pointerdown",e=>{
+    if(!load)aborted=false;
+    if(e.pointerType!=="mouse"||e.button||reduce.matches||load)return;
+    ring.setPointerCapture(e.pointerId);
+    grip={id:e.pointerId,y:e.clientY};
+  });
+  ring.addEventListener("pointermove",e=>{
+    if(grip?.id!==e.pointerId||grip.cancel)return;
+    grip.dy=grip.y-e.clientY;
+    if(!grip.drag && grip.dy<6)return;
+    grip.drag=true;
+    if(world)world.lift(grip.dy);
+    else pull();
+  });
+  // A captured mouse release produces the same click as a tap.
+  ring.addEventListener("pointercancel",halt);
+  ring.addEventListener("lostpointercapture",()=>{grip=null;});
+  if(location.hash==="#under-glass")pull(true);
+}
 
 // One light on the far bank, one small copy under the chip. The same
 // controls travel to the edge of the screen. Neither a pellet nor the
