@@ -45,6 +45,9 @@ struct Seat {
     /// rescue, once. Zero for every other window.
     #[serde(default)]
     flash: f64,
+    /// When this window last waved from the roofs.
+    #[serde(default)]
+    waved: f64,
 }
 
 /// Windows are told what changed at most once in this long, per page, in milliseconds.
@@ -538,6 +541,18 @@ impl DurableObject for Room {
                     self.ask(jump, Some(&ws)).await;
                 } else {
                     ws.serialize_attachment(&seat)?;
+                }
+            }
+            // Somebody on the roofs waves. Whoever else is on the roofs is told that somebody
+            // did: not who, and not from which roof. Nothing is kept.
+            Some(Said::Wave) if seat.p == "/roof" && number(now) - seat.waved >= number(presence::BETWEEN_WAVES_MS) => {
+                seat.waved = number(now);
+                ws.serialize_attachment(&seat)?;
+                let told = presence::waved();
+                for (other, there) in self.seats() {
+                    if other != ws && there.p == "/roof" {
+                        let _ = other.send_with_str(&told);
+                    }
                 }
             }
             // Only the window that came back may flash the lights, only for its own rescue,

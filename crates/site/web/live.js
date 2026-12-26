@@ -26,6 +26,8 @@
 //                                                    changed (taken, put down, thrown there, dented). Which
 //                                                    roofs and nothing else; a window on one of them can
 //                                                    look again
+//   "live:waved"                                     on the roofs only: somebody else who is on the roofs has
+//                                                    waved. Not who, and not from which roof
 //   "live:disconnect"                                the line has dropped; it will be tried again
 // To throw one, dispatch on `document`:
 //   new CustomEvent("live:throw", { detail: { y, v } })   y: 0 top to 1 bottom of the window; v: 0.2 to 3
@@ -33,6 +35,9 @@
 //   new CustomEvent("live:ask", { detail: { g } })        g: the grams this page needs
 // To flash the lights in every other window, from the page that came back:
 //   new Event("live:flash")
+// To wave to whoever else is on the roofs, at most once in three seconds. On a roof,
+// "live:here" says how many others are on the roofs (n), so there is somebody to wave to:
+//   new Event("live:wave")
 const where = () => {
   const room = document.documentElement.scrollHeight - innerHeight;
   return room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0;
@@ -103,7 +108,7 @@ function connect() {
     // The ticket is this file's business and no look's: kept when given, dropped when used.
     if (m.t === "asked" && typeof m.k === "string") { ticket.keep(m.k); return; }
     if (m.t === "back" && m.mine) ticket.drop();
-    if (["here", "plane", "jump", "ice", "back", "flashed", "roof"].includes(m.t)) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
+    if (["here", "plane", "jump", "ice", "back", "flashed", "roof", "waved"].includes(m.t)) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
   };
   // If the line drops, try again after a while: not at once, not everybody together, and
   // less and less often if it keeps dropping. A window nobody is looking at does not try.
@@ -130,6 +135,9 @@ document.addEventListener("live:ask", (e) => {
 });
 document.addEventListener("live:flash", () => {
   if (open()) socket.send(JSON.stringify({ t: "flash" }));
+});
+document.addEventListener("live:wave", () => {
+  if (open()) socket.send(JSON.stringify({ t: "wave" }));
 });
 // The page that says who is here was written before this window was counted, so it reads
 // itself again once it has been, and again whenever somebody comes or goes.

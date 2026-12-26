@@ -11,7 +11,7 @@ use worker::{Context, D1Database, D1PreparedStatement, Date, Env, Error, Result,
 
 static READY: AtomicBool = AtomicBool::new(false);
 
-const SCHEMA: [&str; 12] = [
+const SCHEMA: [&str; 13] = [
     "CREATE TABLE IF NOT EXISTS pellets (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS hits (page TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, family TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, removed TEXT)",
@@ -29,6 +29,9 @@ const SCHEMA: [&str; 12] = [
     "CREATE INDEX IF NOT EXISTS roof_things_carried_since ON roof_things (at) WHERE hand IS NOT NULL",
     // And, for the hooks of roof 1, what lies on a roof by how far it came.
     "CREATE INDEX IF NOT EXISTS roof_things_far ON roof_things (roof, origin DESC) WHERE hand IS NULL",
+    // The wide gaps somebody has pinned a carpet across for the next runner: whether one is
+    // down now, and how many times one has been pinned there.
+    "CREATE TABLE IF NOT EXISTS roof_carpets (gap INTEGER PRIMARY KEY, down INTEGER NOT NULL, times INTEGER NOT NULL, at INTEGER NOT NULL)",
     // The record's first draft, which named no kinds. Only tests ever wrote to it.
     "DROP TABLE IF EXISTS things",
 ];

@@ -161,9 +161,24 @@ If you change behaviour, keep the claim true or change the claim in the same com
   still change: a thing nobody has touched is whatever its roof would begin with today, and
   a thing somebody has carried stays what it was. Do not remove a kind that a line may name;
   if one must go, a line that names it falls back to what its roof begins with. A ticket is a
-  random number that rides in the address. Never store who took what, an address, or a count
+    random number that rides in the address. Never store who took what, an address, or a count
   of anybody, and never show how many have been up there. Nothing can be written on a roof:
   the things are a closed list, so there is nothing to moderate.
+- **A carpet is only a kindness.** Past a wide gap anybody can pin the carpet down across it
+  (`POST /roof/N/stamp`): no ticket, no hand, no cost, nothing gained. It carries the next dry
+  run over, once, and rolls up behind that runner, who is told so. A run with ice clears the
+  gap by itself and leaves the carpet for somebody who needs it. Do not make a carpet
+  permanent, and do not reward pinning one: with either, the first person to cross a gap would
+  be the last who could be kind there. What stays is the lip's sole prints: the record counts
+  how many times a carpet has been pinned across each gap (`roof_carpets.times`) and shows at
+  most twelve (`roof::PRINTS`), as prints and as two bands of words, never as a figure of how
+  busy the roofs are. That count is the one exception to the rule above.
+- **A roof can have nothing on it.** A landmark row with no thing is a roof where nothing
+  began: nothing to take, nothing to poke, and it is not a stripped roof. What strangers
+  leave there lies there like anywhere else.
+- **A wave carries nothing.** A window on the roofs can wave, and the other windows on the
+  roofs are told that somebody did (`live:wave`, `live:waved`): not who, not from which roof,
+  no text, nothing kept. Do not give it a payload.
 - **A window on the roofs is told when something lying on a roof has changed**: which roofs,
   and nothing else (`live:roof`). Not what was done and nothing about who. A thing in a hand
   is on no roof, so carrying one past tells nobody anything.

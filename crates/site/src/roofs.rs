@@ -84,11 +84,24 @@ struct Count {
     n: f64,
 }
 
+#[derive(Deserialize)]
+struct Gap {
+    gap: f64,
+}
+
+/// A wide gap's line in the record of carpets.
+#[derive(Deserialize)]
+struct Laid {
+    gap: f64,
+    down: f64,
+    times: f64,
+}
+
 /// The lines of the record that touch roof `n`: its own thing's, the next roof's own thing's,
 /// the one `ticket` is for, the top of what lies here, and the top of what lies on the next.
 /// `also` is one more thing whose line is wanted, because the address makes a claim about it.
 /// It only reads.
-async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Result<(Vec<Row>, u64)> {
+async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Result<(Vec<Row>, u64, roof::Carpets)> {
     let db = db(env).await?;
     let now = now_ms();
     // A thing whose carrier's last step is this old or older is lying where they stood.
@@ -118,12 +131,22 @@ async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Res
     if n < roof::TOP {
         steps.push(query!(&db, &lying("1"), there, stale)?);
     }
+    // And the carpets: one across the gap ahead, one across the gap just crossed.
+    steps.push(query!(&db, "SELECT gap, down, times FROM roof_carpets WHERE gap IN (?1, ?2)", here, number(n.saturating_sub(1)))?);
     let answers = db.batch(steps).await?;
+    let (carpets, lines) = answers.split_last().ok_or_else(|| Error::RustError("the record gave no answer".into()))?;
     let mut rows = Vec::new();
-    for answer in &answers {
+    for answer in lines {
         rows.extend(answer.results::<Raw>()?.into_iter().map(Row::from));
     }
-    Ok((rows, now))
+    let laid = carpets.results::<Laid>()?;
+    let across = |gap: u64| {
+        laid.iter().find(|l| gap > 0 && whole(l.gap) == gap).map_or_else(roof::Carpet::default, |l| roof::Carpet {
+            down: l.down > 0.0,
+            times: u32::try_from(whole(l.times)).unwrap_or(u32::MAX).min(roof::PRINTS),
+        })
+    };
+    Ok((rows, now, roof::Carpets { ahead: across(n), behind: across(n.saturating_sub(1)) }))
 }
 
 /// What a ticket holds, if it holds anything: one line, read on its own.
@@ -431,14 +454,15 @@ async fn page(v: &mut Visit, env: &Env, n: u64) -> Result<Response> {
         Some(Just::Fell(_, id) | Just::TookLeaving(id, _) | Just::Threw(id, _)) => Some(id),
         _ => None,
     };
-    let (rows, now, unread) = match look(env, n, ticket.as_deref(), also).await {
-        Ok((rows, now)) => (rows, now, false),
+    let (rows, now, carpets, unread) = match look(env, n, ticket.as_deref(), also).await {
+        Ok((rows, now, carpets)) => (rows, now, carpets, false),
         Err(e) => {
             console_error!("the roofs could not be read: {e}");
-            (Vec::new(), now_ms(), true)
+            (Vec::new(), now_ms(), roof::Carpets::default(), true)
         }
     };
     let mut seen = View::from_rows(n, ticket.as_deref(), &rows, now, v.ctx.fog.grams());
+    seen.carpets = carpets;
     seen.settle(claimed);
     seen.did = v.query.get("do").and_then(|d| Did::read(d));
     // The page's own links to itself (its other formats, its other speeds) keep the ticket
@@ -493,14 +517,52 @@ struct Done {
     hand: Option<String>,
     just: Option<Just>,
     changed: bool,
+    /// Roofs, besides the one the step was taken on, where what lies or is pinned changed.
+    also: Vec<u64>,
 }
 
 impl Done {
     /// Nothing changed. The reader's ticket stays in the address, so that the page they land
     /// on can say where what they were carrying is.
     fn nothing(roof: u64, ticket: Option<&str>, just: Option<Just>) -> Done {
-        Done { roof, hand: ticket.map(str::to_string), just, changed: false }
+        Done { roof, hand: ticket.map(str::to_string), just, changed: false, also: Vec::new() }
     }
+}
+
+/// Where a run from roof `n` comes to, given what is carried, with the carpets it rides
+/// over taken up as it goes. A carpet carries one runner: each is removed by the run that
+/// uses it, and if somebody else has just used one, this run stops at that lip like any
+/// other. Says whether any carpet was ridden, and which gaps lost theirs.
+async fn ride(env: &Env, n: u64, grams: f64, carrying: Option<&roof::Thing>, back: bool) -> Result<(Outcome, Vec<u64>)> {
+    let (first, wanted) = roof::run_over(n, grams, carrying, back, &[]);
+    // Only a dry run on, that has met a wide gap, has any use for a carpet.
+    if !matches!(first, Outcome::Stops(_)) || !wanted.is_empty() {
+        return Ok((first, Vec::new()));
+    }
+    let db = db(env).await?;
+    let far = n.saturating_add(roof::reach(grams)).min(roof::TOP);
+    let pinned: Vec<u64> =
+        query!(&db, "SELECT gap FROM roof_carpets WHERE gap >= ?1 AND gap < ?2 AND down = 1 ORDER BY gap", number(n), number(far))?
+            .all()
+            .await?
+            .results::<Gap>()?
+            .into_iter()
+            .map(|g| whole(g.gap))
+            .collect();
+    let (_, would_ride) = roof::run_over(n, grams, carrying, back, &pinned);
+    let mut ridden = Vec::new();
+    for gap in would_ride {
+        // The carpet rolls up; the line stays, and with it how many times one has been pinned here.
+        let taken = query!(&db, "UPDATE roof_carpets SET down = 0 WHERE gap = ?1 AND down = 1 RETURNING gap", number(gap))?
+            .all()
+            .await?
+            .results::<Gap>()?;
+        if taken.is_empty() {
+            break;
+        }
+        ridden.push(gap);
+    }
+    Ok((roof::run_over(n, grams, carrying, back, &ridden).0, ridden))
 }
 
 /// A run, on or back. What is carried decides it, so that is read first; then whatever is
@@ -511,41 +573,66 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
         Some(t) => held_by(&db(env).await?, t, now_ms()).await?.filter(|r| r.roof == n),
         None => None,
     };
-    // Where empty boots come down, and what the page there says: a run that goes nowhere has
-    // met a wide gap, and one that stops at a lip has pulled up short.
-    let empty = || {
-        let (to, just) = match roof::run(n, grams, None, back) {
-            Outcome::Stops(to) if to == n => (to, Just::Balked),
-            Outcome::Stops(to) => (to, Just::Short),
-            Outcome::Lands(to) | Outcome::Falls(to) => (to, Just::Landed),
-        };
-        Done::nothing(to, ticket, Some(just))
+    let carrying = held.as_ref().map(Row::thing);
+    let (outcome, ridden) = ride(env, n, grams, carrying, back).await?;
+    // The gaps whose carpets rolled up, and the roofs either side of each.
+    let rolled: Vec<u64> = ridden.iter().flat_map(|gap| [*gap, gap + 1]).collect();
+    // What the page says on arriving: nowhere, over a carpet (which the runner should know
+    // they used up, wherever they then came down), short of the stride, or simply there.
+    let arrival = |to: u64, stopped: bool| match (to == n, ridden.is_empty(), stopped) {
+        (true, _, _) => Just::Balked,
+        (false, false, _) => Just::Rolled,
+        (false, true, true) => Just::Short,
+        (false, true, false) => Just::Landed,
+    };
+    let (to, stopped) = match outcome {
+        Outcome::Stops(to) => (to, true),
+        Outcome::Lands(to) | Outcome::Falls(to) => (to, false),
+    };
+    // Empty boots, or boots that find what they held has left their hand between the look
+    // and the leap: the page they land on says what became of it.
+    let unburdened = |keep: bool| Done {
+        roof: to,
+        hand: ticket.map(str::to_string),
+        just: Some(arrival(to, stopped)).filter(|j| keep || *j == Just::Balked),
+        changed: !ridden.is_empty(),
+        also: rolled.clone(),
     };
     let (Some(held), Some(t)) = (held, ticket) else {
-        // Empty boots always hold.
-        return Ok(empty());
+        return Ok(unburdened(true));
     };
-    // What they held left their hand between the look and the leap. They run as empty boots
-    // do, and the page they land on says what became of it.
-    let unburdened = || {
-        let mut done = empty();
-        done.just = done.just.filter(|j| *j == Just::Balked);
-        done
-    };
-    let carried_to = |to: u64, just: Just, came: bool| {
-        if came { Done { roof: to, hand: Some(t.to_string()), just: Some(just), changed: true } } else { unburdened() }
-    };
-    match roof::run(n, grams, Some(held.thing()), back) {
-        Outcome::Stops(to) if to == n => Ok(Done::nothing(n, ticket, Some(Just::Balked))),
-        Outcome::Stops(to) => Ok(carried_to(to, Just::Short, carry(env, n, to, t, Some(held.origin)).await?)),
-        Outcome::Lands(to) => Ok(carried_to(to, Just::Landed, carry(env, n, to, t, Some(held.origin)).await?)),
-        Outcome::Falls(to) => Ok(put(env, n, t, Some(held.origin)).await?.map_or_else(unburdened, |id| Done {
-            roof: to,
-            hand: None,
-            just: Some(Just::Fell(n, id)),
-            changed: true,
-        })),
+    match outcome {
+        Outcome::Falls(to) => Ok(put(env, n, t, Some(held.origin)).await?.map_or_else(
+            || unburdened(false),
+            |id| Done { roof: to, hand: None, just: Some(Just::Fell(n, id)), changed: true, also: Vec::new() },
+        )),
+        _ if to == n => Ok(Done::nothing(n, ticket, Some(Just::Balked))),
+        _ => {
+            if carry(env, n, to, t, Some(held.origin)).await? {
+                Ok(Done { roof: to, hand: Some(t.to_string()), just: Some(arrival(to, stopped)), changed: true, also: rolled.clone() })
+            } else {
+                Ok(unburdened(false))
+            }
+        }
     }
+}
+
+/// Pin the carpet down across the wide gap behind roof `n`. It costs the one who does it
+/// nothing, and it is there for the next runner. Says whether it was this step that pinned it.
+async fn stamp(env: &Env, n: u64) -> Result<bool> {
+    let db = db(env).await?;
+    let pinned = query!(
+        &db,
+                "INSERT INTO roof_carpets (gap, down, times, at) VALUES (?1, 1, 1, ?2) \
+         ON CONFLICT (gap) DO UPDATE SET down = 1, times = MIN(roof_carpets.times + 1, 1000000), at = excluded.at WHERE roof_carpets.down = 0 \
+         RETURNING gap",
+        number(n - 1),
+        number(now_ms())
+    )?
+    .all()
+    .await?
+    .results::<Gap>()?;
+    Ok(!pinned.is_empty())
 }
 
 /// Throw what `ticket` holds on roof `n`. How far it goes depends on what it is, so that is
@@ -577,69 +664,88 @@ async fn throw(env: &Env, n: u64, ticket: &str) -> Result<Option<(u64, u64)>> {
     Ok(Some((held.origin, to)))
 }
 
+/// Reach for the thing that began on roof `id`, lying on roof `n`.
+async fn reach_for(env: &Env, n: u64, id: u64, ticket: Option<&str>) -> Result<Done> {
+    // A roof where nothing began has nothing of its own to reach for.
+    if id == n && roof::empty(n) {
+        return Ok(Done::nothing(n, ticket, Some(Just::Gone)));
+    }
+    // A landmark's own thing is part of its roof.
+    if id == n && roof::fixed(id) {
+        return Ok(Done::nothing(n, ticket, Some(Just::Fixed)));
+    }
+    // What hangs on roof 1 has been given to it. A thing that is not hanging there is
+    // simply not there to be taken.
+    if n == 1 {
+        let db = db(env).await?;
+        let stale = number(now_ms().saturating_sub(roof::IDLE_MS));
+        let hangs = query!(
+            &db,
+            "SELECT origin, roof FROM roof_things WHERE origin = ?1 AND roof = 1 AND (hand IS NULL OR at <= ?2)",
+            number(id),
+            stale
+        )?
+        .first::<Moved>(None)
+        .await?
+        .is_some();
+        if hangs {
+            return Ok(Done::nothing(n, ticket, Some(Just::Fixed)));
+        }
+        // Not hanging here. Reaching for the thing in one's own hand says nothing;
+        // reaching for anything else finds it gone, as on any other roof.
+        let own = match ticket {
+            Some(t) => held_by(&db, t, now_ms()).await?.is_some_and(|r| r.origin == id),
+            None => false,
+        };
+        return Ok(Done::nothing(n, ticket, (!own).then_some(Just::Gone)));
+    }
+    match take(env, n, id, ticket).await? {
+        Took::Yes { ticket: fresh, let_go } => {
+            let just = match let_go {
+                Some((old, on)) if on == n => Just::Swapped(old),
+                Some((old, on)) => Just::TookLeaving(old, on),
+                None => Just::Took,
+            };
+            Ok(Done { roof: n, hand: Some(fresh), just: Some(just), changed: true, also: Vec::new() })
+        }
+        Took::Gone => {
+            // Reaching for the thing already in one's own hand is not losing a race.
+            let own = match ticket {
+                Some(t) => held_by(&db(env).await?, t, now_ms()).await?.is_some_and(|r| r.origin == id),
+                None => false,
+            };
+            Ok(Done::nothing(n, ticket, (!own).then_some(Just::Gone)))
+        }
+    }
+}
+
 /// One step, decided and carried out.
 async fn carry_out(v: &Visit, env: &Env, n: u64, step: Step, ticket: Option<&str>, thing: Option<u64>) -> Result<Done> {
     match step {
-        Step::Take => {
-            let Some(id) = thing else { return Ok(Done::nothing(n, ticket, None)) };
-            // A landmark's own thing is part of its roof.
-            if id == n && roof::fixed(id) {
-                return Ok(Done::nothing(n, ticket, Some(Just::Fixed)));
-            }
-            // What hangs on roof 1 has been given to it. A thing that is not hanging there is
-            // simply not there to be taken.
-            if n == 1 {
-                let db = db(env).await?;
-                let stale = number(now_ms().saturating_sub(roof::IDLE_MS));
-                let hangs = query!(
-                    &db,
-                    "SELECT origin, roof FROM roof_things WHERE origin = ?1 AND roof = 1 AND (hand IS NULL OR at <= ?2)",
-                    number(id),
-                    stale
-                )?
-                .first::<Moved>(None)
-                .await?
-                .is_some();
-                if hangs {
-                    return Ok(Done::nothing(n, ticket, Some(Just::Fixed)));
-                }
-                // Not hanging here. Reaching for the thing in one's own hand says nothing;
-                // reaching for anything else finds it gone, as on any other roof.
-                let own = match ticket {
-                    Some(t) => held_by(&db, t, now_ms()).await?.is_some_and(|r| r.origin == id),
-                    None => false,
-                };
-                return Ok(Done::nothing(n, ticket, (!own).then_some(Just::Gone)));
-            }
-            match take(env, n, id, ticket).await? {
-                Took::Yes { ticket: fresh, let_go } => {
-                    let just = match let_go {
-                        Some((old, on)) if on == n => Just::Swapped(old),
-                        Some((old, on)) => Just::TookLeaving(old, on),
-                        None => Just::Took,
-                    };
-                    Ok(Done { roof: n, hand: Some(fresh), just: Some(just), changed: true })
-                }
-                Took::Gone => {
-                    // Reaching for the thing already in one's own hand is not losing a race.
-                    let own = match ticket {
-                        Some(t) => held_by(&db(env).await?, t, now_ms()).await?.is_some_and(|r| r.origin == id),
-                        None => false,
-                    };
-                    Ok(Done::nothing(n, ticket, (!own).then_some(Just::Gone)))
-                }
-            }
-        }
+        Step::Take => match thing {
+            Some(id) => reach_for(env, n, id, ticket).await,
+            None => Ok(Done::nothing(n, ticket, None)),
+        },
         Step::Put => match ticket {
             Some(t) => match put(env, n, t, None).await? {
-                Some(id) => Ok(Done { roof: n, hand: None, just: Some(Just::Put(id)), changed: true }),
+                Some(id) => Ok(Done { roof: n, hand: None, just: Some(Just::Put(id)), changed: true, also: Vec::new() }),
                 None => Ok(Done::nothing(n, ticket, None)),
             },
             None => Ok(Done::nothing(n, None, None)),
         },
+        Step::Stamp => {
+            let pinned = n > 1 && roof::wide(n - 1) && stamp(env, n).await?;
+            Ok(Done {
+                roof: n,
+                hand: ticket.map(str::to_string),
+                just: pinned.then_some(Just::Stamped),
+                changed: pinned,
+                also: if pinned { vec![n - 1] } else { Vec::new() },
+            })
+        }
         Step::Throw => match ticket {
             Some(t) => match throw(env, n, t).await? {
-                Some((id, to)) => Ok(Done { roof: n, hand: None, just: Some(Just::Threw(id, to)), changed: true }),
+                Some((id, to)) => Ok(Done { roof: n, hand: None, just: Some(Just::Threw(id, to)), changed: true, also: Vec::new() }),
                 None => Ok(Done::nothing(n, ticket, None)),
             },
             None => Ok(Done::nothing(n, None, None)),
@@ -655,19 +761,22 @@ async fn carry_out(v: &Visit, env: &Env, n: u64, step: Step, ticket: Option<&str
                 Some(t) => carry(env, n, to, t, None).await?,
                 None => false,
             };
-            Ok(Done { roof: to, hand: ticket.map(str::to_string), just: None, changed: came })
+            Ok(Done { roof: to, hand: ticket.map(str::to_string), just: None, changed: came, also: Vec::new() })
         }
         Step::Run if n < roof::TOP => run(v, env, n, ticket, false).await,
         Step::RunBack if n > 1 => run(v, env, n, ticket, true).await,
         Step::Run | Step::RunBack => Ok(Done::nothing(n, ticket, None)),
         Step::Hit => {
             let (Some(t), Some(id)) = (ticket, thing) else { return Ok(Done::nothing(n, ticket, None)) };
+            if id == n && roof::empty(n) {
+                return Ok(Done::nothing(n, ticket, None));
+            }
             let held = held_by(&db(env).await?, t, now_ms()).await?.filter(|r| r.roof == n && r.thing().is("heavy"));
             let dented = match held {
                 Some(held) => dent(env, n, id, t, held.origin).await?,
                 None => false,
             };
-            Ok(Done { roof: n, hand: Some(t.to_string()), just: dented.then_some(Just::Dented), changed: dented })
+            Ok(Done { roof: n, hand: Some(t.to_string()), just: dented.then_some(Just::Dented), changed: dented, also: Vec::new() })
         }
     }
 }
@@ -691,6 +800,7 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
         Step::Take => thing.is_none(),
         Step::Put => ticket.is_none(),
         Step::Throw => ticket.is_none() || n >= roof::TOP,
+        Step::Stamp => n <= 1 || !roof::wide(n - 1),
         Step::Hit => ticket.is_none() || thing.is_none(),
         Step::Cross | Step::Run => n >= roof::TOP,
         Step::Back | Step::RunBack => n <= 1,
@@ -708,12 +818,16 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
                 // Whoever has one of these roofs open is told to look again: what lay there
                 // has changed. A thing in somebody's hand is on no roof, so carrying one past
                 // tells nobody anything.
-                let touched: Vec<u64> = match done.just {
-                    Some(Just::Took | Just::Swapped(_) | Just::Put(_) | Just::Dented) => vec![n],
+                let mut touched: Vec<u64> = match done.just {
+                    Some(Just::Took | Just::Swapped(_) | Just::Put(_) | Just::Dented | Just::Stamped) => vec![n],
                     Some(Just::Threw(_, to) | Just::TookLeaving(_, to)) => vec![n, to],
                     Some(Just::Fell(from, _)) => vec![from],
                     _ => Vec::new(),
                 };
+                touched.extend(done.also.iter().copied());
+                touched.sort_unstable();
+                touched.dedup();
+                touched.truncate(4);
                 crate::room::roofs_changed(env, &touched).await;
             }
             go(v, done.roof, done.hand.as_deref(), done.just)

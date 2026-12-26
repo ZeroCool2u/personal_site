@@ -45,6 +45,8 @@ pub enum Said {
     Ask(f32),
     /// Their page came back on somebody else's dry ice, and they are flashing the lights.
     Flash,
+    /// They are on the roofs and wave to whoever else is. It carries nothing.
+    Wave,
 }
 
 #[allow(clippy::cast_possible_truncation, reason = "clamped to what a full pot holds first")]
@@ -74,6 +76,7 @@ pub fn hear(text: &str) -> Option<Said> {
         "plane" => Some(Said::Plane { y: unit(v.get("y"))?, v: speed(v.get("v")) }),
         "ask" => Some(Said::Ask(grams(v.get("g"))?)),
         "flash" => Some(Said::Flash),
+        "wave" => Some(Said::Wave),
         _ => None,
     }
 }
@@ -263,6 +266,16 @@ impl Jump {
     pub fn asked(&self, now: u64) -> Asked {
         Asked { needs_g: self.g, left_s: self.left_s(now) }
     }
+}
+
+/// A window on the roofs may wave at most once in this long, in milliseconds.
+pub const BETWEEN_WAVES_MS: u64 = 3000;
+
+/// What the other windows on the roofs are told when somebody up there waves: that somebody
+/// did. Not who, not from which roof, and nothing is kept.
+#[must_use]
+pub fn waved() -> String {
+    json!({ "t": "waved" }).to_string()
 }
 
 /// What the windows that are on the roofs are told when something on a roof has changed:
@@ -756,6 +769,13 @@ mod tests {
     #[test]
     fn only_the_tab_with_the_ticket_is_the_page_that_came_back() {
         assert_eq!(hear(r#"{"t":"flash"}"#), Some(Said::Flash));
+        assert_eq!(hear(r#"{"t":"wave"}"#), Some(Said::Wave));
+        assert_eq!(
+            hear(r#"{"t":"wave","to":"anybody","text":"hello"}"#),
+            Some(Said::Wave),
+            "a wave carries nothing, whatever is sent with it"
+        );
+        assert_eq!(waved(), r#"{"t":"waved"}"#);
         assert_eq!(ticket("0123abcd4567ef89"), r#"{"k":"0123abcd4567ef89","t":"asked"}"#);
         assert_eq!(ticket_from("0123ABCD4567ef89").as_deref(), Some("0123abcd4567ef89"));
         for bad in ["", "abc", "0123abcd4567ef8g", "../../etc", &"a".repeat(33)] {
