@@ -158,6 +158,8 @@ co-author trailers. One change per commit where that is practical.
 - The site is a draft and its author has not accepted it.
 - Nothing has been checked in Safari on an iPhone.
 - The log is empty; its entries are the author's to write.
+- The record of cold spells on `/fog` and the page at `/route` are plain lists in the
+  site's own type. How they should look is their designer's to decide.
 - The Relay's model, voice and engine are still being worked on by their authors.
 - Speech has been checked with recorded clips and a simulated microphone, never with a
   real one, and its accuracy was measured on clean recordings only.

@@ -18,7 +18,7 @@ Every word a visitor reads is in `content/`.
 
 A paragraph that begins with `[THEO]` or `[THEO: a note]` was drafted by somebody else and is
 waiting for its author. On the site it is marked "not confirmed". To keep it, delete the
-marker. To drop it, delete the paragraph. There are none at the moment.
+marker. To drop it, delete the paragraph. The first command below lists the ones still waiting.
 
 ```sh
 cargo run -p press --features export -- todo content    # what is still waiting
@@ -46,7 +46,7 @@ so nothing is stored and an address is a bit.
 
 - `crates/press` — reads `content/`, checks it (broken links, missing pages, voice rules, the draft rule), renders it, and writes the SQLite file. Runs at build time.
 - `crates/core` — everything about the site that is not I/O: renderers, content negotiation, MCP, the guestbook's rules, the arithmetic of a page that states its own weight. Plain Rust; `cargo test` runs it on a laptop.
-- `crates/site` — the Worker: routing, D1 (hit counts, the guestbook and the dry ice), headers.
+- `crates/site` — the Worker: routing, D1 (hit counts, the guestbook, the dry ice and one line per cold spell), headers, and the room where open windows meet.
 - `crates/fog` — the dry-ice fog: a small heavy-gas simulation compiled to WebAssembly for the browser. Anyone can drop a pellet into the site (`POST /fog`); while there is any, fog pours down every page for every visitor.
 - `crates/site/web`, `crates/fog/web` — the modules that run in the browser: presence and paper planes, sound, the fog's renderer and its soap.
 - `llm/` — the Relay: a small language model and its receiver, delivered whole by their authors and checked against their manifest at every build. Its recordings are not in git.
