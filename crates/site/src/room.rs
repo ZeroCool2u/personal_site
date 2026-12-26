@@ -36,6 +36,15 @@ struct Seat {
     /// When this window last asked for dry ice.
     #[serde(default)]
     asked: f64,
+    /// The speed this window's page was asked to run at, as its address says. It is what
+    /// tells the room how much dry ice a request from this window needs in all.
+    #[serde(default)]
+    c: f32,
+    /// For the window whose page came back on somebody's dry ice: when the room learned
+    /// that, which is also the name of that rescue. It may flash the lights for that
+    /// rescue, once. Zero for every other window.
+    #[serde(default)]
+    flash: f64,
 }
 
 /// Windows are told what changed at most once in this long, per page, in milliseconds.
@@ -151,17 +160,151 @@ impl Room {
         presence::Jump::from_text(&kept).filter(|j| j.live(now))
     }
 
-    /// Somebody needs dry ice. It is remembered for a minute and every window but theirs is
-    /// told now. This says how many windows heard.
-    async fn ask(&self, g: f32, now: u64, but: Option<&WebSocket>) -> usize {
-        let jump = presence::Jump { g, at: now };
+    /// Somebody needs dry ice. The request stands while they wait and every window but
+    /// theirs is told now. A tab that asks is handed a ticket to keep; a program is not.
+    /// This says how many windows heard.
+    async fn ask(&self, mut jump: presence::Jump, but: Option<&WebSocket>) -> usize {
+        if but.is_some() {
+            // Two draws of thirty-two bits. It only has to be hard to guess for five minutes.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a random number below 2^32")]
+            let draw = || (js_sys::Math::random() * 4_294_967_296.0) as u32;
+            jump.ticket = format!("{:08x}{:08x}", draw(), draw());
+        }
         let _ = self.state.storage().put("jump", jump.to_text()).await;
-        let told = presence::jump(&jump, now);
+        // A new request is a new story: whatever was waiting on the last one is forgotten.
+        let _ = self.state.storage().delete("answered").await;
+        if let Some(asker) = but {
+            let _ = asker.send_with_str(presence::ticket(&jump.ticket));
+        }
+        let told = presence::jump(&jump, jump.at);
         let others: Vec<(WebSocket, Seat)> = self.seats().into_iter().filter(|(ws, _)| but != Some(ws)).collect();
         for (ws, _) in &others {
             let _ = ws.send_with_str(&told);
         }
         others.len()
+    }
+
+    /// Say one thing to every open window, except the one that asked for the jump made at
+    /// `asked_at` (it is the page that is shut down, and has its own notice) and `but`.
+    fn say(&self, what: &str, asked_at: Option<u64>, but: Option<&WebSocket>) {
+        for (ws, seat) in self.seats() {
+            let asker = asked_at.is_some_and(|at| seat.asked > 0.0 && whole(seat.asked) == at);
+            if !asker && but != Some(&ws) {
+                let _ = ws.send_with_str(what);
+            }
+        }
+    }
+
+    /// The page that came back on somebody's dry ice, while that is still news.
+    async fn back(&self, now: u64) -> Option<presence::Back> {
+        let kept = self.state.storage().get::<String>("back").await.ok().flatten()?;
+        presence::Back::from_text(&kept).filter(|b| b.shows(now))
+    }
+
+    /// Dry ice went in, and the pot now holds `pot` grams. If somebody was asking for some,
+    /// what they are short is what their speed needs less what the pot holds, and the
+    /// windows are told the new figure. When the pot covers it the request is over, they are
+    /// told that, and the room remembers that this request was answered.
+    async fn fed(&self, dropped: f32, pot: f64, now: u64) {
+        let Some(mut jump) = self.jump(now).await else { return };
+        jump.g = jump.short_with(pot, dropped);
+        if jump.g > 0.0 {
+            let _ = self.state.storage().put("jump", jump.to_text()).await;
+            self.say(&presence::jump(&jump, now), Some(jump.at), None);
+        } else {
+            let _ = self.state.storage().delete("jump").await;
+            let answered =
+                presence::Answered { at: now, ticket: jump.ticket.clone(), page: jump.page.clone(), ghz: jump.ghz, loaded: None };
+            let _ = self.state.storage().put("answered", answered.to_text()).await;
+            self.say(&presence::over(), Some(jump.at), None);
+        }
+    }
+
+    async fn answered(&self, now: u64) -> Option<presence::Answered> {
+        let kept = self.state.storage().get::<String>("answered").await.ok().flatten()?;
+        presence::Answered::from_text(&kept).filter(|a| a.fresh(now))
+    }
+
+    /// The page that asked is back: every other window is told, and the news is kept for
+    /// `/here`. `but` is that page's own window, which is told separately.
+    async fn lit(&self, page: String, ghz: f32, now: u64, but: Option<&WebSocket>) {
+        let _ = self.state.storage().delete("answered").await;
+        let back = presence::Back { at: now, page, ghz, flashed: None };
+        let _ = self.state.storage().put("back", back.to_text()).await;
+        self.say(&presence::back(ghz, false), None, but);
+    }
+
+    /// A page has loaded running faster than it could without dry ice. If a request was
+    /// answered a moment ago this may be the page that made it. A program has no tab to
+    /// show a ticket with, so its page loading is all the evidence there will be, and the
+    /// windows are told now. For a tab, the room notes the load and waits for the ticket.
+    /// This says whether the windows were told.
+    async fn came_back(&self, ghz: f32, page: String, now: u64) -> bool {
+        let Some(mut answered) = self.answered(now).await else { return false };
+        // A helper looking at another page, or at a gentler speed, is not the page that asked.
+        if !answered.could_be(&page, ghz) {
+            return false;
+        }
+        if answered.ticket.is_empty() {
+            self.lit(page, ghz, now, None).await;
+            return true;
+        }
+        answered.loaded = Some((now, page, ghz));
+        let _ = self.state.storage().put("answered", answered.to_text()).await;
+        false
+    }
+
+    /// A window has opened. It is given its seat and told what it can see: the others, a
+    /// plane that was waiting, anybody asking for dry ice, and a page that has come back.
+    async fn welcome(&self, ws: &WebSocket, page: String, clock: f32, ticket: Option<String>, now: u64) -> Result<()> {
+        let mut seat = Seat { p: page.clone(), c: clock, ..Seat::default() };
+        ws.serialize_attachment(&seat)?;
+        // The newcomer is told what it can see straight away; the others in their turn.
+        let seats = self.seats();
+        if let Some(i) = seats.iter().position(|(other, _)| other == ws) {
+            let _ = ws.send_with_str(Self::view(&seats, i));
+        }
+        // A plane thrown at an empty site has been waiting for somebody. This is somebody.
+        if let Some(plane) = self.land(now).await {
+            let _ = ws.send_with_str(presence::plane(&plane, now));
+        }
+        // And if somebody is asking for dry ice right now, the newcomer may be the one to answer.
+        if let Some(jump) = self.jump(now).await {
+            let _ = ws.send_with_str(presence::jump(&jump, now));
+        }
+        // A tab that asked for a jump shows its ticket when its page comes back. If the
+        // room has seen that page load running, this is it: the others are told, and
+        // this window alone may flash the lights. Anybody else sees the light, if lit.
+        let returned = match (ticket, self.answered(now).await) {
+            (Some(k), Some(answered)) => {
+                #[allow(clippy::cast_possible_truncation, reason = "a clock speed in GHz")]
+                let asking = site_core::clock::ghz(clock) as f32;
+                answered.is(&k, &page, asking, now)
+            }
+            _ => None,
+        };
+        if let Some(ghz) = returned {
+            self.lit(page, ghz, now, Some(ws)).await;
+            seat.flash = number(now);
+            ws.serialize_attachment(&seat)?;
+            let _ = ws.send_with_str(presence::back(ghz, true));
+        } else if let Some(back) = self.back(now).await {
+            let _ = ws.send_with_str(presence::back(back.ghz, false));
+        }
+        Ok(())
+    }
+
+    /// A window is closing. If it is the one that asked for a jump, nobody is waiting on
+    /// that request any longer, and the others are told it is over.
+    async fn gone(&self, ws: &WebSocket, now: u64) {
+        let seat = ws.deserialize_attachment::<Seat>().ok().flatten().unwrap_or_default();
+        if seat.asked <= 0.0 {
+            return;
+        }
+        if self.jump(now).await.is_some_and(|j| j.at == whole(seat.asked)) {
+            let _ = self.state.storage().delete("jump").await;
+            self.say(&presence::over(), None, Some(ws));
+        }
     }
 
     /// Take the plane that has waited longest out of the air.
@@ -204,20 +347,9 @@ impl DurableObject for Room {
                 }
                 let pair = WebSocketPair::new()?;
                 self.state.accept_web_socket(&pair.server);
-                pair.server.serialize_attachment(Seat { p: page, ..Seat::default() })?;
-                // The newcomer is told what it can see straight away; the others in their turn.
-                let seats = self.seats();
-                if let Some(i) = seats.iter().position(|(ws, _)| *ws == pair.server) {
-                    let _ = pair.server.send_with_str(Self::view(&seats, i));
-                }
-                // A plane thrown at an empty site has been waiting for somebody. This is somebody.
-                if let Some(plane) = self.land(now).await {
-                    let _ = pair.server.send_with_str(presence::plane(&plane, now));
-                }
-                // And if somebody is asking for dry ice right now, the newcomer may be the one to answer.
-                if let Some(jump) = self.jump(now).await {
-                    let _ = pair.server.send_with_str(presence::jump(&jump, now));
-                }
+                let clock = site_core::clock::parse(asked("c").as_deref());
+                let ticket = asked("k").and_then(|k| presence::ticket_from(&k));
+                self.welcome(&pair.server, page, clock, ticket, now).await?;
                 self.changed(None, None).await;
                 Response::from_websocket(pair.client)
             }
@@ -228,6 +360,7 @@ impl DurableObject for Room {
                     pages: presence::tally(seats.iter().map(|(_, s)| s.p.as_str())),
                     planes: presence::in_air(&self.air().await, now),
                     jump: self.jump(now).await.map(|j| j.asked(now)),
+                    back: self.back(now).await.map(|b| b.returned(now)),
                 };
                 Response::from_json(&now_here.to_json())
             }
@@ -247,10 +380,19 @@ impl DurableObject for Room {
                 else {
                     return Response::error("How many grams?", 400);
                 };
-                Response::from_json(&json!({ "told": self.ask(g, now, None).await }))
+                let number = |key: &str| asked(key).and_then(|n| n.parse::<f64>().ok()).filter(|n| n.is_finite() && *n > 0.0);
+                #[allow(clippy::cast_possible_truncation, reason = "a clock speed in GHz")]
+                let jump = presence::Jump {
+                    g,
+                    need: number("need").map(|n| n.clamp(0.0001, 640.0)),
+                    at: now,
+                    ticket: String::new(),
+                    page: None,
+                    ghz: number("ghz").map_or(0.0, |n| n.min(99.0) as f32),
+                    down: asked("down").as_deref() != Some("0"),
+                };
+                Response::from_json(&json!({ "told": self.ask(jump, None).await }))
             }
-            // Dry ice went in. If somebody was asking for some, that is so much less to ask
-            // for, and when it is enough the request is over: nobody new is told of it.
             (Method::Post, "/fed") => {
                 // Every open window is told what is in the pot now, so that fog pours and a
                 // chip cools in a window that was already open, and not only on the next load.
@@ -261,16 +403,23 @@ impl DurableObject for Room {
                         let _ = ws.send_with_str(&told);
                     }
                 }
-                let fed = asked("g").and_then(|g| g.parse::<f32>().ok()).filter(|g| g.is_finite() && *g > 0.0).unwrap_or(0.0);
-                if let Some(mut jump) = self.jump(now).await {
-                    jump.g -= fed;
-                    if jump.g > 0.0 {
-                        let _ = self.state.storage().put("jump", jump.to_text()).await;
-                    } else {
-                        let _ = self.state.storage().delete("jump").await;
-                    }
-                }
+                let grams = |key: &str| asked(key).and_then(|g| g.parse::<f64>().ok()).filter(|g| g.is_finite() && *g > 0.0).unwrap_or(0.0);
+                #[allow(clippy::cast_possible_truncation, reason = "the weight of a pellet")]
+                self.fed(grams("g") as f32, grams("pot"), now).await;
                 Response::ok("")
+            }
+            (Method::Post, "/back") => {
+                #[allow(clippy::cast_possible_truncation, reason = "a clock speed, checked to be a small finite number first")]
+                let ghz = asked("ghz")
+                    .and_then(|g| g.parse::<f64>().ok())
+                    .filter(|g| g.is_finite() && (0.0..100.0).contains(g))
+                    .map(|g| g as f32);
+                let page = asked("p").and_then(|p| presence::page_for(&p));
+                let back = match (ghz, page) {
+                    (Some(ghz), Some(page)) => self.came_back(ghz, page, now).await,
+                    _ => false,
+                };
+                Response::from_json(&json!({ "back": back }))
             }
             (Method::Post, "/catch") => Response::from_json(&match self.land(now).await {
                 Some(plane) => json!({ "caught": true, "from": plane.from, "flew_ms": now.saturating_sub(plane.at) }),
@@ -335,9 +484,40 @@ impl DurableObject for Room {
                 self.throw(Plane { y, v, at: now, from: seat.p.clone() }, &others).await;
             }
             Some(Said::Ask(g)) if number(now) - seat.asked >= number(presence::BETWEEN_ASKS_MS) => {
-                seat.asked = number(now);
+                // A page can only be short of dry ice if it was asked to run faster than dry
+                // air allows, and it cannot be short of more than that speed needs. A window
+                // at stock, or at a speed no ice would hold, has nothing to ask for, and
+                // what it says is dropped: the site does not repeat a claim it can see is false.
+                if let Some(need) = site_core::clock::needed_g(seat.c).filter(|n| *n > 0.0) {
+                    seat.asked = number(now);
+                    ws.serialize_attachment(&seat)?;
+                    #[allow(clippy::cast_possible_truncation, reason = "grams a pot can hold, and a clock speed in GHz")]
+                    let jump = presence::Jump {
+                        g: g.min(site_core::processor::shortfall(need, 0.0).map_or(g, |most| most as f32)),
+                        need: Some(need),
+                        at: now,
+                        ticket: String::new(),
+                        page: Some(seat.p.clone()),
+                        ghz: site_core::clock::ghz(seat.c) as f32,
+                        // Only a page that has shut down offers the button.
+                        down: true,
+                    };
+                    self.ask(jump, Some(&ws)).await;
+                } else {
+                    ws.serialize_attachment(&seat)?;
+                }
+            }
+            // Only the window that came back may flash the lights, only for its own rescue,
+            // and only once.
+            Some(Said::Flash) if seat.flash > 0.0 => {
+                let rescue = whole(seat.flash);
+                seat.flash = 0.0;
                 ws.serialize_attachment(&seat)?;
-                self.ask(g, now, Some(&ws)).await;
+                if let Some(mut back) = self.back(now).await.filter(|b| b.at == rescue && b.flashed.is_none()) {
+                    back.flashed = Some(now);
+                    let _ = self.state.storage().put("back", back.to_text()).await;
+                    self.say(&presence::flashed(), None, Some(&ws));
+                }
             }
             _ => ws.serialize_attachment(&seat)?,
         }
@@ -345,11 +525,13 @@ impl DurableObject for Room {
     }
 
     async fn websocket_close(&self, ws: WebSocket, _code: usize, _reason: String, _was_clean: bool) -> Result<()> {
+        self.gone(&ws, Date::now().as_millis()).await;
         self.changed(None, Some(&ws)).await;
         Ok(())
     }
 
     async fn websocket_error(&self, ws: WebSocket, _error: Error) -> Result<()> {
+        self.gone(&ws, Date::now().as_millis()).await;
         self.changed(None, Some(&ws)).await;
         Ok(())
     }
@@ -450,10 +632,18 @@ pub async fn throw(v: &Visit, env: &Env) -> Result<Response> {
 
 /// Tell the room that dry ice went in, so that a standing request for some is brought up
 /// to date. Nothing depends on the answer.
-pub async fn fed(env: &Env, grams: f64, ages_ms: &[u64]) {
+pub async fn fed(env: &Env, grams: f64, ages_ms: &[u64], pot: f64) {
     if SITE.presence {
         let ages = ages_ms.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-        let _ = ask(env, Method::Post, &format!("/fed?g={grams:.1}&ages={ages}")).await;
+        let _ = ask(env, Method::Post, &format!("/fed?g={grams:.1}&ages={ages}&pot={pot}")).await;
+    }
+}
+
+/// A page has loaded running on dry ice. The room is told, and tells the open windows if
+/// a call for a jump was answered a moment ago. `page` is the page's address on this site.
+pub async fn back(env: &Env, ghz: f64, page: &str) {
+    if SITE.presence && presence::page_for(page).is_some() {
+        let _ = ask(env, Method::Post, &format!("/back?ghz={ghz:.2}&p={page}")).await;
     }
 }
 
@@ -489,25 +679,29 @@ pub async fn jump(v: &Visit, env: &Env, clock: Option<&str>) -> Result<Response>
             .para("A great many pages have asked for ice in the last hour. Give it a while, or drop a pellet in yourself.");
         return respond_doc(&doc, 429, v);
     }
-    let Ok(value) = ask(env, Method::Post, &format!("/jump?g={short:.1}")).await else { return unreachable_room(v, "/jump") };
+    let need = clock::needed_g(wanted).filter(|n| *n > 0.0).map_or_else(String::new, |n| format!("&need={n:.4}"));
+    // A page that has only had to slow down may ask as well, and nobody is told it shut down.
+    let down = u8::from(clock::read(wanted, have).tripped());
+    let more = format!("{need}&ghz={:.2}&down={down}", clock::ghz(wanted));
+    let Ok(value) = ask(env, Method::Post, &format!("/jump?g={short:.1}{more}")).await else { return unreachable_room(v, "/jump") };
     let told = value.get("told").and_then(Value::as_u64).unwrap_or(0);
     let (status, said) = match told {
         0 => (
             202,
             format!(
-                "Nobody has the site open right now. The request stands for a minute, and the next window to open is told that somebody needs {short:.1} g of dry ice."
+                "Nobody has the site open right now. The request stands for ten minutes or until it is answered, and the next window to open is told that somebody needs {short:.1} g of dry ice."
             ),
         ),
         1 => (
             201,
             format!(
-                "One open window has been told that somebody needs {short:.1} g of dry ice. It is not told who. The request stands for a minute."
+                "One open window has been told that somebody needs {short:.1} g of dry ice. It is not told who. The request stands for ten minutes or until it is answered."
             ),
         ),
         n => (
             201,
             format!(
-                "{n} open windows have been told that somebody needs {short:.1} g of dry ice. They are not told who. The request stands for a minute."
+                "{n} open windows have been told that somebody needs {short:.1} g of dry ice. They are not told who. The request stands for ten minutes or until it is answered."
             ),
         ),
     };

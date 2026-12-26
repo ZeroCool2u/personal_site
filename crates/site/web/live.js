@@ -8,8 +8,17 @@
 //   "live:here"   detail { n, ys, site }             others on this page, where each is (0 top, 1 bottom),
 //                                                    and how many other windows have the site open at all
 //   "live:plane"  detail { y, v, waited_s, from }    a paper plane has arrived in this window
-//   "live:jump"   detail { g, left_s }               somebody's page has shut down and needs g grams of
-//                                                    dry ice; the request has left_s seconds left
+//   "live:jump"   detail { g, left_s, down }         somebody's page is g grams of dry ice short of the speed
+//                                                    it asked for, and the request has left_s seconds left
+//                                                    (600 at most). down is true when that page has shut
+//                                                    down, false when it has only had to slow down. It is
+//                                                    sent again with a smaller g when a pellet goes in, and
+//                                                    with left_s 0 when it is over: answered, or the window
+//                                                    that asked has closed
+//   "live:back"   detail { ghz, mine }               the page that asked has come back, running at ghz.
+//                                                    mine is true only in that page's own window, which
+//                                                    may then flash the lights, once, within ten minutes
+//   "live:flashed"                                   its visitor flashed the lights
 //   "live:ice"    detail { ages }                    a pellet of dry ice has just gone in, here or anywhere:
 //                                                    the age in milliseconds of every pellet now in the pot,
 //                                                    the same list a page is rendered with as data-ages
@@ -18,11 +27,29 @@
 //   new CustomEvent("live:throw", { detail: { y, v } })   y: 0 top to 1 bottom of the window; v: 0.2 to 3
 // To ask the other windows for dry ice, at most once a minute:
 //   new CustomEvent("live:ask", { detail: { g } })        g: the grams this page needs
+// To flash the lights in every other window, from the page that came back:
+//   new Event("live:flash")
 const where = () => {
   const room = document.documentElement.scrollHeight - innerHeight;
   return room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0;
 };
 let socket, said = -1, saidAt = 0, soon, again, beat, wait = 5000;
+// A tab that asks for a jump is handed a ticket, a random number, so that the room knows
+// this page again when it comes back. It is kept for the tab and nowhere else, sent only
+// to this site, and dropped when it has been used or is a quarter of an hour old. A
+// browser that will not keep it loses nothing but the chance to flash the lights.
+const ticket = {
+  get() {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem("jump") || "null");
+      if (kept && typeof kept.k === "string" && Date.now() - kept.at < 900000) return kept.k;
+      sessionStorage.removeItem("jump");
+    } catch {}
+    return "";
+  },
+  keep(k) { try { sessionStorage.setItem("jump", JSON.stringify({ k, at: Date.now() })); } catch {} },
+  drop() { try { sessionStorage.removeItem("jump"); } catch {} },
+};
 const open = () => socket && socket.readyState === 1;
 // Say how far down the page this window is: when it changes, and at most every two seconds.
 function tell() {
@@ -39,7 +66,14 @@ function connect() {
   clearTimeout(again);
   if (socket && socket.readyState < 2) return;
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  socket = new WebSocket(`${scheme}//${location.host}/live?p=${encodeURIComponent(location.pathname)}`);
+  // The room is told which page this is, the speed its address asks for, and the ticket.
+  const clock = new URLSearchParams(location.search).get("clock");
+  // The ticket is only shown by a page that is running at a speed it asked for: a page
+  // still shut down, or gone back to stock, is not the page that came back.
+  const running = clock && !document.body.classList.contains("oc-trip");
+  const k = running ? ticket.get() : "";
+  const more = (clock ? `&c=${encodeURIComponent(clock)}` : "") + (k ? `&k=${encodeURIComponent(k)}` : "");
+  socket = new WebSocket(`${scheme}//${location.host}/live?p=${encodeURIComponent(location.pathname)}${more}`);
   socket.onopen = () => {
     wait = 5000; said = -1; saidAt = 0; tell();
     // A quiet line is dropped after a while, so say something small now and then.
@@ -48,7 +82,11 @@ function connect() {
   };
   socket.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m && ["here", "plane", "jump", "ice"].includes(m.t)) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
+    if (!m) return;
+    // The ticket is this file's business and no look's: kept when given, dropped when used.
+    if (m.t === "asked" && typeof m.k === "string") { ticket.keep(m.k); return; }
+    if (m.t === "back" && m.mine) ticket.drop();
+    if (["here", "plane", "jump", "ice", "back", "flashed"].includes(m.t)) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
   };
   // If the line drops, try again after a while: not at once, not everybody together, and
   // less and less often if it keeps dropping. A window nobody is looking at does not try.
@@ -72,6 +110,9 @@ document.addEventListener("live:throw", (e) => {
 document.addEventListener("live:ask", (e) => {
   const g = Number((e.detail || {}).g);
   if (open() && g > 0) socket.send(JSON.stringify({ t: "ask", g }));
+});
+document.addEventListener("live:flash", () => {
+  if (open()) socket.send(JSON.stringify({ t: "flash" }));
 });
 // The page that says who is here was written before this window was counted, so it reads
 // itself again once it has been, and again whenever somebody comes or goes.

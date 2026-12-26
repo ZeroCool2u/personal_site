@@ -286,7 +286,7 @@ async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Resp
     v.ctx.fog = state::fog(env, true).await;
     // If somebody's page had shut down and was asking for ice, this is some of it.
     if dropped {
-        room::fed(env, site_core::fog::PELLET_G, &v.ctx.fog.ages_ms).await;
+        room::fed(env, site_core::fog::PELLET_G, &v.ctx.fog.ages_ms, v.ctx.fog.grams()).await;
     }
     if v.format == Format::Html {
         let mut res = Response::empty()?.with_status(303);
@@ -635,6 +635,13 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
         }
         // It is a page like any other: it states its own weight, in the edition asked for.
         return if whole { finish(res, v).await } else { Ok(res) };
+    }
+    // A page that loads running faster than it could without dry ice is running on
+    // somebody's. If a call for a jump was answered a moment ago this is, as near as anybody
+    // can tell, the page that made it, and the room tells the windows that helped. The page
+    // loading is the evidence; nothing it says about itself is taken on trust.
+    if whole && cpu.requested > processor::dry_ceiling() && cpu.effective >= cpu.requested {
+        room::back(env, clock::ghz(cpu.effective), &v.path).await;
     }
     let mut res = dispatch(v, None, env, ctx).await?;
     for (name, value) in processor::headers(cpu) {

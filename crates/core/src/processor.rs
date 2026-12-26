@@ -71,9 +71,17 @@ pub enum Short {
 pub fn short(wanted: f32, have: f64) -> Short {
     match clock::needed_g(wanted) {
         None => Short::Never,
-        Some(need) if need <= 0.0 || have > need => Short::Runs,
-        Some(need) => Short::By((((need - have) * 10.0).floor() + 1.0) / 10.0),
+        Some(need) if need <= 0.0 => Short::Runs,
+        Some(need) => shortfall(need, have).map_or(Short::Runs, Short::By),
     }
+}
+
+/// How many grams short `have` is of `need`, or nothing when it is enough. Enough means
+/// more than the need, as the clock itself reads it; and what is short is rounded up to
+/// the next tenth of a gram, so that it is never said to be nothing while it is something.
+#[must_use]
+pub fn shortfall(need: f64, have: f64) -> Option<f64> {
+    (have <= need).then(|| (((need - have) * 10.0).floor() + 1.0) / 10.0)
 }
 
 /// The fastest a page runs in dry air, found by asking the clock itself.
