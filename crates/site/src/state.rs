@@ -1,21 +1,25 @@
 //! The little that the site remembers, kept in D1 (SQLite).
 //!
-//! A request count per page and the guestbook. Nothing here records who anyone is: no
-//! addresses, no cookies, no user agents.
+//! A request count per page, the guestbook, and one line per cold spell. Nothing here records
+//! who anyone is: no addresses, no cookies, no user agents.
 
 use serde::Deserialize;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use worker::{Context, D1Database, Date, Env, Error, Result, console_warn, query};
+use worker::{Context, D1Database, D1PreparedStatement, Date, Env, Error, Result, console_warn, query};
 
 static READY: AtomicBool = AtomicBool::new(false);
 
-const SCHEMA: [&str; 4] = [
+const SCHEMA: [&str; 7] = [
     "CREATE TABLE IF NOT EXISTS pellets (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS hits (page TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, family TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, removed TEXT)",
     "CREATE TABLE IF NOT EXISTS limits (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS spells (id INTEGER PRIMARY KEY AUTOINCREMENT, began INTEGER NOT NULL, last_pellet INTEGER NOT NULL, pellets INTEGER NOT NULL, most_g REAL NOT NULL, clock REAL, ghz REAL, iced INTEGER)",
+    "CREATE TABLE IF NOT EXISTS since (what TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID",
+    // The moment a record began to be kept, written once and never again.
+    "INSERT OR IGNORE INTO since (what, at) VALUES ('spells', CAST(strftime('%s', 'now') AS INTEGER) * 1000)",
 ];
 
 async fn db(env: &Env) -> Result<D1Database> {
@@ -239,9 +243,10 @@ pub async fn fog(env: &Env, fresh: bool) -> site_core::fog::Pool {
     }
 }
 
-/// Drop one pellet in. `Ok(false)` means the site already holds as many as it will take.
-/// The count and the insert are one statement, so the limit holds under a rush.
-pub async fn drop_pellet(env: &Env) -> Result<bool> {
+/// Drop one pellet in, and say when it went in. `Ok(None)` means the site already holds as
+/// many as it will take. The count and the insert are one statement, so the limit holds under
+/// a rush.
+pub async fn drop_pellet(env: &Env) -> Result<Option<u64>> {
     use site_core::fog::{FULL, LIFETIME_MS};
     let db = db(env).await?;
     let now = now_ms();
@@ -258,5 +263,141 @@ pub async fn drop_pellet(env: &Env) -> Result<bool> {
     // Pellets that have gone are swept out. Nothing else is kept about them.
     let _ = query!(&db, "DELETE FROM pellets WHERE at <= ?1", live_since)?.run().await;
     PELLETS.with(|p| *p.borrow_mut() = None);
-    Ok(row.is_some())
+    Ok(row.map(|_| now))
+}
+
+/// How many lines of the record of cold spells are kept. More than are ever listed.
+const SPELLS_KEPT: u64 = 96;
+
+/// A pellet has gone in, at `at`, and the pot now holds `pot_g`. If a cold spell is under way
+/// it is longer by this pellet. If the pot was dry, a new one begins with it. The three
+/// statements are one transaction, so two pellets at once cannot begin two spells.
+///
+/// # Errors
+///
+/// When the database cannot be written.
+pub async fn spell_fed(env: &Env, at: u64, pot_g: f64) -> Result<()> {
+    let db = db(env).await?;
+    let (at, life) = (number(at), number(site_core::fog::LIFETIME_MS));
+    let steps: Vec<D1PreparedStatement> = vec![
+        query!(
+            &db,
+            "UPDATE spells SET began = min(began, ?1), last_pellet = max(last_pellet, ?1), pellets = pellets + 1, most_g = max(most_g, ?2) WHERE id = (SELECT max(id) FROM spells) AND last_pellet + ?3 > ?1",
+            at,
+            pot_g,
+            life
+        )?,
+        query!(
+            &db,
+            "INSERT INTO spells (began, last_pellet, pellets, most_g) SELECT ?1, ?1, 1, ?2 WHERE NOT EXISTS (SELECT 1 FROM spells WHERE last_pellet + ?3 > ?1)",
+            at,
+            pot_g,
+            life
+        )?,
+        query!(&db, "DELETE FROM spells WHERE id <= (SELECT max(id) FROM spells) - ?1", number(SPELLS_KEPT))?,
+    ];
+    db.batch(steps).await?;
+    Ok(())
+}
+
+thread_local! {
+    /// The fastest page this copy of the site has written into the spell under way, and when
+    /// that spell is known to last until. It saves writing the same line on every request.
+    static SERVED: Cell<(u64, f32)> = const { Cell::new((0, 0.0)) };
+}
+
+/// A page was served while there was dry ice in the pot. If it ran faster than any page the
+/// spell under way has served, the spell's line says so. The page does not wait for that.
+/// What is kept is a speed: not the page, and nothing about who read it.
+pub fn spell_served(env: &Env, ctx: &Context, pool: &site_core::fog::Pool, cpu: site_core::clock::Reading) {
+    if pool.is_empty() || cpu.tripped() {
+        return;
+    }
+    let now = now_ms();
+    let until = now.saturating_add(pool.gone_in_ms());
+    let (known_until, written) = SERVED.get();
+    let same_spell = now < known_until;
+    if same_spell && cpu.effective <= written {
+        SERVED.set((until.max(known_until), written));
+        return;
+    }
+    SERVED.set((until, cpu.effective));
+    let (clock, ghz) = (f64::from(cpu.effective), site_core::clock::ghz(cpu.effective));
+    let iced = cpu.effective > site_core::processor::dry_ceiling();
+    let env = env.clone();
+    ctx.wait_until(async move {
+        let wrote = async {
+            let db = db(&env).await?;
+            query!(
+                &db,
+                "UPDATE spells SET clock = ?2, ghz = ?3, iced = ?4 WHERE id = (SELECT max(id) FROM spells) AND last_pellet + ?5 > ?1 AND (clock IS NULL OR clock < ?2)",
+                number(now),
+                clock,
+                ghz,
+                u32::from(iced),
+                number(site_core::fog::LIFETIME_MS)
+            )?
+            .run()
+            .await
+        };
+        if let Err(e) = wrote.await {
+            console_warn!("fastest page not kept: {e}");
+            SERVED.set((0, 0.0));
+        }
+    });
+}
+
+#[derive(Deserialize)]
+struct SpellRow {
+    id: f64,
+    began: f64,
+    last_pellet: f64,
+    pellets: f64,
+    most_g: f64,
+    clock: Option<f64>,
+    ghz: Option<f64>,
+    iced: Option<f64>,
+}
+
+/// The record of cold spells, read now. `None` when it cannot be read, which the page says
+/// rather than showing an empty record.
+pub async fn spells(env: &Env) -> Option<site_core::spells::Record> {
+    use site_core::spells::{Fastest, Record, SHOWN, Spell};
+    let read = async {
+        let db = db(env).await?;
+        let shown = number(u64::try_from(SHOWN).unwrap_or(48) + 1);
+        let answers = db
+            .batch(vec![
+                query!(
+                    &db,
+                    "SELECT id, began, last_pellet, pellets, most_g, clock, ghz, iced FROM spells ORDER BY id DESC LIMIT ?1",
+                    shown
+                )?,
+                db.prepare("SELECT at FROM since WHERE what = 'spells'"),
+            ])
+            .await?;
+        let rows = answers.first().map(worker::D1Result::results::<SpellRow>).transpose()?.unwrap_or_default();
+        let since = answers.get(1).map(worker::D1Result::results::<At>).transpose()?.and_then(|r| r.first().map(|a| whole(a.at)));
+        Ok::<_, Error>((since, rows))
+    };
+    match read.await {
+        Ok((since, rows)) => {
+            let newest: Vec<Spell> = rows
+                .iter()
+                .map(|r| Spell {
+                    number: whole(r.id),
+                    began: whole(r.began),
+                    last_pellet: whole(r.last_pellet),
+                    pellets: whole(r.pellets),
+                    most_g: r.most_g,
+                    fastest: r.clock.zip(r.ghz).map(|(clock, ghz)| Fastest { clock, ghz, on_ice: r.iced.is_some_and(|i| i > 0.0) }),
+                })
+                .collect();
+            Some(Record::from_newest(since, now_ms(), &newest))
+        }
+        Err(e) => {
+            console_warn!("cold spells unavailable: {e}");
+            None
+        }
+    }
 }

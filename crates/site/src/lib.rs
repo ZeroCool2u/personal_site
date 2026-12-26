@@ -240,7 +240,7 @@ fn search_page(v: &Visit) -> Result<Response> {
 }
 
 /// The dry ice in the site: how much, how long it will last, and why it behaves as it does.
-fn fog_doc(pool: &fog::Pool) -> Doc {
+fn fog_doc(pool: &fog::Pool, spells: Option<&site_core::spells::Record>) -> Doc {
     let mut doc = Doc::new("Dry ice", "/fog");
     doc.description = "There may be dry ice in this site. Anyone can add some.".into();
     doc = doc.para(fog::says(pool)).para(
@@ -251,14 +251,18 @@ fn fog_doc(pool: &fog::Pool) -> Doc {
     } else {
         doc.action("Drop a pellet in", "/fog", vec![("back".to_string(), "/fog".to_string())])
     };
-    doc.heading("Why it behaves like this").para(fog::HOW).links(vec![Link::new("Home", "/", "")])
+    let doc = doc.heading("Why it behaves like this").para(fog::HOW);
+    site_core::spells::add_to(doc, spells).links(vec![Link::new("Home", "/", "")])
 }
 
-fn fog_page(v: &Visit) -> Result<Response> {
-    let doc = fog_doc(&v.ctx.fog);
+/// The dry ice, and under it what earlier dry ice left behind: one line per cold spell.
+async fn fog_page(v: &Visit, env: &Env) -> Result<Response> {
+    let spells = state::spells(env).await;
+    let doc = fog_doc(&v.ctx.fog, spells.as_ref());
     if v.format == Format::Json {
         let mut value = doc.json(&v.ctx);
         value["dry_ice"] = fog::json(&v.ctx.fog, &v.ctx.origin);
+        value["cold_spells"] = site_core::spells::json(spells.as_ref());
         return respond(value.to_string(), 200, "/fog", v);
     }
     respond_doc(&doc, 200, v)
@@ -275,18 +279,24 @@ async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Resp
         let doc = Doc::new("Not dropped", "/fog").para("A great deal of dry ice has gone in during the last hour. Give it a while.");
         return respond_doc(&doc, 429, v);
     }
-    let dropped = match state::drop_pellet(env).await {
-        Ok(dropped) => dropped,
+    let went_in = match state::drop_pellet(env).await {
+        Ok(went_in) => went_in,
         Err(e) => {
             console_error!("pellet not stored: {e}");
             let doc = Doc::new("Not dropped", "/fog").para("The dry ice could not be reached just now. Try again in a minute.");
             return respond_doc(&doc, 503, v);
         }
     };
+    let dropped = went_in.is_some();
     v.ctx.fog = state::fog(env, true).await;
-    // If somebody's page had shut down and was asking for ice, this is some of it.
-    if dropped {
+    if let Some(at) = went_in {
+        // If somebody's page had shut down and was asking for ice, this is some of it.
         room::fed(env, site_core::fog::PELLET_G, &v.ctx.fog.ages_ms, v.ctx.fog.grams()).await;
+        // The cold spell under way is longer by this pellet, or a new one begins with it. The
+        // pellet is in whether or not that line could be written.
+        if let Err(e) = state::spell_fed(env, at, v.ctx.fog.grams()).await {
+            console_error!("cold spell not kept: {e}");
+        }
     }
     if v.format == Format::Html {
         let mut res = Response::empty()?.with_status(303);
@@ -647,6 +657,11 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     for (name, value) in processor::headers(cpu) {
         res.headers_mut().set(name, &value)?;
     }
+    // A page served while there is dry ice is part of what that cold spell did. A `HEAD`
+    // counts: the site invites a program to watch the processor on one.
+    if res.status_code() == 200 {
+        state::spell_served(env, ctx, &v.ctx.fog, cpu);
+    }
     // A page holding a speed on dry ice has earned a signed receipt, and says where it is.
     if let Some(slip) = processor::receipt(cpu) {
         res.headers_mut().append(
@@ -758,7 +773,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/search" => search_page(v),
             "/todo" => todo(v),
             "/duck" => duck(v),
-            "/fog" => fog_page(v),
+            "/fog" => fog_page(v, env).await,
             "/here" => room::here(v, env).await,
             "/plane" | "/plane/catch" | "/jump" => room::needs_post(v),
             "/random" => extras::random_page(v),

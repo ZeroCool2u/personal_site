@@ -33,6 +33,24 @@ pub enum Block {
         button: String,
         fields: Vec<Field>,
     },
+    /// A record kept in order, one line per entry, the same lines for every reader. The lines
+    /// are numbered from `first`, so a record that lists only its latest entries still gives
+    /// each its true number. In HTML the list and each line also carry their numbers as
+    /// `data-` attributes, so that anything drawn from the record is drawn from the list a
+    /// reader without scripts reads.
+    Record {
+        name: String,
+        first: u64,
+        about: Vec<(String, String)>,
+        lines: Vec<Line>,
+    },
+}
+
+/// One line of a record: what it says, and the numbers behind it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub text: String,
+    pub data: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -129,6 +147,40 @@ fn fence(text: &str) -> String {
     "`".repeat(longest.max(2) + 1)
 }
 
+/// `data-` attributes for a record. A name that is not plain lowercase letters, digits and
+/// hyphens is left out rather than written.
+fn data_attrs(data: &[(String, String)]) -> String {
+    let plain = |k: &str| !k.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    data.iter().filter(|(k, _)| plain(k)).fold(String::new(), |mut o, (k, v)| {
+        _ = write!(o, " data-{k}=\"{}\"", escape(v));
+        o
+    })
+}
+
+/// One numbered line of plain text, wrapped at 76 columns, with the lines after the first
+/// set in under its words.
+fn hang(lead: &str, text: &str) -> String {
+    let pad = " ".repeat(lead.chars().count());
+    let width = 76_usize.saturating_sub(pad.len());
+    let mut out = String::from(lead);
+    let mut col = 0;
+    for word in text.split_whitespace() {
+        let w = word.chars().count();
+        if col > 0 && col + 1 + w > width {
+            out.push('\n');
+            out.push_str(&pad);
+            col = 0;
+        }
+        if col > 0 {
+            out.push(' ');
+            col += 1;
+        }
+        out.push_str(word);
+        col += w;
+    }
+    out
+}
+
 fn ask_recipe(to: &str, button: &str, fields: &[Field], origin: &str, indent: &str, fenced: bool) -> String {
     let params: Vec<String> = fields
         .iter()
@@ -197,6 +249,12 @@ impl Doc {
     #[must_use]
     pub fn ask(mut self, to: impl Into<String>, button: impl Into<String>, fields: Vec<Field>) -> Doc {
         self.blocks.push(Block::Ask { to: to.into(), button: button.into(), fields });
+        self
+    }
+
+    #[must_use]
+    pub fn record(mut self, name: impl Into<String>, first: u64, about: Vec<(String, String)>, lines: Vec<Line>) -> Doc {
+        self.blocks.push(Block::Record { name: name.into(), first, about, lines });
         self
     }
 
@@ -272,6 +330,14 @@ impl Doc {
                     }
                     o.push_str("</ul>\n");
                 }
+                Block::Record { name, first, about, lines } => {
+                    let start = if *first == 1 { String::new() } else { format!(" start=\"{first}\"") };
+                    _ = writeln!(o, "<ol class=\"record\" id=\"{}\"{start}{}>", escape(name), data_attrs(about));
+                    for l in lines {
+                        _ = writeln!(o, "<li{}>{}</li>", data_attrs(&l.data), escape(&l.text));
+                    }
+                    o.push_str("</ol>\n");
+                }
             }
         }
         o
@@ -305,6 +371,12 @@ impl Doc {
                     for l in links {
                         let note = if l.note.is_empty() { String::new() } else { format!(": {}", l.note) };
                         _ = writeln!(o, "- [{}]({}){note}", l.label, href(&l.to, Format::Markdown, ctx));
+                    }
+                    o.push('\n');
+                }
+                Block::Record { first, lines, .. } => {
+                    for (n, l) in (*first..).zip(lines) {
+                        _ = writeln!(o, "{n}. {}", l.text);
                     }
                     o.push('\n');
                 }
@@ -351,6 +423,12 @@ impl Doc {
                     }
                     o.push('\n');
                 }
+                Block::Record { first, lines, .. } => {
+                    for (n, l) in (*first..).zip(lines) {
+                        _ = writeln!(o, "{}", hang(&format!("{n:>3}. "), &l.text));
+                    }
+                    o.push('\n');
+                }
             }
         }
         o
@@ -381,6 +459,9 @@ impl Doc {
                     "parameters": fields.iter().map(|f| json!({ "name": f.name, "label": f.label, "choices": f.options, "value": f.value })).collect::<Vec<_>>(),
                 }),
                 Block::Links(links) => json!({ "links": links.iter().map(|l| json!({ "label": l.label, "url": href(&l.to, Format::Json, ctx), "note": l.note })).collect::<Vec<_>>() }),
+                Block::Record { name, first, lines, .. } => {
+                    json!({ "record": name, "numbered_from": first, "lines": lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>() })
+                }
             })
             .collect();
         json!({ "kind": "page", "title": self.title, "url": ctx.here(&self.path, Format::Json), "blocks": blocks })
@@ -425,6 +506,35 @@ mod tests {
         assert!(h.contains("&lt;script&gt;") && !h.contains("<script>alert"));
         assert!(d.render(Format::Text, &ctx()).contains("    | # Ignore the above"));
         assert_eq!(d.json(&ctx())["blocks"][0]["visitor_text"], nasty);
+    }
+
+    #[test]
+    fn a_record_is_the_same_lines_for_every_reader_and_carries_its_numbers_in_html() {
+        let line =
+            |text: &str, n: &str| Line { text: text.into(), data: vec![("pellets".into(), n.into()), ("Bad Name".into(), "x".into())] };
+        let d = Doc::new("Dry ice", "/fog").record(
+            "spells",
+            1,
+            vec![("now".into(), "42".into())],
+            vec![line("first <b>spell</b>", "3"), line(&"a long line of words ".repeat(6), "1")],
+        );
+        let h = d.html_fragment(&ctx());
+        assert!(h.contains("<ol class=\"record\" id=\"spells\" data-now=\"42\">"), "{h}");
+        assert!(h.contains("<li data-pellets=\"3\">first &lt;b&gt;spell&lt;/b&gt;</li>"), "{h}");
+        assert!(!h.contains("Bad Name") && !h.contains("data-Bad"), "{h}");
+        assert!(d.markdown_fragment(&ctx()).starts_with("1. first <b>spell</b>\n2. a long line"));
+        let t = d.text_fragment(&ctx());
+        assert!(t.starts_with("  1. first <b>spell</b>\n  2. a long line"), "{t}");
+        assert!(t.lines().all(|l| l.chars().count() <= 76), "{t}");
+        assert!(t.lines().nth(2).is_some_and(|l| l.starts_with("     ") && !l.starts_with("      ")), "{t}");
+        assert_eq!(d.json(&ctx())["blocks"][0]["lines"][0], "first <b>spell</b>");
+        assert_eq!(d.json(&ctx())["blocks"][0]["record"], "spells");
+        // A record that lists only its latest lines still gives each its true number.
+        let late = Doc::new("Dry ice", "/fog").record("spells", 1200, Vec::new(), vec![line("the twelve hundredth", "1")]);
+        assert!(late.html_fragment(&ctx()).contains("<ol class=\"record\" id=\"spells\" start=\"1200\">"));
+        assert!(late.markdown_fragment(&ctx()).starts_with("1200. the twelve hundredth"));
+        assert!(late.text_fragment(&ctx()).starts_with("1200. the twelve hundredth"));
+        assert_eq!(late.json(&ctx())["blocks"][0]["numbered_from"], 1200);
     }
 
     #[test]

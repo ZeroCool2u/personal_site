@@ -173,7 +173,7 @@ fn llms(origin: &str) -> String {
     o.push_str("## Dry ice\n\n");
     _ = write!(
         o,
-        "- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included.\n\n"
+        "- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included. The same page keeps one line for each cold spell, which is the stretch from a pellet going into a dry pot until the last one has gone: how long it lasted, how many pellets went in, the most the pot held and the fastest page served meanwhile. Nothing about who. The same lines are numbers at {origin}/fog.json under `cold_spells`.\n\n"
     );
     o.push_str("## The processor\n\n");
     {

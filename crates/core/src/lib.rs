@@ -23,4 +23,5 @@ pub mod range;
 pub mod receipt;
 pub mod relay;
 pub mod search;
+pub mod spells;
 pub mod world;
