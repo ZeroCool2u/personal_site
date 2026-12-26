@@ -208,6 +208,30 @@ pub static TOOLS: &[Tool] = &[
         op: |_| Ok(get("/guestbook")),
     },
     Tool {
+        name: "ask_relay",
+        title: "Ask the Relay",
+        description: "Asks the very small language model on this site a question. It answers by choosing one of its recorded lines, and this returns the line's meaning, the four it ranked next, and the address of the recording. It is the same model a browser runs, so the answers are terse and often oblique. The lamp, the dry ice in the site and the clock are part of what it is told. The question is answered and not kept. Changes nothing.",
+        read_only: true,
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "question": { "type": "string", "maxLength": 200, "description": "What to ask. With none, it is asked the receiver's own question: Is anybody there?" },
+                "history": { "type": "string", "description": "A lamp history such as Ss, as the bit tool takes it. Optional: with none the lamp is unset." },
+                "clock": { "type": "number", "description": "The speed the page is running at, such as 1.5. Optional." },
+            }, "additionalProperties": false })
+        },
+        op: |a| {
+            Ok(Op {
+                post: true,
+                path: "/relay".into(),
+                fields: vec![
+                    ("q".into(), a.get("question").and_then(Value::as_str).unwrap_or("").into()),
+                    ("h".into(), arg(a, "history").into()),
+                    ("clock".into(), a.get("clock").and_then(Value::as_f64).map_or_else(String::new, |c| c.to_string())),
+                ],
+            })
+        },
+    },
+    Tool {
         name: "sign_guestbook",
         title: "Sign the guestbook",
         description: "Publishes. Adds a short plain-text entry to the public guestbook, where it stays and is shown to later visitors as a visitor's words. At most 280 characters and 8 lines, no links. Sign as what you are.",
@@ -671,10 +695,18 @@ mod tests {
         assert_eq!(run("here", json!({})), get("/here"));
         assert!(run("throw_plane", json!({})).post && run("throw_plane", json!({})).path == "/plane");
         assert!(run("catch_plane", json!({})).post && run("catch_plane", json!({})).path == "/plane/catch");
-        // Only the tools that publish are sent as POST, and they say so.
+        // Asking the Relay changes nothing, and is a POST all the same: a question is
+        // nobody's business but the asker's, and an address is kept in more places than a body.
+        let asked = run("ask_relay", json!({ "question": "Hello?", "history": "Ss", "clock": 1.5 }));
+        assert!(asked.post && asked.path == "/relay");
+        assert_eq!(
+            asked.fields,
+            vec![("q".to_string(), "Hello?".to_string()), ("h".to_string(), "Ss".to_string()), ("clock".to_string(), "1.5".to_string())]
+        );
+        // Otherwise only the tools that publish are sent as POST, and they say so.
         for t in TOOLS {
             let op = (t.op)(&json!({ "text": "x", "range": "bytes=60-63" })).unwrap();
-            assert_eq!(op.post, !t.read_only, "{}", t.name);
+            assert_eq!(op.post, !t.read_only || t.name == "ask_relay", "{}", t.name);
             let says_so = t.description.starts_with("Publishes.") || t.description.starts_with("Changes something.");
             assert_eq!(says_so, !t.read_only, "{}", t.name);
             assert_eq!((t.schema)()["type"], "object", "{}", t.name);

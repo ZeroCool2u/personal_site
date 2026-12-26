@@ -14,6 +14,93 @@ pub const LINES: &str = env!("SITE_RELAY_LINES");
 pub const WEIGHTS: &str = env!("SITE_RELAY_WEIGHTS");
 pub const ENGINE: &str = env!("SITE_RELAY_ENGINE");
 
+/// What the Relay said to a question: the recording it chose and the four it nearly chose.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reply {
+    /// The question as it was put to the model: what was asked, or the receiver's own
+    /// question when nothing was.
+    pub question: String,
+    /// What the model was told about the site before it answered.
+    pub lamp: &'static str,
+    pub fog: &'static str,
+    pub soap: &'static str,
+    pub clock: &'static str,
+    /// The five recordings it ranked highest, the first being its answer.
+    pub ranked: Vec<Said>,
+}
+
+/// One recording as the Relay ranked it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Said {
+    pub channel: u16,
+    pub meaning: String,
+    /// The recording's file, under `/llm/audio/`.
+    pub media: String,
+    /// How likely the model thought it, from 0 to 1.
+    pub chance: f64,
+}
+
+std::thread_local! {
+    /// The model, loaded once: the same four files the browser's receiver fetches, built
+    /// into the site so that a reader with no browser can ask too.
+    static LOADED: Option<(relay_core::Relay, std::cell::RefCell<relay_core::Workspace>)> = {
+        relay_core::Relay::load(
+            include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../llm/receiver/", env!("SITE_RELAY_WEIGHTS"))),
+            include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../llm/receiver/vocab.json")),
+            include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../llm/receiver/oov_map.json")),
+            include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../llm/receiver/utterances.json")),
+        )
+        .ok()
+        .map(|relay| {
+            let room = std::cell::RefCell::new(relay.workspace());
+            (relay, room)
+        })
+    };
+}
+
+/// Ask the Relay. The model is the one in the browser's receiver and so is its answer;
+/// only the place it runs is different. `lamp` is the bit if it has been set either way,
+/// `ice_g` the dry ice in the site, and `clock` the speed the page is running at.
+///
+/// # Errors
+///
+/// When the model could not be loaded, or would not score the question.
+pub fn ask(question: &str, lamp: Option<bool>, ice_g: f64, soap: bool, clock: f32) -> Result<Reply, String> {
+    use relay_core::{Clock, Fog, Lamp, PageState, Soap};
+    // What was sent is made ready by the engine's authors' own function, which does to it
+    // exactly what the browser's receiver does to what is typed. Trimming or cutting it
+    // here first would be a second opinion about what a question is, and the two differ.
+    let question = relay_core::submitted_question(question);
+    let state = PageState {
+        lamp: match lamp {
+            Some(true) => Lamp::On,
+            Some(false) => Lamp::Off,
+            None => Lamp::Unknown,
+        },
+        fog: Fog::from_grams(ice_g),
+        soap: if soap { Soap::On } else { Soap::Off },
+        clock: Clock::from_multiplier(clock),
+    };
+    LOADED.with(|engine| {
+        let (relay, room) = engine.as_ref().ok_or("the model could not be loaded")?;
+        let ranked = relay.ask_with(&question, state, 5, &mut room.borrow_mut()).map_err(|e| e.to_string())?;
+        Ok(Reply {
+            question: question.clone(),
+            // In the site's own words; the model's name for "not set either way" is a letter.
+            lamp: match lamp {
+                Some(true) => "on",
+                Some(false) => "off",
+                None => "unset",
+            },
+            fog: state.fog.as_str(),
+            // Soap needs fog to sit on; the model is told what there actually is.
+            soap: state.effective_soap().as_str(),
+            clock: state.clock.as_str(),
+            ranked: ranked.into_iter().map(|r| Said { channel: r.channel, meaning: r.meaning, media: r.media, chance: r.prob }).collect(),
+        })
+    })
+}
+
 /// The marker a page carries where the receiver goes.
 pub const MARKER: &str = "{{live:relay}}";
 
@@ -44,7 +131,7 @@ pub fn says(origin: &str, markdown: bool) -> String {
     [
         format!("In a browser there is a receiver here. Its dial tunes through {LINES} recordings, each drawn as a waveform with what it means written under it. Typing a question asks a language model of about 590,000 parameters, which runs in the page: in one voice it chooses a whole recording, in the other it makes up a sentence a word at a time. Nothing typed leaves the page."),
         String::new(),
-        "A program cannot turn the dial, but it can read what the receiver reads:".to_string(),
+        format!("A program can ask it too: POST a question to {origin}/relay as `q` and the site runs the same model and answers with the recording it chose. The question is answered and not kept. A program cannot turn the dial, but it can read what the receiver reads:").replace('`', if markdown { "`" } else { "" }),
         String::new(),
         file("utterances.json", &format!("The {LINES} recordings and what each one means")),
         file("vocab.json", "The model's vocabulary"),
@@ -68,7 +155,7 @@ pub fn says_home(origin: &str, relay: &str, markdown: bool) -> String {
     [
         format!("In a browser there is a small receiver here. Ask it a question by typing or by speaking, and a very small language model picks one of {LINES} recordings and plays it in reply. The dial and its other voice are on {page}."),
         String::new(),
-        "A program cannot ask it, but it can read what the receiver reads:".to_string(),
+        format!("A program can ask it too: POST a question to {origin}/relay as `q` and the site runs the same model and answers with the recording it chose. The question is answered and not kept. These are the files the receiver reads:").replace('`', if markdown { "`" } else { "" }),
         String::new(),
         file("utterances.json", &format!("The {LINES} recordings and what each one means")),
         file("vocab.json", "The model's vocabulary"),
@@ -83,6 +170,48 @@ pub fn says_home(origin: &str, relay: &str, markdown: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reader_without_a_browser_gets_the_receivers_own_answer() {
+        // With nothing typed and nothing set, the browser's receiver plays channel 112, and
+        // ranks 34, 109, 5 and 63 after it. The site's copy of the model has to agree.
+        let reply = ask("", None, 0.0, false, 1.0).unwrap();
+        assert_eq!(reply.question, "Is anybody there?");
+        assert_eq!(reply.ranked.iter().map(|r| r.channel).collect::<Vec<_>>(), [112, 34, 109, 5, 63]);
+        assert_eq!(reply.ranked[0].meaning, "We are still here.");
+        assert!(reply.ranked[0].media.starts_with("theboard_") && reply.ranked[0].chance > 0.5);
+        let sum: f64 = reply.ranked.iter().map(|r| r.chance).sum();
+        assert!(sum <= 1.0 + 1e-9, "five of 121 chances cannot come to more than all of them");
+        assert_eq!(ask("   ", None, 0.0, false, 1.0).unwrap(), reply, "blank is nothing typed");
+    }
+
+    #[test]
+    fn what_the_site_is_like_is_part_of_the_question() {
+        let quiet = ask("Hello!", None, 0.0, false, 1.0).unwrap();
+        assert_eq!((quiet.lamp, quiet.fog, quiet.soap, quiet.clock), ("unset", "clear", "off", "stock"));
+        // Soap has nothing to sit on in clear air, so the model is not told there is any.
+        assert_eq!(ask("Hello!", None, 0.0, true, 1.0).unwrap().soap, "off");
+        let busy = ask("Hello!", Some(true), 400.0, true, 3.0).unwrap();
+        assert_eq!((busy.lamp, busy.soap), ("on", "on"));
+        assert_ne!((busy.fog, busy.clock), (quiet.fog, quiet.clock));
+        // A very long question is cut where the receiver cuts it, not refused.
+        assert!(ask(&"why ".repeat(500), None, 0.0, false, 1.0).unwrap().question.encode_utf16().count() <= 200);
+    }
+
+    #[test]
+    fn a_question_is_made_ready_the_way_the_receiver_does_it() {
+        // A browser trims a byte-order mark; Rust's own trim does not, and the model then
+        // answers a different question. Found in review: this must say what the browser says.
+        let plain = ask("Hello!", None, 0.0, false, 1.0).unwrap();
+        let marked = ask("\u{feff}\nHello!", None, 0.0, false, 1.0).unwrap();
+        assert_eq!(marked.question, "Hello!");
+        assert_eq!(marked.ranked, plain.ranked);
+        assert_eq!(plain.ranked[0].channel, 5, "{}", plain.ranked[0].meaning);
+        // The limit is counted the way a browser counts, in UTF-16 units: a hundred emoji
+        // are two hundred of them, so nothing after them is asked.
+        let crowded = ask(&format!("{}Hello!", "\u{1f600}".repeat(100)), None, 0.0, false, 1.0).unwrap();
+        assert!(!crowded.question.contains("Hello"));
+    }
 
     #[test]
     fn the_speech_model_is_sized_from_the_mount_or_not_at_all() {

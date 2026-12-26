@@ -66,7 +66,7 @@ These are the owner's assignments, not suggestions.
 | `crates/site` | The Worker: routing, D1, headers, and the room (one Durable Object holding every open window's WebSocket). |
 | `crates/fog` | The dry-ice fog: a heavy-gas simulation for the browser. Its look belongs to its author. |
 | `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `sound.js`, `fog.js`, `soap.js` are their designer's and go in unchanged. |
-| `llm/` | The Relay: a small language model and its receiver. See above before touching it. |
+| `llm/` | The Relay: a small language model and its receiver. See above before touching it. `llm/relay_core/` is its authors' Rust engine, with its own manifest; the site depends on it by path so that a program can ask the same model (`POST /relay`), and edits nothing in it. |
 | `scripts/build-rust.sh` | Builds everything and stages the browser files under `public/` (those copies are not in git). |
 
 Markers in a page's Markdown are filled in when it is served: `{{live:lamp}}`,
@@ -103,6 +103,12 @@ If you change behaviour, keep the claim true or change the claim in the same com
   question. A speech model, when one is released, is staged the same way as the audio
   (`LLM_SPEECH_DIR`: its own folder and manifest, outside git, one file at most 25 MiB)
   and is downloaded only by a visitor who chooses it, after being told its size.
+- **A question put to the Relay is made ready by its authors' function and no other**
+  (`relay_core::submitted_question`). Trimming or cutting it first gives a different
+  question from the one a browser would ask, and a different answer.
+- **A receipt is never signed from memory.** The dry ice is read from the database at the
+  moment of signing, and if it cannot be read there is no receipt. The signing key is a
+  secret (`RECEIPT_KEY`); the draft's and the real site's are different keys.
 - There are a few things on the site for a curious program to find. Keep them working,
   and do not explain them in anything a visitor reads.
 

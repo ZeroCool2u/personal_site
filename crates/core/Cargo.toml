@@ -13,6 +13,7 @@ name = "site_core"
 [dependencies]
 base64 = "0.23.1"
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["zeroize"] }
+relay_core = { path = "../../llm/relay_core" }
 serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 zeroize = { version = "1", default-features = false }
