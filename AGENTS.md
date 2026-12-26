@@ -213,9 +213,7 @@ co-author trailers. One change per commit where that is practical.
   the same thing.
 - **The roofs before they are public.** The record of things on the draft holds what tests
   and the agents' own visits left; decide what of it stays.
-- On a roof's page Lighthouse lists one audit that does not move the score: the Take
-  shortcut in the drawing has a visible label its accessible name does not contain, under
-  the audit's emulated phone. Its designer's to fix.
+
 - The log is empty; its entries are the author's to write.
 - The page at `/route` is a plain list in the site's own type. How it should look is its
   designer's to decide.
