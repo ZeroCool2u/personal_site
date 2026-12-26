@@ -63,6 +63,8 @@ function layout(w,h,r){
   return {w,h,x,X,y,Y,b,m,near,far,sag};
 }
 
+function water(h,wide){return h*(wide? .696:.79);}
+
 // The far bank is cut once per resize. The nearest bricks, wires and birds
 // are separate so the camera can climb past the windows and follow the boots.
 function backdrop(layer,L,r,scale){
@@ -105,7 +107,7 @@ function backdrop(layer,L,r,scale){
   }
   // Behind the last spires even the ground goes away.
   const ocean=band>=4;
-  const river=h*(r.wide? .696:.79);
+  const river=water(h,r.wide);
   const tower=(x,y,s,c,kind)=>{
     at(x,y,s);
     if(kind===0){
@@ -1057,6 +1059,31 @@ function brush(t){
     }
     pop();
   }
+  // One loose stone makes it off the roof. The tug tries on a boot.
+  function skipStone({w,h,x,y},t){
+    const u=w*.505-27,v=water(h,true)+40;
+    if(t<.96){
+      for(let i=4;i>=0;i--){
+        const p=(t-.16-i*.022)/.72;
+        if(p<0||p>1)continue;
+        const a=lerp(x+16,u,p),b=lerp(y-14,v,p)-jump(p)*53;
+        if(i)dot(a,b,4-i*.6,gold);
+        else{halo(a,b,18,"#ffb047cb");dot(a,b,5,paper,ink,1.6);}
+      }
+    }
+    const p=sat((t-.88)/1.42);
+    if(!p||p===1)return;
+    const puff=go(p,0,.24);
+    for(let i=1;i<=4;i++)dot(u+i*5*p,v-20*i*p,(7-i)*jump(p),"#fff6ccab");
+    at(u+29*p,v-105*p,puff*(.56+.43*p),-.21*cos(9*p));
+    g.globalAlpha=1-go(p,.63,1);
+    for(let j=0;j<9;j++)dot(sin(j*3.4)*19,-j*9,11,blue+"44");
+    shape("M-21-67Q-33-86 0-77Q17-74 6-63L4-37Q4-24 24-22Q43-21 36-3Q20 4-21-2Q-27-4-21-19Z",
+      "#fff7cecc",paper,3);
+    oval(-7,-72,15,5,"#917682",paper,2);
+    line("M-23-11Q8-7 36-12","#cc9268",3);
+    pop();
+  }
   function paint(L,r,f){
     const {w,h,x,y,X,Y,b,m}=L;
     const {sec,life,dip,wave,back,echo,hit,flight,charge,step,pulses,paused}=f;
@@ -1190,9 +1217,12 @@ function brush(t){
       }
       mist(left,y,1,r.ice,sec);if(r.nextKey)mist(right,Y,-1,r.ice*.7,sec+.5);
     }
+    const stop=r.arrival==="balked"&&r.wide&&!step&&!f.sprint;
+    const skid=paused?1.39:sec;
+    if(stop)skipStone(L,skid);
     // A held stride loads the middle of the wire. The boots leave
     // separately, keep their own angular momentum and don't land in unison.
-    const impact=r.arrival==="landed"||r.arrival==="cross"||r.arrival==="fell";
+    const impact=r.arrival==="landed"||r.arrival==="short"||r.arrival==="cross"||r.arrival==="fell";
     for(let i=0;i<2;i++){
       const side=i*2-1;
       let px=b+side*24,py=y+2+i,angle=0,squash=1;
@@ -1210,6 +1240,14 @@ function brush(t){
           const bump=jump((sec-.19*i-travel)/.36);
           py-=bump*31;squash-=.3*sin(Math.PI*bump);
         }
+      }else if(stop&&skid<1.94){
+        const t=skid-(i?0:.11),lean=1-go(t,1.36,1.81);
+        const lurch=jump(t/.46);
+        px=lerp(px,x-(i?16:74),lean)+9*lurch;
+        // Rock on a heel. The other boot hops up behind to catch it.
+        angle=lean*((i?-.28:.16)+.27*sin(t*15)*Math.exp(-3*max(0,t)));
+        py-=abs(angle)*(i?24:32)+jump((t-1.36)/.45)*20;
+        if(!i)py-=23*lurch;
       }else if(hit>0)py-=hit*(i?10:5);
       if(step>0||flight>0){
         const p=step;
@@ -1229,7 +1267,14 @@ function brush(t){
       }
       const speed=abs(f.sprint),dir=f.sprint<0?-1:1;
       const stride=go(speed,.14,1),flurry=sin(stride*15+i*Math.PI);
-      if(speed){
+      if(speed&&dir===1&&r.wide){
+        // Wait for the landing page to say if the run cleared the gap.
+        const p=go(speed,.25,.99),spring=jump(speed/.43);
+        px=lerp(px,x-(i?16:74),p)-8*spring;
+        angle=.24*spring+(i?-.28:.16)*p;
+        py-=jump(p)*(i?28:12)+abs(angle)*24;
+        squash-=.34*spring;
+      }else if(speed){
         const spring=jump(speed/.28);
         const reach=dir===1?w-b+103:b+103;
         px=b+side*24+dir*(stride*reach-17*spring+flurry*25*jump(stride));
@@ -1281,21 +1326,12 @@ const skin=`
 #roof .r-go .r-press,#roof [hidden]{display:none}
 #roof .r-said{display:block;font: .92rem/1.44 var(--serif);background:#141d30;color:#fff2d0;padding:.65rem .85rem;border-top:1px solid #8a6b5d}
 #roof .r-said:empty{display:none}
-.r-street.prose :is(ul.links,form.act){margin:0 .6em .85em 0;display:inline-flex;align-items:baseline;gap:.4rem .85rem;
- padding:0;border:none;box-shadow:none;background:none;flex-wrap:wrap;vertical-align:middle;max-width:100%}
-.r-street.prose .links li{margin:0}
-.r-street.prose p{margin-bottom:.58em}
-.r-street.prose .acts{display:inline;overflow-wrap:anywhere}
-.r-street.prose .links a,.r-street.prose button{display:inline-flex;align-items:center;min-height:40px;
- font:600 .83rem/1.3 var(--mono);padding:.4rem .55rem;overflow-wrap:anywhere}
-.r-street.prose .links a{padding-inline:.14rem}
-.r-street.prose :is(form[action$="/run"],form[action$="/runback"]) button{background:var(--accent);color:var(--bg)}
 .y2k #roof canvas{filter:grayscale(1) sepia(1) saturate(2.4) hue-rotate(84deg)}
 .y2k #roof :is(.r-press span,.r-said){color:#d9ff96;border-color:#baff8f;background:#021e0f;box-shadow:none}
 @media(max-width:28rem){#roof .r-press span{padding:.4em .53em}#roof .r-press{padding-bottom:3.4%}}
 @media(forced-colors:active){#roof .r-press span{border:2px solid LinkText}}
 #roof .r-rail,#roof .r-steps{margin:0;max-width:none;border:0;border-radius:0;box-shadow:none}
-#roof .r-rail{display:grid;padding:0 6px 5px;background:linear-gradient(90deg,#251a29,#492837,#281a29);
+#roof .r-rail{padding-top:0;background:linear-gradient(90deg,#251a29,#492837,#281a29);
  border-top:2px solid #150e20}
 #roof .r-rail>*{min-width:0;display:flex;align-items:center;position:relative;flex-direction:column;padding:0;
  background:linear-gradient(#e6a960 1px,#7c4042 2px,#7c4042 7px,#190e1b 8px,#190e1b 10px,transparent 11px);
@@ -1318,9 +1354,15 @@ const skin=`
 #roof .r-steps{display:flex;align-items:stretch;justify-content:flex-end;flex-wrap:wrap;
  border-top:1px solid #996045;background:#1c1a2d}
 #roof .r-steps button{cursor:pointer;justify-content:center;appearance:none;touch-action:manipulation;
- font:bold .82rem/1.25 var(--mono);margin:0;border-radius:0;border:0;padding:.46rem .8rem;
+ font:bold .82rem/1.08 var(--mono);margin:0;border-radius:0;border:0;padding:.46rem .8rem;
  color:#ffe29c;background:transparent;min-height:44px;box-shadow:none;max-width:100%}
-#roof .r-steps .r-take{color:#b2f3df;flex:1 1 8em}
+#roof .r-steps :is(.r-inn,.r-take,.r-hang){display:block}
+@container (max-width:30rem){
+ #roof .r-steps .r-hang span,#roof .r-steps:has(.r-hang) .r-inn span{display:none}
+ #roof .r-steps .r-take{padding-inline:.14rem}
+}
+@container (max-width:21rem){#roof .r-steps .r-take span{display:none}}
+#roof .r-steps .r-take{color:#b2f3df;flex:1 1 0;min-width:0;text-wrap:balance}
 #roof .r-steps .r-inn[aria-pressed=true],#roof .r-steps .r-dash:first-child{margin-right:auto}
 #roof .r-steps .r-hang{color:#b2f3df;margin-right:auto}
 #roof .r-steps .r-inn[aria-pressed=true]{color:#edbd91}
@@ -1437,17 +1479,14 @@ function street(el){
       if(!item.does){item.a.click();return;}
       play(e,index);
     };
-    hung.push({index,peg,digits:String(home).length});
+    hung.push({index,peg});
     rail.append(peg);
   }
   function arrange(){
-    if(n!==1)return;
-    const digits=max(3,...hung.map(h=>h.digits));
-    const em=parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const width=max(46,(digits*.49+.86)*em);
-    const columns=[12,6,4,3,2,1].find(i=>el.clientWidth-12>=i*width)||1;
-    rail.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";
-    const total=columns*max(1,Math.ceil(hung.length/columns));
+    if(n!==1||!rail.isConnected)return;
+    // Read the grid that CSS already laid out. Fill only the unused hooks.
+    const columns=getComputedStyle(rail).gridTemplateColumns.split(" ").length;
+    const total=min(12,columns*max(1,Math.ceil(hung.length/columns)));
     while(rail.childElementCount>total)rail.lastChild.remove();
     while(rail.childElementCount<total){
       const empty=document.createElement("span");
@@ -1470,27 +1509,37 @@ function street(el){
   };
   const inn=people.findIndex(o=>Number(o.id)===1);
   const returnBell=control("r-inn","Ring the bell");
+  caption(returnBell,returnBell.textContent);
   returnBell.onclick=e=>play(e,inn);
   const take=control("r-take","");
-  function legs(key,dir,label,wide){
+  // Keep the complete name when only the verb fits between the two runs.
+  function caption(node,label){
+    const tail=document.createElement("span");
+    const first=label.split(" ",1)[0];
+    tail.textContent=label.slice(first.length);
+    node.replaceChildren(first,tail);
+    node.setAttribute("aria-label",label);
+  }
+  function legs(key,dir,label){
     const source=original(key);
     if(!source)return;
     const button=control("r-dash",label);
-    if(wide)button.classList.add("r-stretch");
+    if(dir>0&&r.wide)button.classList.add("r-stretch");
     button.onclick=()=>race(dir,source);
     bar.append(button);
   }
-  legs("runback",-1,"← Run back",data.back?.wide);
+  legs("runback",-1,"← Run back");
   if(n===1&&data.hand){
     const source=original("put");
     if(source){
       const hang=control("r-hang",source.textContent.replace(/^Put (.+) down$/, "Hang $1"));
+      caption(hang,hang.textContent);
       hang.onclick=()=>source.click();
       bar.append(hang);
     }
   }
   bar.append(returnBell,take);
-  legs("run",1,"Run →",r.wide);
+  legs("run",1,"Run →");
   function highlight(i,item){
     if(i!==inn)rail.classList.remove("r-knock");
     for(const h of hung)h.peg.setAttribute("aria-pressed",String(h.index===i));
@@ -1499,9 +1548,8 @@ function street(el){
     const source=item&&original("take",item.id);
     take.hidden=!source;
     if(source){
-      take.textContent=source.textContent;
+      caption(take,source.textContent);
       if(!item.its_own&&item.from)take.setAttribute("aria-label",source.textContent+" from roof "+item.from);
-      else take.removeAttribute("aria-label");
       take.onclick=()=>source.click();
     }
   }
@@ -1549,6 +1597,7 @@ function street(el){
     }catch{}
   }
   function draw(){
+    if(sending&&scene.classList.contains("r-go"))return;
     const t=now(),quiet=reduce.matches;
     el.classList.toggle("r-ice",r.ice>0);
     const sec=quiet?6:min(5,t-zero);
@@ -1789,11 +1838,15 @@ function street(el){
   // Only decorate the page after a complete first paint.
   resize();
   document.head.append(style);
-  el.append(scene);
+  if(n===1){
+    const digits=el.querySelector(".r-slots")?.style.getPropertyValue("--digits");
+    rail.style.setProperty("--digits",digits||String(max(1,...hung.map(h=>h.peg.lastChild.textContent.length))));
+  }
+  el.replaceChildren(scene);
   if(n===1)el.append(rail);
   if(bar.querySelector("button:not([hidden])"))el.append(bar);
   el.append(said);
-  host.classList.add("r-street");el.classList.add("r-window");
+  el.classList.add("r-window");arrange();
   const ages=document.querySelector(".fog[data-ages]")?.dataset.ages;
   if(ages)ice(ages.split(",").map(Number));
   const did=new URL(location.href).searchParams.get("do");
@@ -1867,4 +1920,7 @@ function effects(){
   return {arm,hit,pluck,reply};
 }
 const mount=document.getElementById("roof");
-if(mount)street(mount);
+if(mount){
+  try{street(mount);}
+  finally{if(!mount.classList.contains("r-window"))mount.remove();}
+}

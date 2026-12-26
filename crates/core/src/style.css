@@ -722,3 +722,37 @@ main>h1:first-child{margin-top:1.12rem}
   clip-path:polygon(0 100%,0 46%,7% 46%,7% 24%,12% 24%,12% 53%,21% 53%,21% 27%,25% 27%,25% 14%,27% 1%,29% 14%,29% 27%,32% 27%,32% 45%,41% 45%,41% 73%,64% 73%,64% 29%,69% 29%,69% 51%,74% 51%,74% 22%,84% 22%,84% 56%,93% 56%,93% 17%,100% 17%,100% 100%)}
  .lamp-line:has(~ .flyway[data-crossing]):has(.lamp.on)::after{--pane:#ffd479}
 }
+
+/* The night porter. The waiting picture and the canvas have one frame.
+   One slot per returned thing lets the first roof measure its own rail. */
+#roof .r-slots{display:none}
+@media screen and (scripting:enabled){
+/* A frosted roof also gets two rows above the scene, independently
+   of the drawing. Match the cooling strip and the soap/pause row. */
+.fog[data-ages]~.wrap:has(#roof) .bench:has(.cpu-idle[data-pot]){
+  &:not(:has(.cool-strip))::before{
+    content:"";order:1;flex:0 0 100%;height:calc(2.88rem + 2px);
+    @media(max-width:32rem){height:calc(2.681rem + 2px)}
+    @media(max-width:23rem){height:calc(2.537rem + 2px)}
+  }
+  &:not(:has(button.mist-hold:not([data-sound])))::after{
+    content:"";order:2;flex:0 0 100%;height:calc(1.6rem + 2px)}
+}
+#roof[data-roof]{container-type:inline-size;margin:0 0 .9rem}
+#roof:not(.r-window)::before,#roof.r-window>div:first-child>canvas{
+ display:block;width:100%;height:clamp(54.2222cqi,min(120px + 43cqi,170px + 30cqi,225px + 18.5cqi),82.609cqi)}
+#roof:not(.r-window)::before{content:""}
+#roof:not(.r-window)::after{display:block;content:"";height:45px}
+#roof :is(.r-slots,.r-rail){display:grid;padding:2px 6px 5px;min-height:28px;
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,max(8.33%,48px,.86rem + var(--digits)*.49rem)),1fr))}
+#roof .r-slots>i,#roof .r-peg{min-height:calc(67px + 1.036rem)}
+.prose:has(>[data-roof]) :is(ul.links,form.act){margin:0 .6em .85em 0;display:inline-flex;align-items:baseline;gap:.4rem .85rem;
+ padding:0;border:none;box-shadow:none;background:none;flex-wrap:wrap;vertical-align:middle;max-width:100%}
+.prose:has(>[data-roof]) .links li{margin:0}
+.prose:has(>[data-roof]) p{margin-bottom:.58em}
+.prose:has(>[data-roof]) .acts{display:inline;overflow-wrap:anywhere}
+.prose:has(>[data-roof]) .links a,.prose:has(>[data-roof]) button{display:inline-flex;align-items:center;min-height:40px;
+ font:600 .83rem/1.3 var(--mono);padding:.4rem .55rem;overflow-wrap:anywhere}
+.prose:has(>[data-roof]) .links a{padding-inline:.14rem}
+.prose:has(>[data-roof]) :is(form[action$="/run"],form[action$="/runback"]) button{background:var(--accent);color:var(--bg)}
+}

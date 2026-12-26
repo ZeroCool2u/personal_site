@@ -1245,7 +1245,16 @@ pub fn drawing(view: &View, lamp: &str) -> String {
         "hand": carried.map(|t| json!({ "key": t.key, "tags": t.tags })), "next": next,
         "lamp": lamp, "just": view.just.map(Just::name), "lost": lost,
     });
-    format!("<div id=\"roof\" data-roof=\"{}\"></div>\n", crate::html::escape(&scene.to_string()))
+    // Let the first layout wrap the hooks in the same grid as the drawing.
+    let rail = if n == 1 {
+        let hooks = view.here.iter().filter(|l| !l.its_own);
+        let digits = hooks.clone().map(|l| l.id.to_string().len()).max().unwrap_or(1);
+        let slots = "<i></i>".repeat(hooks.count());
+        format!("<div class=\"r-slots\" aria-hidden=\"true\" style=\"--digits:{digits}\">{slots}</div>")
+    } else {
+        String::new()
+    };
+    format!("<div id=\"roof\" data-roof=\"{}\">{rail}</div>\n", crate::html::escape(&scene.to_string()))
 }
 
 /// The same roof as numbers and words, for a program and for whatever draws it.

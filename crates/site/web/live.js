@@ -148,6 +148,7 @@ const look = new URL("look.js" + new URL(import.meta.url).search, import.meta.ur
 // Let the crossing hear the first roll call, even on a cold cache.
 const views = [import(look)];
 if (/^\/roof(?:\/\d+)?$/.test(here) && document.getElementById("roof")) {
-  views.push(import(new URL("roof.js" + new URL(import.meta.url).search, import.meta.url)));
+  views.push(import(new URL("roof.js" + new URL(import.meta.url).search, import.meta.url))
+    .catch(() => document.getElementById("roof")?.remove()));
 }
 Promise.allSettled(views).then(connect);
