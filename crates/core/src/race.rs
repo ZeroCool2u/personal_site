@@ -136,7 +136,7 @@ pub fn doc(r: &Race) -> Doc {
         ))
         .record("race", 1, vec![("rate".to_string(), r.rate().to_string()), ("baud".to_string(), r.baud.to_string())], lanes(r))
         .para(result(r))
-        .para("The sizes above are of the two as they would be sent now, and weighing them here did not count as reading them. In a browser the two are then fetched as they are and played into two lanes at that speed, so the race can be watched. Those two fetches are readings, and the page's counter says so.");
+        .para("The sizes above are of the two as the next reader of the page would be sent them, and weighing them did not count as reading them. In a browser the same two are sent with the numbers, in one answer, and played into two lanes at that speed, so the race can be watched.");
     let mut links: Vec<Link> = dialup::SPEEDS
         .iter()
         .filter(|(baud, _)| *baud != r.baud)
@@ -164,10 +164,20 @@ pub fn no_such(pages: &[(String, String)]) -> Doc {
         .links(pages.iter().map(|(title, path)| Link::new(format!("Race {title}"), format!("/race?page={path}"), "")).collect())
 }
 
-/// The same race as numbers, for a program.
+/// The same race as numbers, for a program. With `texts`, each lane also carries the edition
+/// that was weighed, which is how a browser plays exactly what the numbers are of.
 #[must_use]
-pub fn json(r: &Race, origin: &str) -> Value {
+pub fn json(r: &Race, origin: &str, texts: Option<(&str, &str)>) -> Value {
     let (full, lean) = r.sources();
+    let mut value = numbers(r, origin, &full, &lean);
+    if let Some((as_it_is, optimised)) = texts {
+        value["lanes"][0]["text"] = json!(as_it_is);
+        value["lanes"][1]["text"] = json!(optimised);
+    }
+    value
+}
+
+fn numbers(r: &Race, origin: &str, full: &str, lean: &str) -> Value {
     json!({
         "page": r.path,
         "baud": r.baud,
@@ -271,7 +281,10 @@ mod tests {
             assert!(html.contains(&format!("href=\"/race?page=/colophon&amp;speed={speed}\"")), "{speed}: {html}");
         }
         assert!(!html.contains("speed=2400"), "the speed it is running at is not offered again");
-        let j = json(&r, "https://example.test");
+        let j = json(&r, "https://example.test", None);
+        assert_eq!(j["lanes"][0]["text"], Value::Null, "the editions are sent only when asked for");
+        let with = json(&r, "https://example.test", Some(("as it is\n", "optimised\n")));
+        assert_eq!((&with["lanes"][0]["text"], &with["lanes"][1]["text"]), (&json!("as it is\n"), &json!("optimised\n")));
         assert_eq!(j["lanes"][1]["url"], "https://example.test/colophon.txt?lean=1");
         assert_eq!(j["margin_milliseconds"], 229);
         assert_eq!(j["saved_line"], "This page weighs 7,552 bytes, counting this sentence.");

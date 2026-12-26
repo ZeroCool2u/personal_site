@@ -350,10 +350,11 @@ async fn race_page(v: &Visit, env: &Env, ctx: &Context) -> Result<Response> {
         return respond_doc(&race::no_such(&pages), 404, v);
     };
     let baud = v.query.get("speed").and_then(|s| site_core::dialup::parse(s)).unwrap_or(race::DEFAULT_BAUD);
-    // The reader's two fetches would be the next two readings of the page.
-    let seen = state::peek(env, page.id).await;
-    let full = text_edition(v, env, ctx, page, false, seen.map(|n| n + 1)).await?;
-    let lean = text_edition(v, env, ctx, page, true, seen.map(|n| n + 2)).await?;
+    // Both are put together for the same reader at the same moment: the next one to read the
+    // page. So the two differ by what optimising the page does, and by nothing else.
+    let seen = state::peek(env, page.id).await.map(|n| n + 1);
+    let full = text_edition(v, env, ctx, page, false, seen).await?;
+    let lean = text_edition(v, env, ctx, page, true, seen).await?;
     let race = Race {
         title: page.title.to_string(),
         path: page.path(),
@@ -365,8 +366,13 @@ async fn race_page(v: &Visit, env: &Env, ctx: &Context) -> Result<Response> {
     let doc = race::doc(&race);
     if v.format == Format::Json {
         let mut value = doc.json(&v.ctx);
-        value["race"] = race::json(&race, &v.ctx.origin);
-        return respond(value.to_string(), 200, "/race", v);
+        // A browser asks for the two editions with the numbers, in the one answer, so that
+        // what it plays is exactly what was weighed.
+        let texts = v.query.contains_key("lanes").then_some((full.as_str(), lean.as_str()));
+        value["race"] = race::json(&race, &v.ctx.origin, texts);
+        let mut res = respond(value.to_string(), 200, "/race", v)?;
+        res.headers_mut().set("cache-control", "no-store")?;
+        return Ok(res);
     }
     respond_doc(&doc, 200, v)
 }
@@ -431,12 +437,17 @@ async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Resp
     let dropped = went_in.is_some();
     v.ctx.fog = state::fog(env, true).await;
     if let Some(at) = went_in {
-        // If somebody's page had shut down and was asking for ice, this is some of it.
-        room::fed(env, site_core::fog::PELLET_G, &v.ctx.fog.ages_ms, v.ctx.fog.grams()).await;
-        // The cold spell under way is longer by this pellet, or a new one begins with it. The
-        // pellet is in whether or not that line could be written.
-        if let Err(e) = state::spell_fed(env, at, v.ctx.fog.grams()).await {
+        // The cold spell under way is longer by this pellet, or a new one begins with it. It is
+        // written before anybody is told, so that a page served a moment later finds its line.
+        // A pot that has just taken a pellet holds at least a pellet, whatever a slow or a
+        // failed reading of it says. The pellet is in whether or not the line could be written.
+        if let Err(e) = state::spell_fed(env, at, v.ctx.fog.grams().max(site_core::fog::PELLET_G)).await {
             console_error!("cold spell not kept: {e}");
+        }
+        // If somebody's page had shut down and was asking for ice, this is some of it. A pot
+        // that could not be read just now is not announced to the open windows as empty.
+        if !v.ctx.fog.is_empty() {
+            room::fed(env, site_core::fog::PELLET_G, &v.ctx.fog.ages_ms, v.ctx.fog.grams()).await;
         }
     }
     if v.format == Format::Html {
@@ -637,7 +648,11 @@ async fn finish(mut res: Response, v: &Visit) -> Result<Response> {
             // A page in the menu can be raced against its optimised self, and says where.
             let raceable = status == 200 && v.method != Method::Post && world::listed().any(|p| p.path() == v.path);
             match (v.format, raceable) {
-                (Format::Html, true) => audit::weigh_with_race(&body, v.format, &relative, lean, &format!("/race?page={}", v.path)),
+                (Format::Html, true) => {
+                    // The 2001 edition comes along to the race, as it does everywhere else.
+                    let theme = if v.query.get("theme").map(String::as_str) == Some("2001") { "&theme=2001" } else { "" };
+                    audit::weigh_with_race(&body, v.format, &relative, lean, &format!("/race?page={}{theme}", v.path))
+                }
                 (Format::Markdown, true) => {
                     audit::weigh_with_race(&body, v.format, &here, lean, &format!("{}/race.md?page={}", v.ctx.origin, v.path))
                 }
@@ -731,7 +746,13 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             origin,
             visits: None,
             clock: clock::parse(query.get("clock").map(String::as_str)),
-            fog: if plugs.database { fog::Pool::default() } else { state::fog(&env, query.contains_key("fresh")).await },
+            // The dry-ice page reads the pot afresh, so that what it says of the pot and what it
+            // says of the spell under way are of the same moment.
+            fog: if plugs.database {
+                fog::Pool::default()
+            } else {
+                state::fog(&env, query.contains_key("fresh") || choice.path == "/fog").await
+            },
             query: kept(&query, plugs),
         },
         query,

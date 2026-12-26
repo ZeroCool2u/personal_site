@@ -215,7 +215,11 @@ pub fn about(r: &Record) -> String {
     let since = r.since.map_or_else(String::new, |at| format!("Recorded since {}; earlier pellets left no record. ", day(at)));
     let listed = u64::try_from(r.finished.len()).unwrap_or(u64::MAX);
     let how_many = if r.finished_in_all > listed {
-        format!("{} cold spells have ended; these are the last {listed}, oldest first. ", grouped(r.finished_in_all))
+        format!(
+            "{} cold spells have ended; these are the last {listed}, oldest first{}. ",
+            grouped(r.finished_in_all),
+            if r.under_way.is_some() { ", and the one under way" } else { "" }
+        )
     } else if listed > 1 {
         "Each line is one spell, oldest first. ".to_string()
     } else {
@@ -461,6 +465,10 @@ mod tests {
         assert_eq!(r.finished_in_all, 1247);
         assert_eq!((r.finished[0].number, r.finished[SHOWN - 1].number), (1200, 1247));
         assert!(about(&r).contains("1,247 cold spells have ended; these are the last 48, oldest first."), "{}", about(&r));
+        let open = Spell { number: 1248, began: now - MIN, last_pellet: now - MIN, pellets: 1, most_g: 10.0, fastest: None };
+        let with_one_open: Vec<Spell> = std::iter::once(open).chain(rows.iter().copied()).collect();
+        let going = Record::from_newest(Some(T0), now, &with_one_open);
+        assert!(about(&going).contains("these are the last 48, oldest first, and the one under way."), "{}", about(&going));
         let doc = add_to(Doc::new("Dry ice", "/fog"), Some(&r));
         let ctx = Ctx::default();
         assert!(doc.markdown_fragment(&ctx).contains("\n1200. "), "numbered as they happened");

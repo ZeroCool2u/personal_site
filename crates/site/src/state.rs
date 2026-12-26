@@ -345,6 +345,13 @@ const SPELLS_KEPT: u64 = 96;
 /// it is longer by this pellet. If the pot was dry, a new one begins with it. The three
 /// statements are one transaction, so two pellets at once cannot begin two spells.
 ///
+/// Both statements look only at the newest line. A pellet belongs to it if the pellet and the
+/// spell overlap: the spell's last pellet was still there when this one went in, and this one
+/// was still there when the spell began (two first pellets can arrive in either order). A
+/// new line is begun only if the newest is over as of this pellet. So a pellet that arrives
+/// badly late, after a later spell has begun, joins nothing and begins nothing: it can
+/// neither stretch that spell back across a dry pot nor be written in after it.
+///
 /// # Errors
 ///
 /// When the database cannot be written.
@@ -354,14 +361,14 @@ pub async fn spell_fed(env: &Env, at: u64, pot_g: f64) -> Result<()> {
     let steps: Vec<D1PreparedStatement> = vec![
         query!(
             &db,
-            "UPDATE spells SET began = min(began, ?1), last_pellet = max(last_pellet, ?1), pellets = pellets + 1, most_g = max(most_g, ?2) WHERE id = (SELECT max(id) FROM spells) AND last_pellet + ?3 > ?1",
+            "UPDATE spells SET began = min(began, ?1), last_pellet = max(last_pellet, ?1), pellets = pellets + 1, most_g = max(most_g, ?2) WHERE id = (SELECT max(id) FROM spells) AND last_pellet + ?3 > ?1 AND ?1 + ?3 > began",
             at,
             pot_g,
             life
         )?,
         query!(
             &db,
-            "INSERT INTO spells (began, last_pellet, pellets, most_g) SELECT ?1, ?1, 1, ?2 WHERE NOT EXISTS (SELECT 1 FROM spells WHERE last_pellet + ?3 > ?1)",
+            "INSERT INTO spells (began, last_pellet, pellets, most_g) SELECT ?1, ?1, 1, ?2 WHERE NOT EXISTS (SELECT 1 FROM spells WHERE id = (SELECT max(id) FROM spells) AND last_pellet + ?3 > ?1)",
             at,
             pot_g,
             life
@@ -373,48 +380,89 @@ pub async fn spell_fed(env: &Env, at: u64, pot_g: f64) -> Result<()> {
 }
 
 thread_local! {
-    /// The fastest page this copy of the site has written into the spell under way, and when
-    /// that spell is known to last until. It saves writing the same line on every request.
-    static SERVED: Cell<(u64, f32)> = const { Cell::new((0, 0.0)) };
+    /// The fastest page the spell under way is known to have served, and when the pot that
+    /// spell is in will be empty. It saves writing the same line on every request.
+    static SERVED: Cell<(u64, f64)> = const { Cell::new((0, 0.0)) };
+}
+
+/// When the pot this copy last read will be empty: the newest pellet it knows of, plus a
+/// pellet's lifetime. This is the pellets' own times, so it does not drift with how long a
+/// request took or how old the reading is. It can be too early (a pellet this copy has not
+/// heard of yet) and never too late, so a spell that has ended is never taken for one that
+/// is still going.
+fn pot_ends() -> Option<u64> {
+    PELLETS.with(|p| {
+        p.borrow().as_ref().and_then(|(dropped, _)| dropped.iter().max().map(|at| at.saturating_add(site_core::fog::LIFETIME_MS)))
+    })
+}
+
+#[derive(Deserialize)]
+struct LiveSpell {
+    clock: Option<f64>,
 }
 
 /// A page was served while there was dry ice in the pot. If it ran faster than any page the
 /// spell under way has served, the spell's line says so. The page does not wait for that.
 /// What is kept is a speed: not the page, and nothing about who read it.
+///
+/// After writing, the line is read back, and what this copy remembers is what the line holds.
+/// If there is no line for that moment (the pellet's spell is not written yet, or the page
+/// was served across the end of one) nothing is remembered, and the next page tries again.
 pub fn spell_served(env: &Env, ctx: &Context, pool: &site_core::fog::Pool, cpu: site_core::clock::Reading) {
     if pool.is_empty() || cpu.tripped() {
         return;
     }
     let now = now_ms();
-    let until = now.saturating_add(pool.gone_in_ms());
+    let Some(until) = pot_ends().filter(|until| *until > now) else {
+        // This copy does not know when the pot ends, so it remembers nothing and writes.
+        SERVED.set((0, 0.0));
+        return spell_fastest(env, ctx, now, cpu, 0);
+    };
     let (known_until, written) = SERVED.get();
-    let same_spell = now < known_until;
-    if same_spell && cpu.effective <= written {
+    if now < known_until && f64::from(cpu.effective) <= written {
         SERVED.set((until.max(known_until), written));
         return;
     }
-    SERVED.set((until, cpu.effective));
+    SERVED.set((until, f64::from(cpu.effective)));
+    spell_fastest(env, ctx, now, cpu, until);
+}
+
+/// Write a page's speed into the line of the spell that was under way at `now`, if it is the
+/// fastest so far, and remember what that line then holds.
+fn spell_fastest(env: &Env, ctx: &Context, now: u64, cpu: site_core::clock::Reading, until: u64) {
     let (clock, ghz) = (f64::from(cpu.effective), site_core::clock::ghz(cpu.effective));
     let iced = cpu.effective > site_core::processor::dry_ceiling();
     let env = env.clone();
     ctx.wait_until(async move {
         let wrote = async {
             let db = db(&env).await?;
-            query!(
-                &db,
-                "UPDATE spells SET clock = ?2, ghz = ?3, iced = ?4 WHERE id = (SELECT max(id) FROM spells) AND last_pellet + ?5 > ?1 AND (clock IS NULL OR clock < ?2)",
-                number(now),
-                clock,
-                ghz,
-                u32::from(iced),
-                number(site_core::fog::LIFETIME_MS)
-            )?
-            .run()
-            .await
+            let life = number(site_core::fog::LIFETIME_MS);
+            // The spell must have begun by `now` as well as not be over: a write that is
+            // carried out late must not land in the spell that came after.
+            let answers = db
+                .batch(vec![
+                    query!(
+                        &db,
+                        "UPDATE spells SET clock = ?2, ghz = ?3, iced = ?4 WHERE id = (SELECT max(id) FROM spells) AND began <= ?1 AND last_pellet + ?5 > ?1 AND (clock IS NULL OR clock < ?2)",
+                        number(now),
+                        clock,
+                        ghz,
+                        u32::from(iced),
+                        life
+                    )?,
+                    query!(&db, "SELECT clock FROM spells WHERE id = (SELECT max(id) FROM spells) AND began <= ?1 AND last_pellet + ?2 > ?1", number(now), life)?,
+                ])
+                .await?;
+            let found = answers.get(1).map(worker::D1Result::results::<LiveSpell>).transpose()?.unwrap_or_default();
+            Ok::<_, Error>(found.first().map(|row| row.clock.unwrap_or(0.0)))
         };
-        if let Err(e) = wrote.await {
-            console_warn!("fastest page not kept: {e}");
-            SERVED.set((0, 0.0));
+        match wrote.await {
+            Ok(Some(kept)) if until > 0 => SERVED.set((until.max(SERVED.get().0), kept)),
+            Ok(_) => SERVED.set((0, 0.0)),
+            Err(e) => {
+                console_warn!("fastest page not kept: {e}");
+                SERVED.set((0, 0.0));
+            }
         }
     });
 }

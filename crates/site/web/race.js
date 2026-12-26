@@ -1,8 +1,9 @@
 // The photo finish. See site_core::race.
 //
 // The page has already said who wins and by how much. This plays the race so that it can be
-// watched. The two plain-text editions are fetched as they are, at full speed, and fed into
-// two lanes at the speed a modem carried. Nothing is paced by the server and nothing is kept.
+// watched. It asks once for the numbers together with the two plain-text editions they are
+// of, so what is played is exactly what was weighed, and feeds each edition into its lane at
+// the speed a modem carried. Nothing is paced by the server and nothing is kept.
 //
 // The layout here is plain on purpose. How the race looks is its designer's to decide.
 
@@ -11,11 +12,9 @@ if (list) start(list);
 
 function start(list) {
   const rate = Number(list.dataset.rate) || 240;
-  const lanes = [...list.querySelectorAll("li[data-src]")].map((li) => ({
-    src: li.dataset.src,
-    label: (li.textContent.split(" · ")[0] || "").trim(),
-  }));
-  if (lanes.length !== 2) return;
+  const items = [...list.querySelectorAll("li[data-lane]")];
+  if (items.length !== 2) return;
+  const lanes = items.map((li) => ({ li, label: (li.textContent.split(" · ")[0] || "").trim() }));
   const verdict = list.nextElementSibling && list.nextElementSibling.tagName === "P" ? list.nextElementSibling : null;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -31,12 +30,13 @@ function start(list) {
     .race-lane figcaption span{font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
     .race-lane pre{margin:.45rem 0 0;height:15em;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font:.62rem/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;background:none;border:0;padding:0}
     .race-lane.is-home{border-color:currentColor}
-    .race-strip{font:.8rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;margin:.6rem 0 0;font-variant-numeric:tabular-nums}
+    .race-strip{font:.8rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;margin:.6rem 0 0;min-height:1.4em;font-variant-numeric:tabular-nums}
     .race button{font:inherit;margin:.6rem 0 0}
     .race-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   `;
   const row = document.createElement("div");
   row.className = "race-lanes";
+  // The lanes are a picture of the list above them, which a reader who is listening has.
   row.setAttribute("aria-hidden", "true");
   for (const lane of lanes) {
     lane.figure = document.createElement("figure");
@@ -51,29 +51,42 @@ function start(list) {
     lane.figure.append(caption, lane.pre);
     row.append(lane.figure);
   }
+  // The strip is said aloud when it changes: it is how a listener hears the race end.
   const strip = document.createElement("p");
   strip.className = "race-strip";
-  strip.setAttribute("aria-hidden", "true");
+  strip.setAttribute("role", "status");
   const again = document.createElement("button");
   again.type = "button";
-  again.hidden = true;
+  again.textContent = "Run the race";
+  again.disabled = true;
   box.append(style, row, strip, again);
   list.after(box);
   // The list and the verdict stay on the page for a reader who is listening and not looking.
+  // The verdict is kept out of sight from the first moment, so the race is not given away.
   list.classList.add("race-quiet");
   const hush = (on) => verdict && verdict.classList.toggle("race-quiet", on);
+  hush(true);
 
-  const seconds = (bytes) => (Math.round((bytes * 1000) / rate) / 1000).toFixed(3);
+  // Thousandths of a second as the page prints them: whole numbers all the way, so that a
+  // stopwatch and the photograph can never differ in the last place.
+  const clock = (ms) => `${Math.floor(ms / 1000)}.${String(ms % 1000).padStart(3, "0")}`;
   const group = (n) => n.toLocaleString("en-US");
-  const paint = (lane, n, elapsed) => {
+  let photograph = "";
+  const paint = (lane, n, ms) => {
     lane.count.textContent = `${group(n)} of ${group(lane.bytes.length)} bytes`;
-    lane.clock.textContent = `${Math.min(elapsed, lane.bytes.length / rate).toFixed(3)} s`;
+    lane.clock.textContent = `${clock(Math.min(ms, lane.ms))} s`;
   };
   const feed = (lane, n) => {
     if (n <= lane.shown) return;
     lane.pre.append(lane.decoder.decode(lane.bytes.subarray(lane.shown, n), { stream: n < lane.bytes.length }));
     lane.shown = n;
     lane.pre.scrollTop = lane.pre.scrollHeight;
+  };
+  // Whichever edition is smaller, or neither when they are the same size.
+  const winner = () => {
+    const [full, lean] = lanes;
+    if (full.bytes.length === lean.bytes.length) return null;
+    return full.bytes.length < lean.bytes.length ? full : lean;
   };
   const reset = () => {
     for (const lane of lanes) {
@@ -84,27 +97,18 @@ function start(list) {
       paint(lane, 0, 0);
     }
     strip.textContent = "";
-    again.hidden = true;
   };
   const finish = () => {
-    const [full, lean] = lanes;
     for (const lane of lanes) {
       feed(lane, lane.bytes.length);
-      paint(lane, lane.bytes.length, lane.bytes.length / rate);
+      paint(lane, lane.bytes.length, lane.ms);
+      // The lane with fewer bytes is home first, however few frames the browser drew.
+      lane.figure.classList.toggle("is-home", lane === winner());
     }
-    // The lane with fewer bytes is home first, however few frames the browser drew.
-    for (const lane of lanes) lane.figure.classList.toggle("is-home", lane === winner());
-    const gap = Math.abs(Math.round((full.bytes.length * 1000) / rate) - Math.round((lean.bytes.length * 1000) / rate)) / 1000;
-    strip.textContent = `Photograph: ${seconds(full.bytes.length)} s and ${seconds(lean.bytes.length)} s, ${gap.toFixed(3)} s apart.`;
+    strip.textContent = photograph;
     hush(false);
     again.textContent = "Run it again";
-    again.hidden = false;
-  };
-  // Whichever edition is smaller, or neither when they are the same size.
-  const winner = () => {
-    const [full, lean] = lanes;
-    if (full.bytes.length === lean.bytes.length) return null;
-    return full.bytes.length < lean.bytes.length ? full : lean;
+    again.disabled = false;
   };
   let frame = 0;
   // The race's own clock. It runs only while frames are being drawn, so a window that was
@@ -118,17 +122,18 @@ function start(list) {
     cancelAnimationFrame(frame);
     reset();
     hush(true);
+    again.disabled = true;
     elapsed = 0;
     last = null;
     const tick = (now) => {
       // A gap longer than a few frames is time nobody saw, and is not counted.
-      if (last !== null) elapsed += Math.min(now - last, 100) / 1000;
+      if (last !== null) elapsed += Math.min(now - last, 100);
       last = now;
       let running = false;
       for (const lane of lanes) {
-        const n = Math.min(lane.bytes.length, Math.floor(elapsed * rate));
+        const n = Math.min(lane.bytes.length, Math.floor((elapsed / 1000) * rate));
         feed(lane, n);
-        paint(lane, n, elapsed);
+        paint(lane, n, Math.floor(elapsed));
         if (n < lane.bytes.length) running = true;
         else lane.figure.classList.toggle("is-home", lane === winner());
       }
@@ -139,16 +144,30 @@ function start(list) {
   };
   again.addEventListener("click", run);
 
-  Promise.all(
-    lanes.map((lane) =>
-      fetch(lane.src, { cache: "no-store", credentials: "omit" }).then((res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        return res.arrayBuffer();
-      }),
-    ),
-  )
-    .then((bodies) => {
-      bodies.forEach((body, i) => (lanes[i].bytes = new Uint8Array(body)));
+  // Without the two editions there is no race to watch, and the page has said the result.
+  const giveUp = () => {
+    box.remove();
+    list.classList.remove("race-quiet");
+    hush(false);
+  };
+  const ask = new URL("/race.json", location.origin);
+  ask.search = location.search;
+  ask.searchParams.set("lanes", "1");
+  fetch(ask, { cache: "no-store", credentials: "omit" })
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+    .then(({ race }) => {
+      const encoder = new TextEncoder();
+      race.lanes.forEach((sent, i) => {
+        const lane = lanes[i];
+        lane.bytes = encoder.encode(sent.text);
+        lane.ms = sent.milliseconds;
+        // The answer and its own figures have to agree, or nothing is played.
+        if (lane.bytes.length !== sent.bytes) throw new Error("the edition is not the size it was weighed at");
+        // The list is brought up to the same moment as the lanes.
+        lane.li.textContent = `${lane.label} · ${group(sent.bytes)} bytes · ${clock(sent.milliseconds)} s`;
+      });
+      photograph = `Photograph: ${clock(lanes[0].ms)} s and ${clock(lanes[1].ms)} s, ${clock(race.margin_milliseconds)} s apart.`;
+      if (verdict) verdict.textContent = race.result;
       if (still) {
         // Nothing moves unless it is asked to. The photograph is shown as taken.
         reset();
@@ -158,10 +177,5 @@ function start(list) {
         run();
       }
     })
-    .catch(() => {
-      // Without the two editions there is no race to watch, and the page has said the result.
-      box.remove();
-      list.classList.remove("race-quiet");
-      hush(false);
-    });
+    .catch(giveUp);
 }

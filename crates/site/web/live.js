@@ -62,15 +62,18 @@ function tell() {
   said = y; saidAt = Date.now();
   socket.send(JSON.stringify({ t: "at", y }));
 }
+// This page's address as the site knows it: a slash on the end is the same page.
+const here = location.pathname.replace(/\/+$/, "") || "/";
+
 // The photo finish is played by a script of its own, fetched on that page and nowhere else.
-if (location.pathname === "/race") {
+if (here === "/race") {
   import(new URL("race.js" + new URL(import.meta.url).search, import.meta.url)).catch(() => {});
 }
 
 // A reader who has pulled the room's plug, on a page that honours it, is not connected to
 // the room behind their back.
 const unplugged = /(^|,)\s*(room|both)\s*(,|$)/.test(new URLSearchParams(location.search).get("without") || "")
-  && ["/route", "/fog", "/guestbook", "/here"].includes(location.pathname);
+  && ["/route", "/fog", "/guestbook", "/here"].includes(here);
 function connect() {
   clearTimeout(again);
   if (unplugged) return;
@@ -83,7 +86,7 @@ function connect() {
   const running = clock && !document.body.classList.contains("oc-trip");
   const k = running ? ticket.get() : "";
   const more = (clock ? `&c=${encodeURIComponent(clock)}` : "") + (k ? `&k=${encodeURIComponent(k)}` : "");
-  socket = new WebSocket(`${scheme}//${location.host}/live?p=${encodeURIComponent(location.pathname)}${more}`);
+  socket = new WebSocket(`${scheme}//${location.host}/live?p=${encodeURIComponent(here)}${more}`);
   socket.onopen = () => {
     wait = 5000; said = -1; saidAt = 0; tell();
     // A quiet line is dropped after a while, so say something small now and then.
@@ -126,7 +129,7 @@ document.addEventListener("live:flash", () => {
 });
 // The page that says who is here was written before this window was counted, so it reads
 // itself again once it has been, and again whenever somebody comes or goes.
-if (location.pathname === "/here") {
+if (here === "/here") {
   let seen = -1;
   document.addEventListener("live:here", async (e) => {
     if (e.detail.site === seen) return;
