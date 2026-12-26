@@ -55,10 +55,11 @@ fn allowed(path: &str) -> &'static str {
 }
 
 /// The part of a query that makes a page what it is: a search, the duck's ticket, a page of
-/// the guestbook, the 2001 edition. It is kept when the page links to itself in another
-/// format, so that changing format does not lose the place. Drafts of entries are never kept.
+/// the guestbook, the 2001 edition, a plug pulled on the route. It is kept when the page links
+/// to itself in another format, so that changing format does not lose the place. Drafts of
+/// entries are never kept.
 fn kept(query: &HashMap<String, String>) -> String {
-    ["q", "ticket", "before", "h", "theme"]
+    ["q", "ticket", "before", "h", "theme", "without"]
         .iter()
         .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
         .collect::<Vec<_>>()
