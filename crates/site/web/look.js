@@ -552,6 +552,19 @@ fit();updateControls();
 // Only the home crossing has a lamp. A tap, Space or Enter pulls the ring.
 // A mouse can also lift it by hand. Never capture a touch or consume a wheel event.
 if(hasGlass){
+  const foot=document.querySelector("p.ladder");
+  const ladder=foot?.querySelector("a[href]");
+  if(ladder){
+    ladder.id="roof-ladder";
+    ladder.textContent="Climb";
+    ladder.setAttribute("aria-label","Climb the ladder");
+    const h=new URL(location.href).searchParams.get("h");
+    if(h&&/^[SsRrB]{1,64}$/.test(h)){
+      const up=new URL(ladder.href);
+      up.searchParams.set("h",h);ladder.href=up;
+    }
+    strip.append(ladder);foot.remove();
+  }
   const ring=document.createElement("button");
   ring.className="fw-pull";
   ring.type="button";

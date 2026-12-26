@@ -816,6 +816,40 @@ fn form(fields: &[(String, String)]) -> String {
     fields.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
 }
 
+/// One snapshot for the drawing and the page. Only the real controls carry the ticket.
+#[must_use]
+pub fn drawing(view: &View, lamp: &str) -> String {
+    let n = view.number;
+    let carried = view.carried();
+    let here: Vec<Value> = view
+        .here
+        .iter()
+        .map(|l| {
+            let t = kind(l.id);
+            json!({ "id": l.id, "key": t.key, "verb": t.verb, "dented": l.dented,
+                "its_own": l.its_own, "does": outcome_of(t, carried) })
+        })
+        .collect();
+    let stripped = view.bare.then(|| bare(n)).flatten().map(|b| json!({ "key": b.key, "verb": b.verb, "does": b.does }));
+    let next = view.next.map(|glimpse| {
+        let key = match glimpse {
+            Glimpse::Thing(id) => Some(kind(id).key),
+            Glimpse::Bare => bare(n + 1).map(|b| b.key),
+        };
+        json!({ "number": n + 1, "seed": seed(n + 1), "key": key })
+    });
+    let lost = match view.just {
+        Some(Just::Fell(from, id)) => json!({ "on": from, "key": kind(id).key }),
+        _ => Value::Null,
+    };
+    let scene = json!({
+        "number": n, "seed": seed(n), "bare": view.bare, "here": here, "stripped": stripped,
+        "hand": carried.map(|t| json!({ "key": t.key, "tags": t.tags })), "next": next,
+        "lamp": lamp, "just": view.just.map(Just::name), "lost": lost,
+    });
+    format!("<div id=\"roof\" data-roof=\"{}\"></div>\n", crate::html::escape(&scene.to_string()))
+}
+
 /// The same roof as numbers and words, for a program and for whatever draws it.
 #[must_use]
 pub fn json(view: &View) -> Value {
@@ -909,6 +943,19 @@ mod tests {
     /// An ordinary roof well away from any landmark, with a light thing or a heavy one.
     fn ordinary(heavy: bool) -> u64 {
         (600..900).find(|n| !fixed(*n) && !fixed(n + 1) && kind(*n).is("heavy") == heavy).expect("such a roof")
+    }
+
+    #[test]
+    fn drawing_uses_the_same_hand_and_hides_the_ticket() {
+        let mut view = View::from_rows(1, None, &[], NOW, 0.0);
+        let heavy = (2..1000).find(|id| kind(*id).is("heavy")).unwrap();
+        view.hand = Some((heavy, MINE.into()));
+        let image = drawing(&view, "on");
+        assert!(!image.contains(MINE));
+        assert!(image.contains(&crate::html::escape(outcome_of(kind(1), Some(kind(heavy))))));
+        assert!(image.contains(kind(2).key));
+        let top = View::from_rows(TOP, None, &[], NOW, 0.0);
+        assert!(drawing(&top, "off").contains("&quot;next&quot;:null"));
     }
 
     #[test]

@@ -680,6 +680,17 @@ main>h1:first-child{margin-top:1.12rem}
 @keyframes scan{0%,100%{opacity:0}20%,80%{opacity:1}}
 @media(forced-colors:active){.cool-path path{stroke:CanvasText}}
 
+/* Up the water tower. The printed link stays in the page without scripts. */
+.flyway #roof-ladder{position:absolute;right:1px;top:1px;width:48px;height:106px;
+ text-align:center;text-decoration:none;color:#fff9d1;font:bold 11px/18px var(--mono);
+ text-shadow:0 1px #471909;isolation:isolate}
+.flyway #roof-ladder::before,.flyway #roof-ladder::after{content:"";position:absolute;z-index:-1}
+.flyway #roof-ladder::before{inset:12px 14px 0 15px;transform:skewX(-6deg);
+ background:repeating-linear-gradient(transparent 0 7px,#ffdb86 7px 9px,#442736 9px 10px);
+ border-inline:3px solid #fba851;box-shadow:0 0 0 1px #372131,inset 0 0 0 1px #372131}
+.flyway #roof-ladder::after{inset:0 0 auto 0;height:16px;background:#9f301c;border:1px solid #ffc678;border-radius:2px}
+.flyway #roof-ladder:is(:hover,:focus-visible){outline:2px solid var(--cord);outline-offset:1px}
+
 /* The pull hangs from the wire. Leave every vertical swipe to the page. */
 .flyway .fw-pull{
  position:absolute;right:54px;width:86px;height:50px;background:none;

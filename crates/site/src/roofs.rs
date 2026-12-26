@@ -289,6 +289,12 @@ async fn page(v: &Visit, env: &Env, n: u64) -> Result<Response> {
         let mut body = doc.json(&v.ctx);
         body["roof"] = roof::json(&seen);
         respond(body.to_string(), 200, &doc.path, v)?
+    } else if v.format == Format::Html {
+        let (bit, _) = site_core::latch::play(v.query.get("h").map_or("", String::as_str));
+        let mut html = roof::drawing(&seen, bit.latch.lamp());
+        html.push_str(&doc.html_fragment(&v.ctx));
+        let page = site_core::html::plain_page(&doc.title, &doc.description, &doc.path, &html, &v.ctx);
+        respond(page, 200, &doc.path, v)?
     } else {
         respond_doc(&doc, 200, v)?
     };
