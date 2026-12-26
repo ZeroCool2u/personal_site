@@ -378,6 +378,8 @@ fn own_in_turn(own: &[usize], district: usize, turn: u64, salt: u64) -> usize {
     if fresh.len() >= 2 && fresh[fresh.len() - 1] == first_after {
         let last = fresh.len() - 1;
         fresh.swap(last, last - 1);
+    } else if fresh.len() == 1 && fresh[0] == first_after {
+        fresh.clear();
     }
     let passed = u64::try_from(fresh.len()).unwrap_or(0);
     if turn < passed { fresh[usize::try_from(turn).unwrap_or(0)] } else { own[in_turn(turn - passed, own.len(), salt)] }
@@ -416,10 +418,17 @@ pub fn kind(id: u64) -> &'static Thing {
             older[in_turn(turn / 3, older.len(), salt ^ 0x006F_6C64_6572)]
         }
     };
-    // Should the draw come up with what an appointed roof next door shows, it draws again.
+    // Should the draw come up with what an appointed roof next door shows, it draws again,
+    // and then it must not come up with what the roofs on either side draw: the next draw
+    // is the next roof's own.
     let beside = |key: &str| [id.checked_sub(1), id.checked_add(1)].into_iter().flatten().filter_map(appointed).any(|t| t.key == key);
-    let chosen = (0..4).map(|again| draw(turn + again)).find(|i| !beside(all[*i].key));
-    &all[chosen.unwrap_or_else(|| draw(turn))]
+    let first = draw(turn);
+    if !beside(all[first].key) {
+        return &all[first];
+    }
+    let neighbours = [turn.checked_sub(1), turn.checked_add(1)].into_iter().flatten().map(|t| all[draw(t)].key).collect::<Vec<_>>();
+    let again = (2..8).map(|more| draw(turn + more)).find(|i| !beside(all[*i].key) && !neighbours.contains(&all[*i].key));
+    &all[again.unwrap_or(first)]
 }
 
 /// The kind with this key, among every kind there is.
@@ -839,12 +848,13 @@ impl View {
         };
         self.just = just.filter(|j| match *j {
             Just::Took => self.hand.is_some(),
-            Just::TookLeaving(old, roof) => self.hand.is_some() && roof != self.number && lies_on(old, roof),
-            Just::Swapped(old) => self.hand.is_some() && lying(old),
+            Just::TookLeaving(old, roof) => self.hand.is_some() && roof != self.number && !fixed(old) && lies_on(old, roof),
+            // What is put down on roof 1 hangs, and what hangs is not taken: nothing is swapped there.
+            Just::Swapped(old) => self.hand.is_some() && self.number != 1 && lying(old),
             Just::Put(id) => lying(id),
             Just::Landed | Just::Gone | Just::Busy => true,
             Just::Balked => wide(self.number),
-            Just::Fell(from, id) => stage_start(from) == self.number && self.thing(id).is("heavy") && lies_on(id, from),
+            Just::Fell(from, id) => stage_start(from) == self.number && !fixed(id) && self.thing(id).is("heavy") && lies_on(id, from),
             Just::Dented => self.here.iter().any(|l| l.dented),
             Just::Fixed => self.here.iter().any(|l| l.fixed),
         });
@@ -1632,6 +1642,21 @@ mod tests {
         if let Some(l) = landmarks().first() {
             assert!(says_nothing(l.roof, &[], None, Just::Put(l.roof)), "nobody put a landmark's thing down");
         }
+        for l in landmarks().iter().filter(|l| l.thing.is("heavy")) {
+            assert!(
+                says_nothing(stage_start(l.roof), &[], None, Just::Fell(l.roof, l.roof)),
+                "a landmark's thing never fell: it never left its roof"
+            );
+        }
+        if let Some(l) = landmarks().first() {
+            let holding = row(light, light, Some(MINE), 5);
+            assert!(
+                says_nothing(light, std::slice::from_ref(&holding), Some(MINE), Just::TookLeaving(l.roof, l.roof)),
+                "nor was it ever left behind"
+            );
+        }
+        let on_the_hooks = [row(light, 1, Some(MINE), 5), row(heavy, 1, None, 9)];
+        assert!(says_nothing(1, &on_the_hooks, Some(MINE), Just::Swapped(heavy)), "nothing is swapped for what hangs on roof 1");
         // Taking something while the old thing stays on another roof: said only if it is there.
         let carrying = row(light, light, Some(MINE), 5);
         assert!(says_nothing(light, std::slice::from_ref(&carrying), Some(MINE), Just::TookLeaving(heavy, 40)));

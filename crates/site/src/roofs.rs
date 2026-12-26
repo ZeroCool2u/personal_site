@@ -60,6 +60,25 @@ struct Moved {
     roof: f64,
 }
 
+/// A thing lying undented on the roof it began on needs no line, provided the line says
+/// nothing the roof would not say today: a line that names another kind is what keeps a
+/// thing somebody has carried from turning into something else, and it stays.
+async fn forget_if_home(db: &D1Database, origin: u64) {
+    let wrote = query!(
+        db,
+        "DELETE FROM roof_things WHERE origin = ?1 AND roof = ?1 AND hand IS NULL AND dented = 0 AND (kind IS NULL OR kind = ?2)",
+        number(origin),
+        roof::kind(origin).key
+    );
+    let done = match wrote {
+        Ok(statement) => statement.run().await.map(|_| ()),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = done {
+        console_error!("a line that was no longer needed was not removed: {e}");
+    }
+}
+
 #[derive(Deserialize)]
 struct Count {
     n: f64,
@@ -109,13 +128,14 @@ async fn held_by(db: &D1Database, ticket: &str, now: u64) -> Result<Option<Row>>
 }
 
 /// The two statements every step begins with. A thing whose carrier has stopped is let go
-/// of: forgotten if it is lying undented on its own roof, which is where a thing with no
-/// line is, and otherwise lying since the moment the carrier's half hour ran out. After
+/// of: it is lying, since the moment the carrier's half hour ran out. (A line that names no
+/// kind, for a thing lying undented on its own roof, says nothing and is forgotten; one that
+/// names a kind is kept, because here nobody can ask what that roof would begin with today.) After
 /// these, within the same transaction, a line with a hand is a thing somebody holds.
 fn let_go(db: &D1Database, now: u64) -> Result<[D1PreparedStatement; 2]> {
     let stale = number(now.saturating_sub(roof::IDLE_MS));
     Ok([
-        query!(db, "DELETE FROM roof_things WHERE hand IS NOT NULL AND at <= ?1 AND roof = origin AND dented = 0", stale)?,
+        query!(db, "DELETE FROM roof_things WHERE hand IS NOT NULL AND at <= ?1 AND roof = origin AND dented = 0 AND kind IS NULL", stale)?,
         query!(db, "UPDATE roof_things SET hand = NULL, at = at + ?2 WHERE hand IS NOT NULL AND at <= ?1", stale, number(roof::IDLE_MS))?,
     ])
 }
@@ -179,16 +199,9 @@ async fn take(env: &Env, n: u64, id: u64, old: Option<&str>) -> Result<Took> {
         // Only if the new ticket now holds something does the old one let go. What it held
         // stays on the roof it is on, which is this one if the reader carried it here. If
         // that is its own roof and it is undented it needs no line; otherwise it lies there.
-        let holds = "EXISTS (SELECT 1 FROM roof_things WHERE hand = ?2)";
         steps.push(query!(
             &db,
-            &format!("DELETE FROM roof_things WHERE hand = ?1 AND roof = origin AND dented = 0 AND {holds} RETURNING origin, roof"),
-            old,
-            fresh
-        )?);
-        steps.push(query!(
-            &db,
-            &format!("UPDATE roof_things SET hand = NULL, at = ?3 WHERE hand = ?1 AND {holds} RETURNING origin, roof"),
+            "UPDATE roof_things SET hand = NULL, at = ?3 WHERE hand = ?1 AND EXISTS (SELECT 1 FROM roof_things WHERE hand = ?2) RETURNING origin, roof",
             old,
             fresh,
             at
@@ -201,13 +214,13 @@ async fn take(env: &Env, n: u64, id: u64, old: Option<&str>) -> Result<Took> {
     if !got {
         return Ok(Took::Gone);
     }
-    let mut let_go = None;
-    if let Some(i) = let_go_at {
-        for answer in answers.iter().skip(i).take(2) {
-            if let Some(m) = answer.results::<Moved>()?.first() {
-                let_go = Some((whole(m.origin), whole(m.roof)));
-            }
-        }
+    let let_go = match let_go_at.and_then(|i| answers.get(i)) {
+        Some(answer) => answer.results::<Moved>()?.first().map(|m| (whole(m.origin), whole(m.roof))),
+        None => None,
+    };
+    // If what was let go of is lying on its own roof, it may need no line any more.
+    if let Some((origin, _)) = let_go.filter(|(origin, on)| origin == on) {
+        forget_if_home(&db, origin).await;
     }
     Ok(Took::Yes { ticket: fresh, let_go })
 }
@@ -236,8 +249,14 @@ async fn put(env: &Env, n: u64, ticket: &str, only: Option<u64>) -> Result<Optio
             here
         )?,
     });
-    // If that was the roof's own thing, undented, it needs no line.
-    steps.push(query!(&db, "DELETE FROM roof_things WHERE origin = ?1 AND roof = ?1 AND hand IS NULL AND dented = 0", here)?);
+    // If that was the roof's own thing, undented, and still the kind the roof begins with, it
+    // needs no line.
+    steps.push(query!(
+        &db,
+        "DELETE FROM roof_things WHERE origin = ?1 AND roof = ?1 AND hand IS NULL AND dented = 0 AND (kind IS NULL OR kind = ?2)",
+        here,
+        roof::kind(n).key
+    )?);
     let answers = db.batch(steps).await?;
     Ok(answers.get(2).map(worker::D1Result::results::<Moved>).transpose()?.and_then(|rows| rows.first().map(|m| whole(m.origin))))
 }
@@ -299,8 +318,16 @@ async fn dent(env: &Env, n: u64, id: u64, ticket: &str, with: u64) -> Result<boo
     let landed = answers.get(2).map(worker::D1Result::results::<Moved>).transpose()?.is_some_and(|rows| !rows.is_empty());
     if landed {
         // Nothing depends on this being in the same transaction: it only says the carrier
-        // moved, and it names the same hand, roof and thing.
-        query!(&db, "UPDATE roof_things SET at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4", at, ticket, here, held)?.run().await?;
+        // moved, and it names the same hand, roof and thing. The blow has landed whether or
+        // not this is written.
+        let moved =
+            match query!(&db, "UPDATE roof_things SET at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4", at, ticket, here, held) {
+                Ok(statement) => statement.run().await.map(|_| ()),
+                Err(e) => Err(e),
+            };
+        if let Err(e) = moved {
+            console_error!("a blow landed and its carrier's step was not kept: {e}");
+        }
     }
     Ok(landed)
 }
@@ -507,10 +534,25 @@ async fn carry_out(v: &Visit, env: &Env, n: u64, step: Step, ticket: Option<&str
     match step {
         Step::Take => {
             let Some(id) = thing else { return Ok(Done::nothing(n, ticket, None)) };
-            // A landmark's own thing is part of its roof, and what hangs on roof 1 has been
-            // given to it.
-            if (id == n && roof::fixed(id)) || (n == 1 && id != n) {
+            // A landmark's own thing is part of its roof.
+            if id == n && roof::fixed(id) {
                 return Ok(Done::nothing(n, ticket, Some(Just::Fixed)));
+            }
+            // What hangs on roof 1 has been given to it. A thing that is not hanging there is
+            // simply not there to be taken.
+            if n == 1 {
+                let db = db(env).await?;
+                let stale = number(now_ms().saturating_sub(roof::IDLE_MS));
+                let hangs = query!(
+                    &db,
+                    "SELECT origin, roof FROM roof_things WHERE origin = ?1 AND roof = 1 AND (hand IS NULL OR at <= ?2)",
+                    number(id),
+                    stale
+                )?
+                .first::<Moved>(None)
+                .await?
+                .is_some();
+                return Ok(Done::nothing(n, ticket, hangs.then_some(Just::Fixed)));
             }
             match take(env, n, id, ticket).await? {
                 Took::Yes { ticket: fresh, let_go } => {
