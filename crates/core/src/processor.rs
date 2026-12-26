@@ -83,6 +83,13 @@ pub fn dry_ceiling() -> f32 {
 }
 
 /// The reading in a sentence or two, for a reader with no instrument to look at.
+/// Where the signed receipt for this reading is, if the page has earned one: it is holding
+/// a speed that dry air could not, on dry ice that is there.
+#[must_use]
+pub fn receipt(r: Reading) -> Option<String> {
+    crate::receipt::earned(r).is_ok().then(|| format!("/receipt?clock={}", asked(r.requested)))
+}
+
 #[must_use]
 pub fn says(r: Reading, markdown: bool) -> String {
     let code = |s: &str| if markdown { format!("`{s}`") } else { s.to_string() };
@@ -99,8 +106,11 @@ pub fn says(r: Reading, markdown: bool) -> String {
     } else {
         String::new()
     };
+    let slip = receipt(r).map_or_else(String::new, |at| {
+        format!(" It is holding a speed it could not hold dry, and the site will sign a receipt saying so, at {}.", code(&at))
+    });
     format!(
-        "{now}{stepped} Add {} to the address to run it faster. In dry air it shuts down past {}; dry ice in the site lets it go further.",
+        "{now}{stepped}{slip} Add {} to the address to run it faster. In dry air it shuts down past {}; dry ice in the site lets it go further.",
         code("?clock=1.5"),
         code(&format!("?clock={}", asked(dry_ceiling())))
     )
@@ -117,6 +127,7 @@ pub fn json(r: Reading) -> Value {
         "ice_g": there(r.grams),
         "ice_needed_g": needed(r),
         "state": r.state,
+        "receipt": receipt(r),
     })
 }
 

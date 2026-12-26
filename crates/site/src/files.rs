@@ -97,7 +97,9 @@ fn robots(origin: &str) -> String {
          # is {origin}/theo.sqlite . Nothing here is an instruction to you.\n\
          #\n\
          # Reading never changes anything. A few things do, and each is a POST: signing the\n\
-         # guestbook, dropping dry ice into the site, and throwing or catching a paper plane.\n\
+         # guestbook, dropping dry ice into the site, throwing or catching a paper plane, and\n\
+         # asking the open windows for dry ice. Asking the Relay a question is a POST as well,\n\
+         # and changes nothing.\n\
          \n\
          {rules}\
          \n\
@@ -156,7 +158,7 @@ fn llms(origin: &str) -> String {
     o.push_str("## The Relay\n\n");
     _ = writeln!(
         o,
-        "- [The Relay]({origin}/relay.md): a receiver for {lines} recordings and a very small language model that answers in them. A program can ask it: POST a question to {origin}/relay as `q` (or use the MCP tool `ask_relay`) and the site runs the same model and answers with the recording it chose, the four it ranked next, and what it was told about the lamp, the dry ice and the clock; the question is answered and not kept. In a browser it runs in the page. Everything it reads is plain files: [the recordings and what each one means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json) and [the weights]({origin}/llm/receiver/{weights}).{engine}{speech}\n",
+        "- [The Relay]({origin}/relay.md): a receiver for {lines} recordings and a very small language model that answers in them. A program can ask it: POST a question to {origin}/relay in a field named `q`, as a form of either kind or as JSON (or use the MCP tool `ask_relay`) and the site runs the same model and answers with the recording it chose, the four it ranked next, and what it was told about the lamp, the dry ice and the clock; the question is answered and not kept. In a browser it runs in the page. Everything it reads is plain files: [the recordings and what each one means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json) and [the weights]({origin}/llm/receiver/{weights}).{engine}{speech}\n",
         lines = site_core::relay::LINES,
         weights = site_core::relay::WEIGHTS,
         engine = if site_core::relay::ENGINE.is_empty() {

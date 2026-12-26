@@ -79,6 +79,22 @@ fn no_args() -> Value {
     json!({ "type": "object", "properties": {}, "additionalProperties": false })
 }
 
+/// One argument: the speed a page was asked to run at.
+fn speed() -> Value {
+    json!({ "type": "object", "properties": {
+        "clock": { "type": "number", "description": "The speed, as a multiple of stock: 3 is three times, which is 6.40 GHz." },
+    }, "required": ["clock"], "additionalProperties": false })
+}
+
+/// The speed that was asked for, as it goes in an address.
+fn wanted(args: &Value) -> Result<String, String> {
+    args.get("clock")
+        .and_then(Value::as_f64)
+        .filter(|c| c.is_finite() && (1.0..=9.0).contains(c))
+        .map(|c| c.to_string())
+        .ok_or_else(|| "clock is a number such as 3, the speed as a multiple of stock".to_string())
+}
+
 fn get(path: impl Into<String>) -> Op {
     Op { post: false, path: path.into(), fields: Vec::new() }
 }
@@ -230,6 +246,22 @@ pub static TOOLS: &[Tool] = &[
                 ],
             })
         },
+    },
+    Tool {
+        name: "ask_for_jump",
+        title: "Ask the open windows for dry ice",
+        description: "Publishes. For when a page's processor has shut down for want of dry ice at the speed you asked for. Tells every browser window that has the site open how many grams that speed is short, and names nobody. Anyone can answer by dropping a pellet in, and so can you, with drop_dry_ice. Refused, with the reason, when the speed needs no dry ice or when no amount would hold it.",
+        read_only: false,
+        schema: speed,
+        op: |a| Ok(Op { post: true, path: "/jump".into(), fields: vec![("clock".into(), wanted(a)?)] }),
+    },
+    Tool {
+        name: "overclock_receipt",
+        title: "Take a signed receipt for an overclock",
+        description: "Returns a short signed slip saying that a page on this site held the speed you name on the dry ice that was in the site at that moment. It is an OpenSSH signature over ten lines of text, and can be checked offline with ssh-keygen against the key at /.well-known/allowed-signers. Refused, with the reason, when that speed could be held without dry ice, when there is not enough, or when the processor has shut down. Changes nothing.",
+        read_only: true,
+        schema: speed,
+        op: |a| Ok(Op { post: false, path: "/receipt".into(), fields: vec![("clock".into(), wanted(a)?)] }),
     },
     Tool {
         name: "sign_guestbook",
@@ -703,9 +735,19 @@ mod tests {
             asked.fields,
             vec![("q".to_string(), "Hello?".to_string()), ("h".to_string(), "Ss".to_string()), ("clock".to_string(), "1.5".to_string())]
         );
+        // A program that has shut the processor down can ask the room for dry ice and, once
+        // it is running, take the slip: the way out of the dead end is a tool like the way in.
+        let call = run("ask_for_jump", json!({ "clock": 3 }));
+        assert!(call.post && call.path == "/jump" && call.fields == vec![("clock".to_string(), "3".to_string())]);
+        let slip = run("overclock_receipt", json!({ "clock": 2.6 }));
+        assert!(!slip.post && slip.path == "/receipt" && slip.fields == vec![("clock".to_string(), "2.6".to_string())]);
+        for bad in [json!({}), json!({ "clock": "fast" }), json!({ "clock": 0.5 }), json!({ "clock": 99 })] {
+            let tool = TOOLS.iter().find(|t| t.name == "overclock_receipt").unwrap();
+            assert!((tool.op)(&bad).is_err(), "{bad}");
+        }
         // Otherwise only the tools that publish are sent as POST, and they say so.
         for t in TOOLS {
-            let op = (t.op)(&json!({ "text": "x", "range": "bytes=60-63" })).unwrap();
+            let op = (t.op)(&json!({ "text": "x", "range": "bytes=60-63", "clock": 3 })).unwrap();
             assert_eq!(op.post, !t.read_only || t.name == "ask_relay", "{}", t.name);
             let says_so = t.description.starts_with("Publishes.") || t.description.starts_with("Changes something.");
             assert_eq!(says_so, !t.read_only, "{}", t.name);

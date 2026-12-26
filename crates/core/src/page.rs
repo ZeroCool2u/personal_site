@@ -137,7 +137,16 @@ fn footer_md(path: &str, ctx: &Ctx) -> String {
     if let Some(n) = ctx.visits {
         _ = writeln!(o, "This page has been requested {}.", times(n));
     }
-    _ = writeln!(o, "[Every page]({}) · [The whole site as one file]({}/theo.sqlite)", ctx.url("/all", Format::Markdown), ctx.origin);
+    // A reader who arrived with one request is told where the map is and who else is here,
+    // and not only where everything is: those two are what a program asks for next.
+    _ = writeln!(
+        o,
+        "[Every page]({}) · [The short map]({}/llms.txt) · [Who is here]({}) · [The whole site as one file]({}/theo.sqlite)",
+        ctx.url("/all", Format::Markdown),
+        ctx.origin,
+        ctx.url("/here", Format::Markdown),
+        ctx.origin
+    );
     o
 }
 
@@ -192,7 +201,14 @@ pub fn text(page: &'static Page, ctx: &Ctx) -> String {
     if let Some(n) = ctx.visits {
         _ = writeln!(o, "This page has been requested {}.", times(n));
     }
-    _ = writeln!(o, "Every page: {}\nThe whole site as one file: {}/theo.sqlite", ctx.url("/all", f), ctx.origin);
+    _ = writeln!(
+        o,
+        "Every page: {}\nThe short map: {}/llms.txt\nWho is here: {}\nThe whole site as one file: {}/theo.sqlite",
+        ctx.url("/all", f),
+        ctx.origin,
+        ctx.url("/here", f),
+        ctx.origin
+    );
     o
 }
 

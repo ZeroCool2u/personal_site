@@ -20,6 +20,9 @@ pub struct Reply {
     /// The question as it was put to the model: what was asked, or the receiver's own
     /// question when nothing was.
     pub question: String,
+    /// True when nothing was asked, so that the receiver's own question stood in for it.
+    /// Nobody is to be told they asked something they did not.
+    pub defaulted: bool,
     /// What the model was told about the site before it answered.
     pub lamp: &'static str,
     pub fog: &'static str,
@@ -70,6 +73,8 @@ pub fn ask(question: &str, lamp: Option<bool>, ice_g: f64, soap: bool, clock: f3
     // What was sent is made ready by the engine's authors' own function, which does to it
     // exactly what the browser's receiver does to what is typed. Trimming or cutting it
     // here first would be a second opinion about what a question is, and the two differ.
+    // Typing the receiver's own question is asking it; sending nothing is not.
+    let asked_it = question.contains(relay_core::DEFAULT_QUESTION);
     let question = relay_core::submitted_question(question);
     let state = PageState {
         lamp: match lamp {
@@ -85,6 +90,7 @@ pub fn ask(question: &str, lamp: Option<bool>, ice_g: f64, soap: bool, clock: f3
         let (relay, room) = engine.as_ref().ok_or("the model could not be loaded")?;
         let ranked = relay.ask_with(&question, state, 5, &mut room.borrow_mut()).map_err(|e| e.to_string())?;
         Ok(Reply {
+            defaulted: question == relay_core::DEFAULT_QUESTION && !asked_it,
             question: question.clone(),
             // In the site's own words; the model's name for "not set either way" is a letter.
             lamp: match lamp {
@@ -143,28 +149,17 @@ pub fn says(origin: &str, markdown: bool) -> String {
     .join("\n")
 }
 
-/// The same for the entrance, where the receiver is only a question box: say so, and say
-/// where the rest of it is. `relay` is the Relay's own page in the format being read.
+/// The same for the entrance, where the receiver is only a question box. A program reading
+/// the home page came to read about a person, so this is two sentences and the way to the
+/// rest: the dial, the files and how it works are on the Relay's own page, not here.
+/// `relay` is that page in the format being read.
 #[must_use]
 pub fn says_home(origin: &str, relay: &str, markdown: bool) -> String {
-    let file = |path: &str, what: &str| {
-        let url = format!("{origin}/llm/receiver/{path}");
-        if markdown { format!("- [{what}]({url})") } else { format!("  * {what}\n      {url}") }
-    };
     let page = if markdown { format!("[the Relay's own page]({relay})") } else { format!("the Relay's own page, {relay}") };
-    [
-        format!("In a browser there is a small receiver here. Ask it a question by typing or by speaking, and a very small language model picks one of {LINES} recordings and plays it in reply. The dial and its other voice are on {page}."),
-        String::new(),
-        format!("A program can ask it too: POST a question to {origin}/relay as `q` and the site runs the same model and answers with the recording it chose. The question is answered and not kept. These are the files the receiver reads:").replace('`', if markdown { "`" } else { "" }),
-        String::new(),
-        file("utterances.json", &format!("The {LINES} recordings and what each one means")),
-        file("vocab.json", "The model's vocabulary"),
-        file(WEIGHTS, "The model's weights"),
-    ]
-    .into_iter()
-    .chain((!ENGINE.is_empty()).then(|| file(ENGINE, "The engine that runs them, as WebAssembly")))
-    .collect::<Vec<_>>()
-    .join("\n")
+    let field = if markdown { "`q`" } else { "q" };
+    format!(
+        "In a browser there is a small receiver here: ask it a question by typing or by speaking, and a very small language model answers with one of {LINES} recordings. A program can ask it too, with a POST to {origin}/relay carrying the question as {field}. Its dial, its files and how it works are on {page}."
+    )
 }
 
 #[cfg(test)]
@@ -177,6 +172,10 @@ mod tests {
         // ranks 34, 109, 5 and 63 after it. The site's copy of the model has to agree.
         let reply = ask("", None, 0.0, false, 1.0).unwrap();
         assert_eq!(reply.question, "Is anybody there?");
+        assert!(reply.defaulted, "nothing was asked, and the reply has to say so");
+        assert!(ask(" \u{feff}\n", None, 0.0, false, 1.0).unwrap().defaulted, "blank is nothing asked, as a browser sees it");
+        assert!(!ask("Is anybody there?", None, 0.0, false, 1.0).unwrap().defaulted, "typed, it was asked");
+        assert!(!ask("Hello!", None, 0.0, false, 1.0).unwrap().defaulted);
         assert_eq!(reply.ranked.iter().map(|r| r.channel).collect::<Vec<_>>(), [112, 34, 109, 5, 63]);
         assert_eq!(reply.ranked[0].meaning, "We are still here.");
         assert!(reply.ranked[0].media.starts_with("theboard_") && reply.ranked[0].chance > 0.5);
@@ -226,9 +225,11 @@ mod tests {
         );
         let md = says_home("https://example.test", "https://example.test/relay.md", true);
         assert!(md.contains("on [the Relay's own page](https://example.test/relay.md)."));
-        assert!(md.contains(&format!("](https://example.test/llm/receiver/{WEIGHTS})")));
+        assert!(md.contains("a POST to https://example.test/relay carrying the question as `q`"));
+        // The entrance is about a person. The parts list lives on the Relay's own page.
+        assert!(!md.contains("/llm/receiver/") && md.split_whitespace().count() < 70, "{md}");
         let txt = says_home("https://example.test", "https://example.test/relay.txt", false);
-        assert!(txt.contains("the Relay's own page, https://example.test/relay.txt.") && !txt.contains("]("));
+        assert!(txt.contains("the Relay's own page, https://example.test/relay.txt.") && !txt.contains("](") && !txt.contains('`'));
     }
 
     #[test]

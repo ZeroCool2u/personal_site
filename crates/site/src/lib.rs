@@ -196,9 +196,20 @@ fn todo(v: &Visit) -> Result<Response> {
 fn search_page(v: &Visit) -> Result<Response> {
     let q = v.query.get("q").map_or("", String::as_str).trim().to_string();
     let hits = search::search(&q);
+    // The dry ice, who is here, the receipt and the rest are addresses and not pages, and
+    // they are what somebody searching "dry ice" or "plane" is most likely after.
+    let places: Vec<&search::Place> = if q.is_empty() { Vec::new() } else { search::places(&q) };
+    // Some of them come in every rendering, like a page; the rest are one thing at one
+    // address, and are linked as they stand.
+    let address = |p: &search::Place, f: Format| {
+        if world::NEGOTIATED.contains(&p.path) { v.ctx.url(p.path, f) } else { format!("{}{}", v.ctx.origin, p.path) }
+    };
     if v.format == Format::Json {
         let body = serde_json::json!({
             "kind": "search", "query": q, "count": hits.len(),
+            "not_pages": places.iter().map(|p| serde_json::json!({
+                "title": p.title, "url": address(p, Format::Json), "about": p.about,
+            })).collect::<Vec<_>>(),
             "results": hits.iter().map(|h| serde_json::json!({
                 "id": h.page.id, "title": h.page.title, "url": v.ctx.url(&h.page.path(), Format::Json), "snippet": h.snippet, "matches": h.score,
             })).collect::<Vec<_>>(),
@@ -213,12 +224,17 @@ fn search_page(v: &Visit) -> Result<Response> {
     );
     doc = if q.is_empty() {
         doc.para(format!("An empty search lists every page: {} of them.", hits.len()))
-    } else if hits.is_empty() {
+    } else if hits.is_empty() && places.is_empty() {
         doc.para(format!("Nothing here mentions \"{q}\"."))
+    } else if hits.is_empty() {
+        doc.para(format!("No page mentions \"{q}\", but something else here answers to it."))
     } else {
         doc.para(format!("{} page(s) mention \"{q}\".", hits.len()))
     };
     doc = doc.links(hits.iter().map(|h| Link::new(h.page.title, h.page.path(), h.snippet.clone())).collect());
+    if !places.is_empty() {
+        doc = doc.heading("Not pages").links(places.iter().map(|p| Link::new(p.title, address(p, v.format), p.about)).collect());
+    }
     doc = doc.links(vec![Link::new("theo.sqlite", "/theo.sqlite", "or take the whole site and search it yourself")]);
     respond_doc(&doc, 200, v)
 }
@@ -425,6 +441,8 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         let h = res.headers_mut();
         h.set("x-clue", site_core::hunt::NOTICE)?;
         h.append("link", "</robots.txt>; rel=\"related\"")?;
+        // And the map, for a reader that looks at headers before it looks at anything else.
+        h.append("link", "</llms.txt>; rel=\"describedby\"; type=\"text/plain\"")?;
     }
     Ok(res)
 }
@@ -622,6 +640,13 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     for (name, value) in processor::headers(cpu) {
         res.headers_mut().set(name, &value)?;
     }
+    // A page holding a speed on dry ice has earned a signed receipt, and says where it is.
+    if let Some(slip) = processor::receipt(cpu) {
+        res.headers_mut().append(
+            "link",
+            &format!("<{slip}>; rel=\"receipt\"; type=\"text/plain\"; title=\"A signed receipt for holding this speed on dry ice\""),
+        )?;
+    }
     if whole { finish(res, v).await } else { Ok(res) }
 }
 
@@ -636,6 +661,16 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
         let doc = Doc::new("The Relay", "/relay")
             .para("The page's processor has shut down at that speed, and the Relay with it. Ask at a speed it can hold.");
         return respond_doc(&doc, 503, v);
+    }
+    // A question goes in a field named q. If something else was sent and no q, saying
+    // "you asked" about a question nobody asked would be a lie, so it is refused instead.
+    let named_q = fields.contains_key("q") || v.query.contains_key("q");
+    let other = fields.keys().any(|k| !matches!(k.as_str(), "q" | "h" | "soap" | "clock"));
+    if !named_q && other {
+        let doc = Doc::new("The Relay", "/relay").para(
+            "The Relay was sent something, but no question. The question goes in a field named q: as a form, either kind, or as JSON such as {\"q\": \"Is anybody there?\"}. Nothing was asked.",
+        );
+        return respond_doc(&doc, 422, v);
     }
     let lamp = given("h").and_then(|h| match latch::play(h).0.latch.lamp() {
         "on" => Some(true),
@@ -657,7 +692,11 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
     let recording = |media: &str| format!("{}/llm/audio/{media}", v.ctx.origin);
     let percent = |chance: f64| format!("{:.1}%", chance * 100.0);
     let doc = Doc::new("The Relay", "/relay")
-        .para(format!("You asked: {asked}"))
+        .para(if reply.defaulted {
+            format!("You sent no question, so the Relay was asked what an empty box asks when Send is pressed: {asked}")
+        } else {
+            format!("You asked: {asked}")
+        })
         .para(format!("The Relay answered: {}", first.meaning))
         .para(format!(
             "That is channel {} of {}, and the model put a {} chance on it. Before it answered it was told that the lamp is {}, that {}, that there is {}, and that the processor is {}.",
@@ -691,6 +730,7 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
         let mut out = doc.json(&v.ctx);
         out["relay"] = serde_json::json!({
             "question": asked,
+            "given": !reply.defaulted,
             "answer": { "channel": first.channel, "meaning": first.meaning, "recording": recording(&first.media), "chance": first.chance },
             "next": reply.ranked.iter().skip(1).map(|r| serde_json::json!({
                 "channel": r.channel, "meaning": r.meaning, "recording": recording(&r.media), "chance": r.chance,

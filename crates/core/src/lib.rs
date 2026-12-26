@@ -8,6 +8,7 @@ pub mod clock;
 pub mod dialup;
 pub mod doc;
 pub mod fog;
+pub mod form;
 pub mod guest;
 pub mod html;
 pub mod hunt;

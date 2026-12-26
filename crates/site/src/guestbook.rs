@@ -14,10 +14,15 @@ const PAGE: u32 = 50;
 
 /// Read a POST body as fields. Accepts a form or a flat JSON object.
 pub async fn read_fields(req: &mut Request) -> HashMap<String, String> {
-    let content_type = req.headers().get("content-type").ok().flatten().unwrap_or_default().to_ascii_lowercase();
+    // The header is kept as it came: a multipart boundary is case-sensitive.
+    let sent_as = req.headers().get("content-type").ok().flatten().unwrap_or_default();
+    let content_type = sent_as.to_ascii_lowercase();
     let body = req.text().await.unwrap_or_default();
     let mut out = HashMap::new();
-    if content_type.contains("json") {
+    if content_type.starts_with("multipart/form-data") {
+        // What `curl -F` sends, and what most libraries send for "a form field".
+        out.extend(site_core::form::multipart(&body, &sent_as));
+    } else if content_type.contains("json") {
         if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(&body) {
             for (k, v) in map {
                 match v {

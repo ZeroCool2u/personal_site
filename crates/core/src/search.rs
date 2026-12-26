@@ -70,9 +70,102 @@ pub fn search(query: &str) -> Vec<Hit> {
     hits
 }
 
+/// An address that is not a page, but that somebody may well be searching for: most of
+/// what a visitor can do on this site happens at one of these.
+#[derive(Debug, PartialEq)]
+pub struct Place {
+    pub title: &'static str,
+    pub path: &'static str,
+    pub about: &'static str,
+    /// Other words a search for it might use. Never shown.
+    words: &'static str,
+}
+
+pub const PLACES: &[Place] = &[
+    Place {
+        title: "Dry ice",
+        path: "/fog",
+        about: "how much is in the site and how long it will last; a POST here drops a pellet in",
+        words: "pellet pellets fog pot cool cooling cold soap bubble bubbles pour",
+    },
+    Place {
+        title: "Who is here",
+        path: "/here",
+        about: "how many windows have the site open, the paper planes in the air, and anybody asking for dry ice",
+        words: "windows wire swallow swallows bird birds presence visitors plane planes jump",
+    },
+    Place { title: "Throw a paper plane", path: "/plane", about: "a POST; a plane carries nothing", words: "planes throw catch fly" },
+    Place {
+        title: "Ask for a jump",
+        path: "/jump",
+        about: "a POST from a page whose processor has shut down, asking the open windows for dry ice",
+        words: "shutdown shut down tripped 503 help rescue dry ice overclock processor",
+    },
+    Place {
+        title: "An overclock receipt",
+        path: "/receipt?clock=3",
+        about: "a signed slip for holding a speed on dry ice, to check with ssh-keygen",
+        words: "receipts signature signed sign key ssh proof overclocking processor cpu",
+    },
+    Place {
+        title: "Guestbook",
+        path: "/guestbook",
+        about: "sign it; people and programs are both welcome",
+        words: "sign visitors book entry entries",
+    },
+    Place {
+        title: "The site as tools",
+        path: "/mcp",
+        about: "for a program, over the Model Context Protocol; it answers POST",
+        words: "mcp model context protocol agent agents program programs tool",
+    },
+    Place { title: "llms.txt", path: "/llms.txt", about: "a short map for programs", words: "llm map agent agents program programs" },
+    Place {
+        title: "theo.sqlite",
+        path: "/theo.sqlite",
+        about: "the whole site as one SQLite file, to keep",
+        words: "database offline download everything one file",
+    },
+    Place { title: "site.nfo", path: "/site.nfo", about: "a release card", words: "nfo release card bytes javascript" },
+    Place { title: "Feed", path: "/feed.xml", about: "new links and changed pages, as Atom", words: "atom rss subscribe" },
+];
+
+/// The addresses that are not pages and answer to every word of the query. An empty query
+/// names none of them: that is what `/all` is for.
+#[must_use]
+pub fn places(query: &str) -> Vec<&'static Place> {
+    let terms = terms(query);
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    PLACES
+        .iter()
+        .filter(|p| world::SITE.guestbook || p.path != "/guestbook")
+        .filter(|p| {
+            let text = format!("{} {} {} {}", p.title, p.path, p.about, p.words).to_lowercase();
+            terms.iter().all(|t| text.contains(t.as_str()))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_things_a_visitor_can_do_are_found_though_they_are_not_pages() {
+        let found = |q: &str| places(q).iter().map(|p| p.path).collect::<Vec<_>>();
+        assert_eq!(found("dry ice"), ["/fog", "/here", "/jump", "/receipt?clock=3"]);
+        assert_eq!(found("plane"), ["/here", "/plane"]);
+        assert_eq!(found("receipt"), ["/receipt?clock=3"]);
+        assert_eq!(found("jump"), ["/here", "/jump"]);
+        assert!(found("").is_empty() && found("zebra crossing").is_empty());
+        // Every one of them is a real address on this site, and none repeats a page.
+        for p in PLACES {
+            assert!(p.path.starts_with('/'), "{}", p.path);
+            assert!(world::listed().all(|page| page.path() != p.path), "{} is a page already", p.path);
+        }
+    }
 
     #[test]
     fn an_empty_search_returns_every_listed_page() {

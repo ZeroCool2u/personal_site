@@ -9,7 +9,7 @@ order = 3
 
 {{live:relay}}
 
-[THEO] Before it answers, the model looks at four things about this site: whether the lamp below is lit, how much fog there is, whether there is soap on it, and how hard the page's processor is being pushed.
+[THEO] Before it answers, the model is told four things about this site: whether the lamp below is lit, how much fog there is, whether there is soap on it, and how hard the page's processor is being pushed. Those colour what it says. They do not make it a reliable witness: ask it whether the lamp is on and you may not get a straight answer.
 
 {{live:lamp}}
 
