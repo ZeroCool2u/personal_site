@@ -484,6 +484,18 @@ pub fn place(
     }
 }
 
+/// What a reader of text is told about the city under the lamp's glass, which only a browser
+/// draws: on a page that has both the lamp and the wire, a ring on the wire folds the skyline
+/// into the lamp, and the lamp's one bit lights its windows.
+pub const UNDER_GLASS: &str = "In a browser a brass ring hangs from the wire on this page. Pull it and the skyline folds into a small round city under the lamp's glass, and the one bit above lights every window in it.";
+
+/// The same text with that sentence set under the lamp, for a rendering that is read and not
+/// drawn. A body without a lamp is returned as it was.
+#[must_use]
+pub fn with_city(body: &str) -> String {
+    body.replacen(LAMP_MARKER, &format!("{LAMP_MARKER}\n\n{UNDER_GLASS}"), 1)
+}
+
 /// Put the lamp where a page's lamp marker is. `here` and `circuit` build addresses for a
 /// history on this page and on the page with the gates, in the page's own format; in HTML
 /// they are given the bare paths.
@@ -507,6 +519,14 @@ pub fn place_lamp(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reader_of_text_is_told_of_the_city_under_the_glass() {
+        let body = format!("# Home\n\n{LAMP_MARKER}\n\nMore.\n");
+        let told = with_city(&body);
+        assert!(told.contains(&format!("{LAMP_MARKER}\n\n{UNDER_GLASS}\n\nMore.")), "{told}");
+        assert_eq!(with_city("no lamp here"), "no lamp here");
+    }
 
     #[test]
     fn a_history_joins_whatever_else_is_in_the_address() {

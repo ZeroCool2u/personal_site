@@ -528,15 +528,19 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     let bit_url = |ctx: &Ctx, format: Format, history: &str| at(ctx, &format!("/{}", latch::PAGE), format, history);
     // In HTML the lamp's links are relative to this page, with the same settings carried.
     let here_path = if carried.is_empty() { page.path() } else { format!("{}?{}", page.path(), carried.join("&")) };
+    // The home page has the lamp and the wire together, and in a browser the two are joined:
+    // a reader of text is told so, under the lamp.
+    let city = has_lamp && page.id == world::ENTRANCE && world::SITE.presence;
+    let told = |text: String| if city { latch::with_city(&text) } else { text };
     let body = match v.format {
         Format::Html => html::page(page, &v.ctx),
-        Format::Markdown => page::markdown(page, &v.ctx),
-        Format::Text => page::text(page, &v.ctx),
+        Format::Markdown => told(page::markdown(page, &v.ctx)),
+        Format::Text => told(page::text(page, &v.ctx)),
         Format::Json => {
             let mut value = page::json(page, &v.ctx);
             if let Some((run, problem)) = &played {
                 value["bit"] = latch::json(run, |h| bit_url(&v.ctx, Format::Json, h));
-                if let Some(md) = value["markdown"].as_str().map(str::to_string) {
+                if let Some(md) = value["markdown"].as_str().map(|md| told(md.to_string())) {
                     value["markdown"] = serde_json::json!(if has_lamp {
                         latch::place_lamp(
                             &md,
