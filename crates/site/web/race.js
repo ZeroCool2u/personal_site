@@ -26,8 +26,9 @@ function start(list) {
     .race{margin:1rem 0}
     .race-lanes{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
     .race-lane{margin:0;min-width:0;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px;padding:.5rem .6rem}
-    .race-lane figcaption{font:600 .8rem/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;flex-wrap:wrap;gap:.15rem .6rem;justify-content:space-between}
-    .race-lane figcaption span{font-weight:400;font-variant-numeric:tabular-nums}
+    .race-lane figcaption{font:600 .8rem/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;display:grid;grid-template-columns:1fr auto;gap:.15rem .6rem}
+    .race-lane figcaption b{grid-column:1/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .race-lane figcaption span{font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
     .race-lane pre{margin:.45rem 0 0;height:15em;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font:.62rem/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;background:none;border:0;padding:0}
     .race-lane.is-home{border-color:currentColor}
     .race-strip{font:.8rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;margin:.6rem 0 0;font-variant-numeric:tabular-nums}
@@ -106,13 +107,23 @@ function start(list) {
     return full.bytes.length < lean.bytes.length ? full : lean;
   };
   let frame = 0;
+  // The race's own clock. It runs only while frames are being drawn, so a window that was
+  // not being looked at finds the race where it left it, and not already over.
+  let elapsed = 0;
+  let last = null;
+  document.addEventListener("visibilitychange", () => {
+    last = null;
+  });
   const run = () => {
     cancelAnimationFrame(frame);
     reset();
     hush(true);
-    const began = performance.now();
+    elapsed = 0;
+    last = null;
     const tick = (now) => {
-      const elapsed = (now - began) / 1000;
+      // A gap longer than a few frames is time nobody saw, and is not counted.
+      if (last !== null) elapsed += Math.min(now - last, 100) / 1000;
+      last = now;
       let running = false;
       for (const lane of lanes) {
         const n = Math.min(lane.bytes.length, Math.floor(elapsed * rate));

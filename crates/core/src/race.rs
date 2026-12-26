@@ -72,6 +72,16 @@ impl Race {
     }
 }
 
+/// The page a reader named, as a path: `/colophon` for `colophon`, `/colophon.md` or
+/// `/colophon/`, and `/` for `index`, `/index.txt` or nothing at all. A page is raced under
+/// whatever name the site itself gives it.
+#[must_use]
+pub fn named(asked: &str) -> String {
+    let asked = asked.trim().trim_matches('/');
+    let bare = [".md", ".txt", ".json", ".html", ".src"].iter().find_map(|suffix| asked.strip_suffix(suffix)).unwrap_or(asked);
+    if bare.is_empty() || bare == "index" { "/".to_string() } else { format!("/{bare}") }
+}
+
 /// 31467 as "31.467".
 fn seconds(ms: u64) -> String {
     format!("{}.{:03}", ms / 1000, ms % 1000)
@@ -92,7 +102,7 @@ pub fn result(r: &Race) -> String {
         return "A dead heat: the two are the same size.".to_string();
     }
     let what = match &r.line {
-        Some(line) => format!("It saved {} bytes, and they are one line: \"{line}\"", bytes(r.saved())),
+        Some(line) => format!("It saved {} bytes: a blank line, and this one: \"{line}\"", bytes(r.saved())),
         None => format!("It saved {} bytes by not saying how much it weighs.", bytes(r.saved())),
     };
     // A gap nobody could see is the reason a finish is photographed.
@@ -126,7 +136,7 @@ pub fn doc(r: &Race) -> Doc {
         ))
         .record("race", 1, vec![("rate".to_string(), r.rate().to_string()), ("baud".to_string(), r.baud.to_string())], lanes(r))
         .para(result(r))
-        .para("In a browser the two are fetched as they are and played into two lanes at that speed, so the race can be watched. The sizes above are of the two as they would be sent now. Weighing them for this page did not count as reading them.");
+        .para("The sizes above are of the two as they would be sent now, and weighing them here did not count as reading them. In a browser the two are then fetched as they are and played into two lanes at that speed, so the race can be watched. Those two fetches are readings, and the page's counter says so.");
     let mut links: Vec<Link> = dialup::SPEEDS
         .iter()
         .filter(|(baud, _)| *baud != r.baud)
@@ -212,7 +222,7 @@ mod tests {
         );
         assert!(t.contains("1. The page as it is · 7,552 bytes · 31.467 s 2. The same page, optimised · 7,497 bytes · 31.238 s"), "{t}");
         assert!(
-            t.contains("The optimised page finishes 0.229 s ahead. It saved 55 bytes, and they are one line: \"This page weighs 7,552 bytes, counting this sentence.\""),
+            t.contains("The optimised page finishes 0.229 s ahead. It saved 55 bytes: a blank line, and this one: \"This page weighs 7,552 bytes, counting this sentence.\""),
             "{t}"
         );
     }
@@ -266,6 +276,17 @@ mod tests {
         assert_eq!(j["margin_milliseconds"], 229);
         assert_eq!(j["saved_line"], "This page weighs 7,552 bytes, counting this sentence.");
         assert_eq!(j["bytes_per_second"], 240);
+    }
+
+    #[test]
+    fn a_page_is_raced_under_any_name_the_site_gives_it() {
+        for home in ["", "/", "index", "/index", "/index.md", "/index.txt", "index.json"] {
+            assert_eq!(named(home), "/", "{home:?}");
+        }
+        for colophon in ["colophon", "/colophon", "/colophon.md", "/colophon.txt", "/colophon/", " /colophon.json "] {
+            assert_eq!(named(colophon), "/colophon", "{colophon:?}");
+        }
+        assert_eq!(named("/guestbook/sign"), "/guestbook/sign");
     }
 
     #[test]

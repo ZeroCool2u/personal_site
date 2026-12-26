@@ -341,7 +341,7 @@ async fn text_edition(v: &Visit, env: &Env, ctx: &Context, page: &'static world:
 /// script then fetches them for real and plays the race.
 async fn race_page(v: &Visit, env: &Env, ctx: &Context) -> Result<Response> {
     use site_core::race::{self, Race};
-    let asked = v.query.get("page").map_or("/", String::as_str);
+    let asked = race::named(v.query.get("page").map_or("", String::as_str));
     let Some(page) = world::listed().find(|p| p.path() == asked) else {
         // The home page's title is a greeting, which makes a poor name for a runner.
         let pages: Vec<(String, String)> = world::listed()
