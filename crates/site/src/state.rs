@@ -11,18 +11,23 @@ use worker::{Context, D1Database, D1PreparedStatement, Date, Env, Error, Result,
 
 static READY: AtomicBool = AtomicBool::new(false);
 
-const SCHEMA: [&str; 7] = [
+const SCHEMA: [&str; 10] = [
     "CREATE TABLE IF NOT EXISTS pellets (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS hits (page TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, family TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, removed TEXT)",
     "CREATE TABLE IF NOT EXISTS limits (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS spells (id INTEGER PRIMARY KEY AUTOINCREMENT, began INTEGER NOT NULL, last_pellet INTEGER NOT NULL, pellets INTEGER NOT NULL, most_g REAL NOT NULL, clock REAL, ghz REAL, iced INTEGER)",
     "CREATE TABLE IF NOT EXISTS since (what TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID",
+    // The roofs. One line for each thing that is not lying, undented, on the roof it began on:
+    // the roof it is on, the ticket of the hand it is in if it is in one, and when it last moved.
+    "CREATE TABLE IF NOT EXISTS things (origin INTEGER PRIMARY KEY, roof INTEGER NOT NULL, hand TEXT, at INTEGER NOT NULL, dented INTEGER NOT NULL DEFAULT 0)",
+    "CREATE INDEX IF NOT EXISTS things_on ON things (roof, at)",
+    "CREATE INDEX IF NOT EXISTS things_held ON things (hand) WHERE hand IS NOT NULL",
     // The moment a record began to be kept, written once and never again.
     "INSERT OR IGNORE INTO since (what, at) VALUES ('spells', CAST(strftime('%s', 'now') AS INTEGER) * 1000)",
 ];
 
-async fn db(env: &Env) -> Result<D1Database> {
+pub(crate) async fn db(env: &Env) -> Result<D1Database> {
     let db = env.d1("DB")?;
     if !READY.load(Ordering::Relaxed) {
         db.batch(SCHEMA.iter().map(|sql| db.prepare(*sql)).collect()).await?;

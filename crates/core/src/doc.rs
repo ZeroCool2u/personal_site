@@ -27,6 +27,10 @@ pub enum Block {
         to: String,
         fields: Vec<(String, String)>,
     },
+    /// Several small steps side by side, each a POST: in HTML a row of buttons, in the text
+    /// formats one line apiece. For a page that has many, where the long recipe an `Action`
+    /// gives would bury the page.
+    Acts(Vec<Act>),
     /// A form that only asks (it sends a GET and changes nothing).
     Ask {
         to: String,
@@ -51,6 +55,29 @@ pub enum Block {
 pub struct Line {
     pub text: String,
     pub data: Vec<(String, String)>,
+}
+
+/// One small step: what the button says, where the POST goes, and what it carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Act {
+    pub label: String,
+    pub to: String,
+    pub fields: Vec<(String, String)>,
+}
+
+impl Act {
+    pub fn new(label: impl Into<String>, to: impl Into<String>, fields: Vec<(String, String)>) -> Act {
+        Act { label: label.into(), to: to.into(), fields }
+    }
+
+    /// The request, as a line a reader can run.
+    fn recipe(&self, origin: &str) -> String {
+        if self.fields.is_empty() {
+            format!("curl -X POST {origin}{}", self.to)
+        } else {
+            format!("curl -X POST {origin}{} -d '{}'", self.to, form_body(&self.fields))
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -251,6 +278,12 @@ impl Doc {
     }
 
     #[must_use]
+    pub fn acts(mut self, acts: Vec<Act>) -> Doc {
+        self.blocks.push(Block::Acts(acts));
+        self
+    }
+
+    #[must_use]
     pub fn ask(mut self, to: impl Into<String>, button: impl Into<String>, fields: Vec<Field>) -> Doc {
         self.blocks.push(Block::Ask { to: to.into(), button: button.into(), fields });
         self
@@ -294,6 +327,17 @@ impl Doc {
                         _ = writeln!(o, "<input type=\"hidden\" name=\"{}\" value=\"{}\">", escape(k), escape(v));
                     }
                     _ = writeln!(o, "<button type=\"submit\">{}</button>\n</form>", escape(label));
+                }
+                Block::Acts(acts) => {
+                    o.push_str("<div class=\"acts\">\n");
+                    for a in acts {
+                        _ = write!(o, "<form method=\"post\" action=\"{}\" class=\"act\">", escape(&a.to));
+                        for (k, v) in &a.fields {
+                            _ = write!(o, "<input type=\"hidden\" name=\"{}\" value=\"{}\">", escape(k), escape(v));
+                        }
+                        _ = writeln!(o, "<button type=\"submit\">{}</button></form>", escape(&a.label));
+                    }
+                    o.push_str("</div>\n");
                 }
                 Block::Ask { to, button, fields } => {
                     _ = writeln!(o, "<form method=\"get\" action=\"{}\" class=\"ask\">", escape(to));
@@ -370,6 +414,12 @@ impl Doc {
                         form_body(fields)
                     );
                 }
+                Block::Acts(acts) => {
+                    for a in acts {
+                        _ = writeln!(o, "- {}: `{}`", a.label, a.recipe(&ctx.origin));
+                    }
+                    o.push('\n');
+                }
                 Block::Ask { to, button, fields } => o.push_str(&ask_recipe(to, button, fields, &ctx.origin, "", true)),
                 Block::Links(links) => {
                     for l in links {
@@ -417,6 +467,12 @@ impl Doc {
                         form_body(fields)
                     );
                 }
+                Block::Acts(acts) => {
+                    for a in acts {
+                        _ = writeln!(o, "  * {}\n      {}", a.label, a.recipe(&ctx.origin));
+                    }
+                    o.push('\n');
+                }
                 Block::Ask { to, button, fields } => o.push_str(&ask_recipe(to, button, fields, &ctx.origin, "    ", false)),
                 Block::Links(links) => {
                     for l in links {
@@ -462,6 +518,13 @@ impl Doc {
                     "url": format!("{}{to}", ctx.origin),
                     "parameters": fields.iter().map(|f| json!({ "name": f.name, "label": f.label, "choices": f.options, "value": f.value })).collect::<Vec<_>>(),
                 }),
+                Block::Acts(acts) => json!({ "actions": acts.iter().map(|a| json!({
+                    "action": a.label,
+                    "method": "POST",
+                    "url": format!("{}{}", ctx.origin, a.to),
+                    "content_type": "application/x-www-form-urlencoded",
+                    "body": form_body(&a.fields),
+                })).collect::<Vec<_>>() }),
                 Block::Links(links) => json!({ "links": links.iter().map(|l| json!({ "label": l.label, "url": href(&l.to, Format::Json, ctx), "note": l.note })).collect::<Vec<_>>() }),
                 Block::Record { name, first, lines, .. } => {
                     json!({ "record": name, "numbered_from": first, "lines": lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>() })

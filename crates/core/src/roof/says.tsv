@@ -1,0 +1,40 @@
+key	text
+took	You pick up {name}.
+took	You lift {name}.
+took	You tuck {name} under your arm.
+swapped	You set {old} down here and pick up {name}.
+swapped	Down goes {old}; up comes {name}.
+swapped	You leave {old} behind and take {name}.
+put	You set {the} down. It stays here.
+put	Down goes {the}, right where you stand.
+put	You leave {the} resting here.
+carrying	In your hand: {name}.
+carrying	You are carrying {name}.
+carrying	You still have {name} with you.
+left	Lying out of place here: {name}.
+left	Somebody has left {name} on this roof.
+left	Resting oddly here: {name}.
+more	Something else is tucked underneath.
+more	There is more beneath the top of the pile.
+more	Another edge pokes out from underneath.
+landed	Both boots come down on roof {n}.
+landed	You touch down cleanly on roof {n}.
+landed	You land on roof {n} with a short skid.
+fell	The wire snaps slack at roof {n}. Far along the skyline, on roof {n}, something of yours catches the light.
+fell	The wire lets go at roof {n}. Up ahead on roof {n}, something of yours glints in the dark.
+fell	Your boots miss the wire at roof {n}. Far along the ridge on roof {n}, something of yours sits catching the moon.
+dented	That left a dent in it.
+dented	A fresh dent stays where it landed.
+dented	It wears a new dent now.
+gone	Your hand closes on thin air. Somebody was quicker.
+gone	It is already gone from here.
+gone	Nothing there when you reach for it.
+empty	Both hands are empty when you climb up.
+empty	You step onto the roof with nothing in your hands.
+empty	Your hands come up empty.
+fixed	It does not budge.
+fixed	Bolted down tight; it stays put.
+fixed	It stays fast where it sits.
+busy	The wire needs a moment to settle.
+busy	Not just now.
+busy	Give the skyline a quiet minute.

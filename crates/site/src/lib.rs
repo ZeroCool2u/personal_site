@@ -13,6 +13,7 @@ mod extras;
 mod files;
 mod guestbook;
 mod receipt;
+mod roofs;
 mod room;
 mod state;
 
@@ -68,6 +69,9 @@ fn origin_of(url: &Url) -> String {
 
 /// The methods an address answers. Two places take a POST.
 fn allowed(path: &str) -> &'static str {
+    if let Some((_, Some(_))) = site_core::roof::parse(path) {
+        return "POST, OPTIONS";
+    }
     match path {
         "/guestbook/sign" | "/fog" | "/relay" => "GET, HEAD, POST, OPTIONS",
         "/plane" | "/plane/catch" | "/jump" | "/guestbook/remove" => "POST, OPTIONS",
@@ -80,7 +84,7 @@ fn allowed(path: &str) -> &'static str {
 /// when the page links to itself in another format, so that changing format does not lose the
 /// place. Drafts of entries are never kept.
 fn kept(query: &HashMap<String, String>, plugs: site_core::hops::Plugs) -> String {
-    ["q", "ticket", "before", "h", "theme", "page", "speed"]
+    ["q", "ticket", "before", "h", "theme", "page", "speed", "hand"]
         .iter()
         .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
         .chain(plugs.word().map(|w| format!("without={w}")))
@@ -790,7 +794,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         }
         _ => {
             let mut res = Response::ok(
-                "This site answers GET and HEAD everywhere, and POST in six places: signing the guestbook, dropping dry ice, throwing or catching a paper plane, asking for dry ice, and asking the Relay a question.\n",
+                "This site answers GET and HEAD everywhere, and POST in a few places: signing the guestbook, dropping dry ice, throwing or catching a paper plane, asking for dry ice, asking the Relay a question, and the buttons on the roofs.\n",
             )?
             .with_status(405);
             res.headers_mut().set("allow", allowed(&v.path))?;
@@ -970,6 +974,10 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
 /// Every page and the one action. A browser, curl and an MCP client all end up here.
 /// `fields` is the body of a POST; a GET has none.
 async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &Env, ctx: &Context) -> Result<Response> {
+    // The roofs are one address for each, with no end to them.
+    if let Some((n, step)) = site_core::roof::parse(&v.path) {
+        return roofs::answer(v, fields, env, n, step).await;
+    }
     match fields {
         None => match v.path.as_str() {
             "/all" => all(v),
@@ -999,7 +1007,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             }
             _ => {
                 let doc = Doc::new("Nothing to post here", v.path.clone())
-                    .para("This address only answers GET. Six addresses on this site take a POST: /guestbook/sign, /fog, /plane, /plane/catch, /jump and /relay.");
+                    .para("This address only answers GET. These addresses take a POST: /guestbook/sign, /fog, /plane, /plane/catch, /jump and /relay, and the buttons on the roofs.");
                 let mut res = respond_doc(&doc, 405, v)?;
                 res.headers_mut().set("allow", allowed(&v.path))?;
                 Ok(res)
