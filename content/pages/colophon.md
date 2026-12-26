@@ -48,6 +48,7 @@ expect = "202"
 - Every page comes as HTML, Markdown, plain text or JSON. Ask with an `Accept` header, or put `.md`, `.txt` or `.json` on the end of the address.
 - The whole site is also one SQLite file of {{live:sqlite_bytes}} bytes: [theo.sqlite](/theo.sqlite).
 - Programs that speak the Model Context Protocol can use `/mcp`. There's a note for them at [/llms.txt](/llms.txt).
+- Every page says what it weighs and offers to optimise itself by not saying it. [Photo finish](/race?page=/colophon) races the two as plain text at the speed of a modem, and the optimised page wins by the time it takes the other to say how much it weighs.
 - [The route](/route) shows how the request you just made got here: which of Cloudflare's data centres answered it, and how long the database and the room took, timed while the page was put together.
 - There's a [guestbook](/guestbook), a hit counter on every page, a [release card](/site.nfo), and [one bit of memory](/bit).
 - The code is in [this repository](https://github.com/ZeroCool2u/personal_site/tree/corner).

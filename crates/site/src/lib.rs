@@ -80,7 +80,7 @@ fn allowed(path: &str) -> &'static str {
 /// when the page links to itself in another format, so that changing format does not lose the
 /// place. Drafts of entries are never kept.
 fn kept(query: &HashMap<String, String>, plugs: site_core::hops::Plugs) -> String {
-    ["q", "ticket", "before", "h", "theme"]
+    ["q", "ticket", "before", "h", "theme", "page", "speed"]
         .iter()
         .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
         .chain(plugs.word().map(|w| format!("without={w}")))
@@ -165,6 +165,7 @@ fn all(v: &Visit) -> Result<Response> {
     others.extend([
         Link::new("Search", "/search?q=", "an empty search lists every page in the menu"),
         Link::new("The route", "/route", "how the request you just made reached this site, measured"),
+        Link::new("Photo finish", "/race", "a page raced against its optimised self at the speed of a modem"),
         Link::new("theo.sqlite", "/theo.sqlite", "the whole site as one SQLite file, to keep"),
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
         Link::new("llms.txt", "/llms.txt", "a short map for programs"),
@@ -310,6 +311,59 @@ async fn fog_page(v: &Visit, env: &Env) -> Result<Response> {
         value["dry_ice"] = fog::json(&v.ctx.fog, &v.ctx.origin);
         value["cold_spells"] = site_core::spells::json(spells.as_ref());
         return respond(value.to_string(), 200, "/fog", v);
+    }
+    respond_doc(&doc, 200, v)
+}
+
+/// A page's plain-text edition as a reader fetching it now would be sent it, as it is or
+/// optimised. It is put together and weighed, and not counted: nobody asked for it. `seen`
+/// is what the page's counter would read for that reader.
+async fn text_edition(v: &Visit, env: &Env, ctx: &Context, page: &'static world::Page, lean: bool, seen: Option<u64>) -> Result<String> {
+    let query: HashMap<String, String> = if lean { HashMap::from([("lean".to_string(), "1".to_string())]) } else { HashMap::new() };
+    let mut inner = Visit {
+        format: Format::Text,
+        reason: "weighed for a race",
+        path: page.path(),
+        ctx: Ctx { origin: v.ctx.origin.clone(), visits: seen, clock: 0.0, fog: v.ctx.fog.clone(), query: String::new() },
+        query,
+        // Not a GET, so the page's counter is left alone.
+        method: Method::Head,
+        sent_from: None,
+        edge: None,
+        plugs: site_core::hops::Plugs::default(),
+    };
+    let res = content_page(&mut inner, env, ctx).await?;
+    finish(res, &inner).await?.text().await
+}
+
+/// The photo finish: a page in the menu raced against its optimised self, as plain text, at
+/// the speed of a modem. The two editions are put together and weighed here; in a browser a
+/// script then fetches them for real and plays the race.
+async fn race_page(v: &Visit, env: &Env, ctx: &Context) -> Result<Response> {
+    use site_core::race::{self, Race};
+    let asked = v.query.get("page").map_or("/", String::as_str);
+    let Some(page) = world::listed().find(|p| p.path() == asked) else {
+        let pages: Vec<(String, String)> = world::listed().map(|p| (p.title.to_string(), p.path())).collect();
+        return respond_doc(&race::no_such(&pages), 404, v);
+    };
+    let baud = v.query.get("speed").and_then(|s| site_core::dialup::parse(s)).unwrap_or(race::DEFAULT_BAUD);
+    // The reader's two fetches would be the next two readings of the page.
+    let seen = state::peek(env, page.id).await;
+    let full = text_edition(v, env, ctx, page, false, seen.map(|n| n + 1)).await?;
+    let lean = text_edition(v, env, ctx, page, true, seen.map(|n| n + 2)).await?;
+    let race = Race {
+        title: page.title.to_string(),
+        path: page.path(),
+        baud,
+        full: full.len(),
+        lean: lean.len(),
+        line: race::left_out(&full, &lean),
+    };
+    let doc = race::doc(&race);
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        value["race"] = race::json(&race, &v.ctx.origin);
+        return respond(value.to_string(), 200, "/race", v);
     }
     respond_doc(&doc, 200, v)
 }
@@ -575,7 +629,19 @@ async fn finish(mut res: Response, v: &Visit) -> Result<Response> {
         None if v.path == "/guestbook/sign" => body.replacen(html::WEIGHT_SLOT, "", 1),
         // The answer to a POST is a page too, with no address a link could ask again.
         None if v.method == Method::Post => audit::weigh_answer(&body, v.format),
-        None => audit::weigh(&body, v.format, if v.format == Format::Html { &relative } else { &here }, v.query.contains_key("lean")),
+        None => {
+            let lean = v.query.contains_key("lean");
+            // A page in the menu can be raced against its optimised self, and says where.
+            let raceable = status == 200 && v.method != Method::Post && world::listed().any(|p| p.path() == v.path);
+            match (v.format, raceable) {
+                (Format::Html, true) => audit::weigh_with_race(&body, v.format, &relative, lean, &format!("/race?page={}", v.path)),
+                (Format::Markdown, true) => {
+                    audit::weigh_with_race(&body, v.format, &here, lean, &format!("{}/race.md?page={}", v.ctx.origin, v.path))
+                }
+                (Format::Html, false) => audit::weigh(&body, v.format, &relative, lean),
+                _ => audit::weigh(&body, v.format, &here, lean),
+            }
+        }
     };
     let res = Response::ok(body)?.with_headers(headers).with_status(status);
     match baud {
@@ -884,6 +950,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/duck" => duck(v, env).await,
             "/fog" => fog_page(v, env).await,
             "/route" => route_page(v, env).await,
+            "/race" => race_page(v, env, ctx).await,
             "/here" => room::here(v, env).await,
             "/plane" | "/plane/catch" | "/jump" => room::needs_post(v),
             "/random" => extras::random_page(v),

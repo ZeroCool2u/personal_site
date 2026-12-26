@@ -18,8 +18,9 @@ fn with_lean(here: &str, lean: bool) -> String {
 }
 
 /// What the page carries when it states its weight, and what it carries when it has been
-/// "optimised". `n` is the difference between the two finished pages.
-fn notes(format: Format, w: usize, n: usize, here: Option<&str>) -> (String, String) {
+/// "optimised". `n` is the difference between the two finished pages. `race` is where the two
+/// can be raced against each other, for a page that can be.
+fn notes(format: Format, w: usize, n: usize, here: Option<&str>, race: Option<&str>) -> (String, String) {
     let (w, n) = (thousands(w as u64), thousands(n as u64));
     // An answer to something that was sent has no address a link could ask again, so it
     // says what it weighs and offers nothing.
@@ -32,13 +33,18 @@ fn notes(format: Format, w: usize, n: usize, here: Option<&str>) -> (String, Str
     match format {
         Format::Html => (
             format!(
-                "<p class=\"weight\">This page weighs <b>{w}</b> bytes, counting this sentence. <a href=\"{}\" rel=\"nofollow\">Optimize this page (&minus;{n} bytes)</a></p>",
-                escape(&with_lean(here, true))
+                "<p class=\"weight\">This page weighs <b>{w}</b> bytes, counting this sentence. <a href=\"{}\" rel=\"nofollow\">Optimize this page (&minus;{n} bytes)</a>{}</p>",
+                escape(&with_lean(here, true)),
+                race.map_or_else(String::new, |to| format!(" &middot; <a href=\"{}\" rel=\"nofollow\">Race them</a>", escape(to)))
             ),
             format!("<p class=\"weight\"><a href=\"{}\" rel=\"nofollow\">Reintroduce regression (+{n} bytes)</a></p>", escape(here)),
         ),
         Format::Markdown => (
-            format!("\nThis page weighs {w} bytes, counting this sentence. [Optimize this page (-{n} bytes)]({})\n", with_lean(here, true)),
+            format!(
+                "\nThis page weighs {w} bytes, counting this sentence. [Optimize this page (-{n} bytes)]({}){}\n",
+                with_lean(here, true),
+                race.map_or_else(String::new, |to| format!(" · [Race them]({to})"))
+            ),
             format!("\n[Reintroduce regression (+{n} bytes)]({here})\n"),
         ),
         _ => (format!("\nThis page weighs {w} bytes, counting this sentence.\n"), String::new()),
@@ -51,7 +57,15 @@ fn notes(format: Format, w: usize, n: usize, here: Option<&str>) -> (String, Str
 /// programs, and programs can count.
 #[must_use]
 pub fn weigh(body: &str, format: Format, here: &str, lean: bool) -> String {
-    weighed(body, format, Some(here), lean)
+    weighed(body, format, Some(here), lean, None)
+}
+
+/// The same, for a page that can be raced against its optimised self: beside the offer to
+/// optimise it, the page links to where the two race. The link is part of what the page
+/// weighs, and part of what optimising it saves.
+#[must_use]
+pub fn weigh_with_race(body: &str, format: Format, here: &str, lean: bool, race: &str) -> String {
+    weighed(body, format, Some(here), lean, Some(race))
 }
 
 /// Write its weight into the answer to something that was sent: a POST. It is a page like
@@ -59,10 +73,10 @@ pub fn weigh(body: &str, format: Format, here: &str, lean: bool) -> String {
 /// link cannot send the question again and would lead to a different page.
 #[must_use]
 pub fn weigh_answer(body: &str, format: Format) -> String {
-    weighed(body, format, None, false)
+    weighed(body, format, None, false, None)
 }
 
-fn weighed(body: &str, format: Format, here: Option<&str>, lean: bool) -> String {
+fn weighed(body: &str, format: Format, here: Option<&str>, lean: bool, race: Option<&str>) -> String {
     // In the text formats the note goes on the end, one blank line below whatever came last.
     let tidied;
     let body = match format {
@@ -82,16 +96,16 @@ fn weighed(body: &str, format: Format, here: Option<&str>, lean: bool) -> String
     // printed only on the full page, so it has to be found by trying: a longer number makes a
     // heavier page. It settles in two or three goes.
     let mut w = base;
-    let (mut full, mut slim) = notes(format, w, 0, here);
+    let (mut full, mut slim) = notes(format, w, 0, here, race);
     for _ in 0..8 {
         let n = full.len() - slim.len();
-        (full, slim) = notes(format, w, n, here);
+        (full, slim) = notes(format, w, n, here, race);
         let total = base + full.len();
         if total == w {
             break;
         }
         w = total;
-        (full, slim) = notes(format, w, n, here);
+        (full, slim) = notes(format, w, n, here, race);
     }
     let note = if lean { slim } else { full };
     match format {
@@ -213,6 +227,26 @@ mod tests {
         assert!(
             weigh(&format!("<!doctype html>\n{WEIGHT_SLOT}"), Format::Html, "/work?theme=2001", true).contains("href=\"/work?theme=2001\"")
         );
+    }
+
+    #[test]
+    fn a_page_that_can_race_says_where_and_still_weighs_what_it_says() {
+        for format in [Format::Html, Format::Markdown, Format::Text] {
+            let body = if format == Format::Html {
+                format!("<!doctype html>\n<p>words</p>\n{WEIGHT_SLOT}")
+            } else {
+                "# Work\n\nwords\n".to_string()
+            };
+            let full = weigh_with_race(&body, format, "/work", false, "/race?page=/work");
+            let lean = weigh_with_race(&body, format, "/work", true, "/race?page=/work");
+            assert_eq!(stated_weight(&full), Some(full.len()), "{format:?}: the weight counts the link to the race");
+            assert_eq!(full.len() - lean.len(), stated_saving(&full).unwrap_or(full.len() - lean.len()), "{format:?}");
+            assert!(!lean.contains("Race them"), "{format:?}: the optimised page has nothing to race");
+            // Plain text has no links, so its note is the sentence and nothing else.
+            assert_eq!(full.contains("Race them"), format != Format::Text, "{format:?}");
+        }
+        let html = weigh_with_race(&format!("<!doctype html>\n{WEIGHT_SLOT}"), Format::Html, "/work", false, "/race?page=/work&x=<y>");
+        assert!(html.contains("href=\"/race?page=/work&amp;x=&lt;y&gt;\" rel=\"nofollow\">Race them</a>"), "{html}");
     }
 
     #[test]

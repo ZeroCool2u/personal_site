@@ -20,6 +20,7 @@ pub mod negotiate;
 pub mod page;
 pub mod presence;
 pub mod processor;
+pub mod race;
 pub mod range;
 pub mod receipt;
 pub mod relay;

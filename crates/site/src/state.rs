@@ -120,6 +120,14 @@ async fn count_in_db(env: &Env, page: &str) -> Result<Option<u64>> {
     Ok(row.map(|c| whole(c.n)))
 }
 
+/// How many times a page has been requested, without this counting as one. `None` when the
+/// counter cannot be read.
+pub async fn peek(env: &Env, page: &str) -> Option<u64> {
+    let db = db(env).await.ok()?;
+    let row = query!(&db, "SELECT n FROM hits WHERE page = ?1", page).ok()?.first::<N>(None).await.ok()?;
+    Some(row.map_or(0, |c| whole(c.n)))
+}
+
 /// A reader has asked for the way to the duck. Count them, and say how many had asked
 /// before. `None` when the count could not be kept, which the page then leaves out.
 pub async fn asked_the_way(env: &Env) -> Option<u64> {

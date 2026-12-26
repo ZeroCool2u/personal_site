@@ -62,6 +62,11 @@ function tell() {
   said = y; saidAt = Date.now();
   socket.send(JSON.stringify({ t: "at", y }));
 }
+// The photo finish is played by a script of its own, fetched on that page and nowhere else.
+if (location.pathname === "/race") {
+  import(new URL("race.js" + new URL(import.meta.url).search, import.meta.url)).catch(() => {});
+}
+
 // A reader who has pulled the room's plug, on a page that honours it, is not connected to
 // the room behind their back.
 const unplugged = /(^|,)\s*(room|both)\s*(,|$)/.test(new URLSearchParams(location.search).get("without") || "")

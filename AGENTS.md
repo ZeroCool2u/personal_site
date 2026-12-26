@@ -65,7 +65,7 @@ These are the owner's assignments, not suggestions.
 | `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, the record of cold spells, the route, presence and planes, the clock. Plain Rust, fully tested. |
 | `crates/site` | The Worker: routing, D1, headers, and the room (one Durable Object holding every open window's WebSocket). |
 | `crates/fog` | The dry-ice fog: a heavy-gas simulation for the browser. Its look belongs to its author. |
-| `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `spells.js`, `sound.js`, `fog.js`, `soap.js`, `receipt.js` are their designer's and go in unchanged. |
+| `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes and `race.js` plays the photo finish; `look.js`, `spells.js`, `sound.js`, `fog.js`, `soap.js`, `receipt.js` are their designer's and go in unchanged. |
 | `llm/` | The Relay: a small language model and its receiver. See above before touching it. `llm/relay_core/` is its authors' Rust engine, with its own manifest; the site depends on it by path so that a program can ask the same model (`POST /relay`), and edits nothing in it. |
 | `scripts/build-rust.sh` | Builds everything and stages the browser files under `public/` (those copies are not in git). |
 
@@ -115,6 +115,12 @@ If you change behaviour, keep the claim true or change the claim in the same com
   were on the day, and never anything about a visitor: not who dropped a pellet, not who
   read a page, not how many readers there were. The list on `/fog` is bounded; the count of
   spells it states never is.
+- **The race is arithmetic, and its lanes are a replay.** `/race` weighs a page's
+  plain-text edition as it is and optimised, without counting either as a reading, and
+  gives the times a modem would have taken. In a browser `race.js` fetches the two as they
+  are and plays them at that speed. It never uses `?baud=`: a page sent by modem is not
+  weighed, so the two would be the same. The stated margin is the difference between the
+  two stated times.
 - **`/route` shows a connection and keeps nothing.** It reads five things Cloudflare says
   about the request (data centre, HTTP version, TLS version, cipher, and the round trip it
   measures on the connection) and times two calls. Never add what Cloudflare says about the
