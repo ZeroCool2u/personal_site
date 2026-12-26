@@ -452,6 +452,8 @@ async fn finish(mut res: Response, v: &Visit) -> Result<Response> {
     body = match baud {
         Some(_) => body.replacen(html::WEIGHT_SLOT, "", 1),
         None if v.path == "/guestbook/sign" => body.replacen(html::WEIGHT_SLOT, "", 1),
+        // The answer to a POST is a page too, with no address a link could ask again.
+        None if v.method == Method::Post => audit::weigh_answer(&body, v.format),
         None => audit::weigh(&body, v.format, if v.format == Format::Html { &relative } else { &here }, v.query.contains_key("lean")),
     };
     let res = Response::ok(body)?.with_headers(headers).with_status(status);
@@ -547,7 +549,9 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
                 let authorization = req.headers().get("authorization")?.unwrap_or_default();
                 return guestbook::remove(&env, &authorization, &fields).await;
             }
-            dispatch(&mut v, Some(fields), &env, &ctx).await
+            // What comes back is a page like any other, so it is finished like one.
+            let res = dispatch(&mut v, Some(fields), &env, &ctx).await?;
+            finish(res, &v).await
         }
         Method::Options => {
             let allow = allowed(&v.path);

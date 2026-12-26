@@ -19,8 +19,16 @@ fn with_lean(here: &str, lean: bool) -> String {
 
 /// What the page carries when it states its weight, and what it carries when it has been
 /// "optimised". `n` is the difference between the two finished pages.
-fn notes(format: Format, w: usize, n: usize, here: &str) -> (String, String) {
+fn notes(format: Format, w: usize, n: usize, here: Option<&str>) -> (String, String) {
     let (w, n) = (thousands(w as u64), thousands(n as u64));
+    // An answer to something that was sent has no address a link could ask again, so it
+    // says what it weighs and offers nothing.
+    let Some(here) = here else {
+        return match format {
+            Format::Html => (format!("<p class=\"weight\">This page weighs <b>{w}</b> bytes, counting this sentence.</p>"), String::new()),
+            _ => (format!("\nThis page weighs {w} bytes, counting this sentence.\n"), String::new()),
+        };
+    };
     match format {
         Format::Html => (
             format!(
@@ -43,6 +51,18 @@ fn notes(format: Format, w: usize, n: usize, here: &str) -> (String, String) {
 /// programs, and programs can count.
 #[must_use]
 pub fn weigh(body: &str, format: Format, here: &str, lean: bool) -> String {
+    weighed(body, format, Some(here), lean)
+}
+
+/// Write its weight into the answer to something that was sent: a POST. It is a page like
+/// any other and says what it weighs, but it carries no offer to optimise it, because a
+/// link cannot send the question again and would lead to a different page.
+#[must_use]
+pub fn weigh_answer(body: &str, format: Format) -> String {
+    weighed(body, format, None, false)
+}
+
+fn weighed(body: &str, format: Format, here: Option<&str>, lean: bool) -> String {
     // In the text formats the note goes on the end, one blank line below whatever came last.
     let tidied;
     let body = match format {
@@ -158,6 +178,19 @@ mod tests {
                 assert!(!page.contains(WEIGHT_SLOT));
             }
         }
+    }
+
+    #[test]
+    fn an_answer_says_what_it_weighs_and_offers_nothing() {
+        for (format, body) in bodies() {
+            let page = weigh_answer(&body, format);
+            assert_eq!(stated_weight(&page), Some(page.len()), "{format:?}: the answer misstates its own weight");
+            assert!(!page.contains(WEIGHT_SLOT));
+            assert!(!page.contains("Optimize this page"), "{format:?}: a link cannot ask the question again");
+        }
+        // JSON is for programs, and a fragment has no place to say it.
+        assert_eq!(weigh_answer("{\"a\":1}", Format::Json), "{\"a\":1}");
+        assert_eq!(weigh_answer("<p>a fragment</p>", Format::Html), "<p>a fragment</p>");
     }
 
     #[test]
