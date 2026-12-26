@@ -1109,7 +1109,16 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
             } else if let Some(file) = files::serve(&op.path, &v.ctx.origin)? {
                 file
             } else if op.post {
-                dispatch(&mut v, fields, env, ctx).await?
+                let answered = dispatch(&mut v, fields, env, ctx).await?;
+                // A step on the roofs answers with the roof it led to. A tool's caller cannot
+                // follow that, so it is followed here and they are given the roof.
+                match roofs::led_to(&answered, origin) {
+                    Some(roof) => {
+                        v = tool_visit(&roof, origin, state::fog(env, false).await, edge_of(req));
+                        read(&mut v, env, ctx, true).await?
+                    }
+                    None => answered,
+                }
             } else {
                 read(&mut v, env, ctx, true).await?
             };

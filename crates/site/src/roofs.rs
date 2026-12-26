@@ -274,6 +274,21 @@ fn go(v: &Visit, n: u64, hand: Option<&str>, just: Option<Just>) -> Result<Respo
     Ok(res)
 }
 
+/// Where a step's answer points, as a request for that roof: the path without its format, and
+/// what its address carries. `None` if the answer is not a step's.
+pub fn led_to(answered: &Response, origin: &str) -> Option<site_core::mcp::Op> {
+    if answered.status_code() != 303 {
+        return None;
+    }
+    let to = answered.headers().get("location").ok().flatten()?;
+    let rest = to.strip_prefix(origin).unwrap_or(&to);
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let path = [".md", ".txt", ".json"].iter().find_map(|s| path.strip_suffix(s)).unwrap_or(path);
+    roof::parse(path)?;
+    let fields = query.split('&').filter_map(|pair| pair.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    Some(site_core::mcp::Op { post: false, path: path.to_string(), fields })
+}
+
 /// Any roof, read.
 async fn page(v: &Visit, env: &Env, n: u64) -> Result<Response> {
     let ticket = v.query.get("hand").and_then(|h| roof::ticket(h));
