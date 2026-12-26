@@ -101,6 +101,14 @@ pub async fn book(v: &Visit, env: &Env) -> Result<Response> {
     if !SITE.guestbook {
         return closed(v);
     }
+    if v.plugs.database {
+        let doc = site_core::hops::unplugged(
+            "Guestbook",
+            "/guestbook",
+            "The guestbook is kept in the database, and you pulled its plug for this request, so this page cannot show what has been written in it. Nothing in it has been lost.",
+        );
+        return respond_doc(&doc, 200, v);
+    }
     let before = v.query.get("before").and_then(|b| b.parse::<u64>().ok());
     let Some(rows) = state::entries(env, before, PAGE).await else {
         // Never "empty": that would be a lie.

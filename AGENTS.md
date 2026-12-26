@@ -114,10 +114,15 @@ If you change behaviour, keep the claim true or change the claim in the same com
   were on the day, and never anything about a visitor: not who dropped a pellet, not who
   read a page, not how many readers there were. The list on `/fog` is bounded; the count of
   spells it states never is.
-- **`/route` shows a connection and keeps nothing.** It reads four things Cloudflare says
-  about the request (data centre, HTTP version, TLS version, cipher) and times two calls.
-  Never add what Cloudflare says about the reader (address, network, city, country), and
-  never store any of it.
+- **`/route` shows a connection and keeps nothing.** It reads five things Cloudflare says
+  about the request (data centre, HTTP version, TLS version, cipher, and the round trip it
+  measures on the connection) and times two calls. Never add what Cloudflare says about the
+  reader (address, network, city, country), and never store any of it.
+- **A pulled plug is real.** `?without=database`, `room` or `both` on a GET of one of the
+  pages in `hops::PLUGGABLE` means nothing in that response asks what is unplugged:
+  check `v.plugs` before any call to the database or the room on those pages, and say in the
+  page's own words what it cannot tell. Other pages ignore the word. A plug changes nothing
+  for anybody else and nothing is stored.
 - **A receipt is never signed from memory.** The dry ice is read from the database at the
   moment of signing, and if it cannot be read there is no receipt. The signing key is a
   secret (`RECEIPT_KEY`); the draft's and the real site's are different keys.

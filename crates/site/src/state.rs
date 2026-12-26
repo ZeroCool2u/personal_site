@@ -53,16 +53,38 @@ pub fn awake() -> (u64, u64) {
     (now_ms().saturating_sub(WOKE.load(Ordering::Relaxed)), ANSWERED.load(Ordering::Relaxed))
 }
 
-/// Ask the database one thing that needs nothing looked up, and time the answer. The tables
-/// are made ready first, so that a copy's first request is not timed making them.
-pub async fn ping(env: &Env) -> site_core::hops::Hop {
-    use site_core::hops::Hop;
-    let Ok(db) = db(env).await else { return Hop::Silent };
+#[derive(Deserialize)]
+struct NewestSpell {
+    id: f64,
+    last_pellet: f64,
+}
+
+/// Ask the database what the route page shows of it, and time the answer: the dry ice in the
+/// pot and how many cold spells have ended, in one round trip. The tables are made ready
+/// first, so that a copy's first request is not timed making them.
+pub async fn asked(env: &Env) -> (site_core::hops::Hop, Option<site_core::hops::Kept>) {
+    use site_core::fog::{LIFETIME_MS, Pool};
+    use site_core::hops::{Hop, Kept};
+    let Ok(db) = db(env).await else { return (Hop::Silent, None) };
     let began = now_ms();
-    match db.prepare("SELECT 1 AS n").first::<N>(None).await {
-        Ok(Some(_)) => Hop::Answered(now_ms().saturating_sub(began)),
-        _ => Hop::Silent,
-    }
+    let read = async {
+        let answers = db
+            .batch(vec![
+                query!(&db, "SELECT at FROM pellets WHERE at > ?1 ORDER BY at", number(began.saturating_sub(LIFETIME_MS)))?,
+                db.prepare("SELECT id, last_pellet FROM spells ORDER BY id DESC LIMIT 1"),
+            ])
+            .await?;
+        let pellets = answers.first().map(worker::D1Result::results::<At>).transpose()?.unwrap_or_default();
+        let newest = answers.get(1).map(worker::D1Result::results::<NewestSpell>).transpose()?.unwrap_or_default();
+        Ok::<_, Error>((pellets, newest))
+    };
+    let Ok((pellets, newest)) = read.await else { return (Hop::Silent, None) };
+    let now = now_ms();
+    let pool = Pool::at(now, &pellets.iter().map(|p| whole(p.at)).collect::<Vec<_>>());
+    // Every spell but one under way has ended, and they are numbered as they happened.
+    let spells =
+        newest.first().map_or(0, |s| whole(s.id).saturating_sub(u64::from(whole(s.last_pellet).saturating_add(LIFETIME_MS) > now)));
+    (Hop::Answered(now.saturating_sub(began)), Some(Kept { grams: pool.grams(), pellets: pool.pellets(), spells }))
 }
 
 #[derive(Deserialize)]

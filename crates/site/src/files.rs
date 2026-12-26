@@ -194,7 +194,7 @@ fn llms(origin: &str) -> String {
     o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");
     _ = writeln!(
         o,
-        "- [The route]({origin}/route.md): how the request you just made reached this site. Three hops: you to the Cloudflare data centre that answered, from there to the database, and from there to the room where open windows meet. The last two are timed as the page is put together, and are numbers at {origin}/route.json under `route`. `?without=database` or `?without=room` leaves that hop unasked for your one request. Nothing is kept."
+        "- [The route]({origin}/route.md): how the request you just made reached this site. Three hops: you to the Cloudflare data centre that answered, from there to the database, and then to the room where open windows meet. The last two are asked one after the other as the page is put together, and timed; each says something it knows (the dry ice and the cold spells; the open windows and the planes). The numbers are at {origin}/route.json under `route`, and the two timings are also a `Server-Timing` header. `?without=database`, `?without=room` or `?without=both` pulls that plug for your one request: what is unplugged is not asked anything, and the response says so in an `X-Unplugged` header. The same word works on {origin}/fog.md, {origin}/guestbook.md and {origin}/here.md, each of which then says what it cannot tell you. Nothing is kept."
     );
     o.push_str("- Every page states its own weight in bytes. The number is exact.\n");
     o

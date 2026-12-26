@@ -560,15 +560,18 @@ async fn ask(env: &Env, method: Method, what: &str) -> Result<Value> {
 }
 
 /// Ask the room who is here, and time the answer.
-pub async fn ping(env: &Env) -> site_core::hops::Hop {
-    use site_core::hops::Hop;
+pub async fn asked(env: &Env) -> (site_core::hops::Hop, Option<site_core::hops::Open>) {
+    use site_core::hops::{Hop, Open};
     if !SITE.presence {
-        return Hop::Silent;
+        return (Hop::Silent, None);
     }
     let began = crate::state::now_ms();
     match ask(env, Method::Get, "/here").await {
-        Ok(_) => Hop::Answered(crate::state::now_ms().saturating_sub(began)),
-        Err(_) => Hop::Silent,
+        Ok(value) => {
+            let now = presence::Now::from_json(&value);
+            (Hop::Answered(crate::state::now_ms().saturating_sub(began)), Some(Open { windows: now.windows(), planes: now.planes }))
+        }
+        Err(_) => (Hop::Silent, None),
     }
 }
 
@@ -594,6 +597,14 @@ fn unreachable_room(v: &Visit, path: &str) -> Result<Response> {
 pub async fn here(v: &Visit, env: &Env) -> Result<Response> {
     if !SITE.presence {
         return not_found(v);
+    }
+    if v.plugs.room {
+        let doc = site_core::hops::unplugged(
+            "Who is here",
+            "/here",
+            "Who has the site open is known only to the room, and you pulled its plug for this request, so this page cannot say.",
+        );
+        return respond_doc(&doc, 200, v);
     }
     let Ok(value) = ask(env, Method::Get, "/here").await else { return unreachable_room(v, "/here") };
     let now = presence::Now::from_json(&value);

@@ -62,8 +62,13 @@ function tell() {
   said = y; saidAt = Date.now();
   socket.send(JSON.stringify({ t: "at", y }));
 }
+// A reader who has pulled the room's plug, on a page that honours it, is not connected to
+// the room behind their back.
+const unplugged = /(^|,)\s*(room|both)\s*(,|$)/.test(new URLSearchParams(location.search).get("without") || "")
+  && ["/route", "/fog", "/guestbook", "/here"].includes(location.pathname);
 function connect() {
   clearTimeout(again);
+  if (unplugged) return;
   if (socket && socket.readyState < 2) return;
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   // The room is told which page this is, the speed its address asks for, and the ticket.

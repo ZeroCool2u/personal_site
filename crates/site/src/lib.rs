@@ -30,12 +30,28 @@ pub struct Visit {
     /// What Cloudflare says about the connection this request arrived on. Only `/route` shows
     /// it, to the reader who made it, and nothing keeps it.
     pub edge: Option<site_core::hops::Edge>,
+    /// The plugs this reader has pulled for this request. Only a GET of one of the pages that
+    /// say so in their own words can pull one.
+    pub plugs: site_core::hops::Plugs,
 }
 
-/// The connection a request arrived on: the data centre that answered and how the request
-/// was carried there. Nothing about who sent it.
+/// The connection a request arrived on: the data centre that answered, how the request was
+/// carried there, and the round trip Cloudflare measures on it (over TCP or over QUIC,
+/// whichever the connection is). Nothing about who sent it.
 fn edge_of(req: &Request) -> Option<site_core::hops::Edge> {
-    req.cf().map(|cf| site_core::hops::Edge { colo: cf.colo(), http: cf.http_protocol(), tls: cf.tls_version(), cipher: cf.tls_cipher() })
+    use worker::js_sys::Reflect;
+    use worker::wasm_bindgen::JsValue;
+    let cf = req.cf()?;
+    let rtt = Reflect::get(req.inner().as_ref(), &JsValue::from_str("cf")).ok().and_then(|raw| {
+        ["clientTcpRtt", "clientQuicRtt"].iter().find_map(|name| Reflect::get(&raw, &JsValue::from_str(name)).ok().and_then(|v| v.as_f64()))
+    });
+    Some(site_core::hops::Edge {
+        colo: cf.colo(),
+        http: cf.http_protocol(),
+        tls: cf.tls_version(),
+        cipher: cf.tls_cipher(),
+        rtt_ms: rtt.filter(|ms| ms.is_finite() && *ms >= 1.0).map(|ms| state::whole(ms.round())),
+    })
 }
 
 fn origin_of(url: &Url) -> String {
@@ -55,13 +71,14 @@ fn allowed(path: &str) -> &'static str {
 }
 
 /// The part of a query that makes a page what it is: a search, the duck's ticket, a page of
-/// the guestbook, the 2001 edition, a plug pulled on the route. It is kept when the page links
-/// to itself in another format, so that changing format does not lose the place. Drafts of
-/// entries are never kept.
-fn kept(query: &HashMap<String, String>) -> String {
-    ["q", "ticket", "before", "h", "theme", "without"]
+/// the guestbook, the 2001 edition, and any plug this request has really pulled. It is kept
+/// when the page links to itself in another format, so that changing format does not lose the
+/// place. Drafts of entries are never kept.
+fn kept(query: &HashMap<String, String>, plugs: site_core::hops::Plugs) -> String {
+    ["q", "ticket", "before", "h", "theme"]
         .iter()
         .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
+        .chain(plugs.word().map(|w| format!("without={w}")))
         .collect::<Vec<_>>()
         .join("&")
 }
@@ -139,11 +156,7 @@ fn all(v: &Visit) -> Result<Response> {
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
         Link::new("llms.txt", "/llms.txt", "a short map for programs"),
         Link::new("site.nfo", "/site.nfo", "a release card"),
-        Link::new(
-            "The key that signs receipts",
-            format!("{}/.well-known/allowed-signers", v.ctx.origin),
-            "for checking an overclock receipt with ssh-keygen",
-        ),
+        Link::new("The key that signs receipts", "/.well-known/allowed-signers", "for checking an overclock receipt with ssh-keygen"),
     ]);
     if world::SITE.draft {
         others.push(Link::new("What is waiting", "/todo", "passages that have not been confirmed yet"));
@@ -268,6 +281,14 @@ fn fog_doc(pool: &fog::Pool, spells: Option<&site_core::spells::Record>) -> Doc 
 
 /// The dry ice, and under it what earlier dry ice left behind: one line per cold spell.
 async fn fog_page(v: &Visit, env: &Env) -> Result<Response> {
+    if v.plugs.database {
+        let doc = site_core::hops::unplugged(
+            "Dry ice",
+            "/fog",
+            "The dry ice is kept in the database, and you pulled its plug for this request, so this page cannot say how much there is or what earlier ice left behind.",
+        );
+        return respond_doc(&doc, 200, v);
+    }
     let spells = state::spells(env).await;
     let doc = fog_doc(&v.ctx.fog, spells.as_ref());
     if v.format == Format::Json {
@@ -280,22 +301,28 @@ async fn fog_page(v: &Visit, env: &Env) -> Result<Response> {
 }
 
 /// How this request reached the site, and what the site reached for to answer it: three
-/// hops, the second and third timed now. A reader may pull the plug on either for this one
-/// request, and then it is simply not asked.
+/// hops, the second and third asked one after the other and timed now, each with something
+/// it said. A reader may pull the plug on either or both for this one request, and then it
+/// is not asked, here or anywhere else in the response.
 async fn route_page(v: &Visit, env: &Env) -> Result<Response> {
     use site_core::hops::{self, Hop};
-    let without = v.query.get("without").map(String::as_str);
-    let database = if without == Some("database") { Hop::Unplugged } else { state::ping(env).await };
-    let room = if without == Some("room") { Hop::Unplugged } else { room::ping(env).await };
+    let (database, kept) = if v.plugs.database { (Hop::Unplugged, None) } else { state::asked(env).await };
+    let (room, open) = if v.plugs.room { (Hop::Unplugged, None) } else { room::asked(env).await };
     let (awake_ms, answered) = state::awake();
-    let route = hops::Route { edge: v.edge.clone(), database, room, awake_ms, answered };
+    let route = hops::Route { edge: v.edge.clone(), database, kept, room, open, pages: world::PAGES.len(), awake_ms, answered };
     let doc = hops::doc(&route);
-    if v.format == Format::Json {
+    let mut res = if v.format == Format::Json {
         let mut value = doc.json(&v.ctx);
         value["route"] = hops::json(&route);
-        return respond(value.to_string(), 200, "/route", v);
+        respond(value.to_string(), 200, "/route", v)?
+    } else {
+        respond_doc(&doc, 200, v)?
+    };
+    // The same two numbers the page prints, where a browser's tools and `curl -I` look for them.
+    if let Some(timing) = hops::server_timing(&route) {
+        res.headers_mut().set("server-timing", &timing)?;
     }
-    respond_doc(&doc, 200, v)
+    Ok(res)
 }
 
 /// Drop a pellet in. A browser is sent back to the page it came from, where the fog now is.
@@ -584,6 +611,13 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
     let accept = req.headers().get("accept")?;
     let user_agent = req.headers().get("user-agent")?;
     let choice = negotiate::choose(&raw_path, query.get("format").map(String::as_str), accept.as_deref(), user_agent.as_deref());
+    // A reader may pull the plug on the database or the room for one request, on the pages
+    // that say what that means. Whatever is unplugged is then not asked anything at all.
+    let plugs = if matches!(method, Method::Get | Method::Head) && site_core::hops::PLUGGABLE.contains(&choice.path) {
+        site_core::hops::Plugs::parse(query.get("without").map(String::as_str))
+    } else {
+        site_core::hops::Plugs::default()
+    };
     let mut v = Visit {
         format: choice.format,
         reason: choice.reason.as_str(),
@@ -592,13 +626,14 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
             origin,
             visits: None,
             clock: clock::parse(query.get("clock").map(String::as_str)),
-            fog: state::fog(&env, query.contains_key("fresh")).await,
-            query: kept(&query),
+            fog: if plugs.database { fog::Pool::default() } else { state::fog(&env, query.contains_key("fresh")).await },
+            query: kept(&query, plugs),
         },
         query,
         method: method.clone(),
         sent_from: req.headers().get("origin")?,
         edge: edge_of(&req),
+        plugs,
     };
 
     match method {
@@ -682,7 +717,7 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     // somebody's. If a call for a jump was answered a moment ago this is, as near as anybody
     // can tell, the page that made it, and the room tells the windows that helped. The page
     // loading is the evidence; nothing it says about itself is taken on trust.
-    if whole && cpu.requested > processor::dry_ceiling() && cpu.effective >= cpu.requested {
+    if whole && !v.plugs.room && cpu.requested > processor::dry_ceiling() && cpu.effective >= cpu.requested {
         room::back(env, clock::ghz(cpu.effective), &v.path).await;
     }
     let mut res = dispatch(v, None, env, ctx).await?;
@@ -693,6 +728,10 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     // counts: the site invites a program to watch the processor on one.
     if res.status_code() == 200 {
         state::spell_served(env, ctx, &v.ctx.fog, cpu);
+    }
+    // A response with a plug pulled says so where a program will look.
+    if let Some(word) = v.plugs.word() {
+        res.headers_mut().set("x-unplugged", word)?;
     }
     // A page holding a speed on dry ice has earned a signed receipt, and says where it is.
     if let Some(slip) = processor::receipt(cpu) {
@@ -848,6 +887,30 @@ fn json_response(body: &serde_json::Value, status: u16) -> Result<Response> {
 
 /// The Model Context Protocol endpoint. The protocol is decided in `core`; this function
 /// only carries messages, and runs each tool through `dispatch` like any other request.
+/// The visit a tool call stands for: a reader of Markdown asking for one address. It pulls no
+/// plugs, and it arrived on the same connection as the call.
+fn tool_visit(op: &mcp::Op, origin: &str, fog: fog::Pool, edge: Option<site_core::hops::Edge>) -> Visit {
+    let query: HashMap<String, String> = if op.post { HashMap::new() } else { op.fields.iter().cloned().collect() };
+    let plugs = site_core::hops::Plugs::default();
+    Visit {
+        format: Format::Markdown,
+        reason: "asked for through MCP",
+        path: op.path.clone(),
+        ctx: Ctx {
+            origin: origin.to_string(),
+            visits: None,
+            clock: clock::parse(query.get("clock").map(String::as_str)),
+            fog,
+            query: kept(&query, plugs),
+        },
+        query,
+        method: if op.post { Method::Post } else { Method::Get },
+        sent_from: None,
+        edge,
+        plugs,
+    }
+}
+
 async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &Env, ctx: &Context) -> Result<Response> {
     match method {
         Method::Post => {}
@@ -881,23 +944,7 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
         mcp::Outcome::Reply { status, body } => json_response(&body, status),
         mcp::Outcome::Accepted => Ok(Response::empty()?.with_status(202)),
         mcp::Outcome::Run { id, modern, shape, uri, op } => {
-            let query: HashMap<String, String> = if op.post { HashMap::new() } else { op.fields.iter().cloned().collect() };
-            let mut v = Visit {
-                format: Format::Markdown,
-                reason: "asked for through MCP",
-                path: op.path.clone(),
-                ctx: Ctx {
-                    origin: origin.to_string(),
-                    visits: None,
-                    clock: clock::parse(query.get("clock").map(String::as_str)),
-                    fog: state::fog(env, true).await,
-                    query: kept(&query),
-                },
-                query,
-                method: if op.post { Method::Post } else { Method::Get },
-                sent_from: None,
-                edge: edge_of(req),
-            };
+            let mut v = tool_visit(&op, origin, state::fog(env, true).await, edge_of(req));
             let fields = op.post.then(|| op.fields.iter().cloned().collect::<HashMap<String, String>>());
             let res = if op.path == "/theo.sqlite" {
                 files::header_range(v.query.get("range").map_or("", String::as_str))?

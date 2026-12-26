@@ -115,8 +115,12 @@ fn href(to: &str, format: Format, ctx: &Ctx) -> String {
         None => (to, None),
     };
     let is_file = path.rsplit('/').next().is_some_and(|last| last.contains('.'));
+    // In HTML a link to this site is relative to it, as the navigation's links are: a browser
+    // knows where it is, and only a link that leaves the site is marked as leaving.
+    if format == Format::Html {
+        return to.to_string();
+    }
     match (query, is_file) {
-        (Some(q), _) if format == Format::Html => format!("{}{path}?{q}", ctx.origin),
         (Some(q), _) => format!("{}{path}?{q}&format={}", ctx.origin, format.suffix().trim_start_matches('.')),
         (None, true) => format!("{}{path}", ctx.origin),
         (None, false) => ctx.url(path, format),
@@ -541,7 +545,9 @@ mod tests {
     fn links_keep_the_readers_format() {
         let c = ctx();
         assert_eq!(href("/hangar", Format::Markdown, &c), "https://example.test/hangar.md");
-        assert_eq!(href("/hangar", Format::Html, &c), "https://example.test/hangar");
+        assert_eq!(href("/hangar", Format::Html, &c), "/hangar", "relative in HTML, so it is not marked as leaving the site");
+        assert_eq!(href("/route?without=room", Format::Html, &c), "/route?without=room");
+        assert_eq!(href("/", Format::Html, &c), "/");
         assert_eq!(href("/theo.sqlite", Format::Markdown, &c), "https://example.test/theo.sqlite");
         assert_eq!(href("/study-hall/wall?before=9", Format::Text, &c), "https://example.test/study-hall/wall?before=9&format=txt");
         assert_eq!(href("https://news.ycombinator.com/", Format::Json, &c), "https://news.ycombinator.com/");
