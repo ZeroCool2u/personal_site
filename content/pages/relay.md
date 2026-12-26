@@ -15,4 +15,4 @@ order = 3
 
 {{live:fog}}
 
-[THEO] This is as far as a model this small goes. Sentences in its free voice can still be odd. It answers each question on its own, without remembering what it said a moment ago, and it knows 512 words.
+[THEO] This tab remembers which recordings you've heard. The Relay takes each question on its own, with a vocabulary of 512 words. Short questions can get the same answer, and its free voice sometimes says odd things.

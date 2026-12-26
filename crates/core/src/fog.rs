@@ -51,7 +51,8 @@ impl Pool {
 
     #[must_use]
     pub fn grams(&self) -> f64 {
-        self.ages_ms.iter().map(|age| pellet_g(*age)).sum()
+        // Start at positive zero. An empty floating-point sum otherwise prints as -0.0 g.
+        self.ages_ms.iter().fold(0.0, |grams, age| grams + pellet_g(*age))
     }
 
     #[must_use]
@@ -285,6 +286,17 @@ mod tests {
         assert_eq!(of(200), 1.0);
         assert!(of(2) > of(1) && of(32) > of(16));
         assert!(Pool::at(now, &vec![now; 64]).is_full() && !Pool::at(now, &vec![now; 63]).is_full());
+    }
+
+    #[test]
+    fn a_dry_pot_reads_positive_zero_in_the_pool_and_on_the_wire() {
+        for pool in [Pool::default(), Pool::at(LIFETIME_MS, &[0])] {
+            let reading = json(&pool, "https://example.test");
+            assert_eq!(reading["grams"].to_string(), "0.0");
+            assert_eq!(pool.grams().to_bits(), 0.0_f64.to_bits());
+        }
+        let wet = Pool::at(10 * MIN, &[0, 10 * MIN]);
+        assert_eq!(json(&wet, "https://example.test")["grams"].to_string(), "11.3");
     }
 
     #[test]

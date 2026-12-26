@@ -16,17 +16,18 @@ const paper=`
 .oc-paper .oc-close:hover{color:#fff;background:var(--ink)}
 .oc-paper .oc-head{position:relative;padding-top:.85rem;line-height:1.35}
 .oc-paper .oc-head small{display:block;font-size:.75rem}
-.oc-paper .oc-head strong{display:block;font-size:2.32rem;letter-spacing:-.07em;margin:.12rem 0}
+.oc-paper .oc-head strong{display:block;width:fit-content;font-size:2.32rem;letter-spacing:-.07em;margin:.12rem 0}
 .oc-paper .oc-seal{position:absolute;width:5rem;right:.15rem;bottom:0;transform:rotate(-11deg);color:var(--green)}
 .oc-paper dl{margin:1rem 0 0;padding:.75rem 0;border-block:1px dashed var(--rule);
  display:grid;grid-template-columns:auto 1fr;gap:.45rem .45rem;font-size:.83rem}
-.oc-paper dd{margin:0;text-align:right;font-weight:650}
+.oc-paper dd{justify-self:end;margin:0;text-align:right;font-weight:650}
 .oc-paper .oc-issued{display:flex;flex-wrap:wrap;gap:.25rem;justify-content:space-between;padding:.78rem 0;
  font-size:.76rem;border-bottom:3px double var(--ink)}
 /* Keep the original paper and the visitor's copy inside the same tear-off edge. */
 .oc-paper [hidden]{display:none!important}
 .oc-paper .oc-head small{margin-right:5.2rem}
-.oc-paper.oc-changed .oc-head :is(strong,svg){color:var(--red)}
+.oc-paper.oc-changed .oc-head svg,.oc-paper .oc-altered{color:var(--red)}
+.oc-paper .oc-altered{outline:1px dashed currentColor;outline-offset:2px}
 .oc-paper .oc-result{
  --stamp:#605c4c;
  display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px .65rem;
@@ -40,33 +41,37 @@ const paper=`
  font:bold 1.25rem/1 var(--mono);transform:rotate(-9deg)}
 .oc-result[data-check=good]::before{content:"✓"}
 .oc-result[data-check=bad]::before{content:"×";font-size:1.6rem}
+.oc-result[data-check=lf]::before{content:"LF";font-size:.8rem}
 .oc-result[data-check=none]::before{content:"?"}
-.oc-tools{display:flex;gap:.35rem;align-items:stretch;flex-wrap:wrap;margin:.8rem 0}
+.oc-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin:.7rem 0}
+.oc-editor:not([hidden])~.oc-tools{grid-template-columns:1fr}
 .oc-paper .oc-tools button{
- flex:auto;min-height:2.5rem;background:none;color:inherit;font:bold .79rem/1.2 var(--mono);
+ min-height:2.5rem;background:none;color:inherit;font:bold .79rem/1.2 var(--mono);
  border:1px solid var(--rule);padding:.4rem .5rem;touch-action:manipulation}
-.oc-paper .oc-tools .oc-claim{color:var(--red);border-color:currentColor;background:#aa390809}
+.oc-paper .oc-tools .oc-nudge{color:var(--red);border-color:currentColor;background:#aa390809}
 .oc-paper .oc-tools button:enabled:hover{border-color:var(--ink);background:var(--ink);color:#fff9e5}
-.oc-paper .oc-tools .oc-claim:enabled:hover{background:var(--red);border-color:var(--red)}
+.oc-paper .oc-tools .oc-nudge:enabled:hover{background:var(--red);border-color:var(--red)}
 .oc-paper .oc-tools button:disabled{color:#655f50;border-color:#b7af98;border-style:dashed;cursor:default}
 .oc-paper .oc-editor{display:block;margin:0;color:var(--ink);padding:.8rem 0;border-bottom:3px double var(--ink);font-size:.8rem}
 .oc-editor textarea{
  width:100%;max-width:100%;padding:.5rem .6rem;resize:vertical;display:block;
  background:#fffdf6;color:#242b25;border:1px solid var(--rule);border-radius:3px;
  margin:.45rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:1rem/1.35 var(--mono);
- height:clamp(10rem,44vh,22rem)}
+ height:clamp(9rem,42vh,22rem);height:clamp(9rem,92dvh - 27rem,22rem)}
+.oc-endings{display:block;font-size:.75rem;margin-top:.38rem}
 .oc-editor textarea::selection{color:#fff;background:#125642}
 .oc-paper .oc-actions{border-top:1px dashed var(--rule);padding-top:.8rem;display:flex;
- flex-wrap:wrap;gap:.55rem;justify-content:space-between;align-items:center}
+ flex-wrap:wrap;gap:.35rem;justify-content:space-between;align-items:center}
 .oc-paper .oc-actions a[download="overclock-receipt.txt"]{
- text-decoration:none;display:inline-flex;gap:.42rem;align-items:center;padding:.67rem .83rem;
+ font-size:.8rem;text-decoration:none;display:inline-flex;gap:.42rem;align-items:center;padding:.67rem .83rem;
  border-radius:.2rem;background:var(--ink);color:#fff9e5;font-weight:bold}
 .oc-paper a[download="overclock-receipt.txt"]:hover{background:var(--green)}
-.oc-paper .oc-actions small{font-size:.74rem;flex:1;min-width:8.4rem}
-.oc-paper summary{padding:.7rem 0 .2rem;cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
+.oc-paper .oc-edited{font-weight:bold;font-size:.79rem;text-underline-offset:.2em;color:var(--red);padding:.6rem 0}
+.oc-paper .oc-alt code{background:none;padding:0;font:inherit;font-weight:bold;color:var(--ink)}
+.oc-paper summary{padding:.6rem 0;cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
 .oc-paper pre{padding:.72rem 0;border:0;border-block:1px dashed var(--rule);margin:.7rem 0 .85rem;
  font-size:.76rem;line-height:1.4;overflow:visible}
-.oc-paper .oc-alt{font-size:.8rem}
+.oc-paper .oc-alt{font-size:.8rem;border-bottom:1px dashed var(--rule)}
 .oc-paper .oc-alt p{margin:.75rem 0}
 .oc-paper :focus-visible{outline:2px solid var(--green);outline-offset:2px}
 @media(max-width:25rem){
@@ -80,7 +85,6 @@ const paper=`
  .oc-paper .oc-tools button{padding-inline:.35rem;font-size:.75rem}
 }
 @media(max-width:22rem){
- .oc-paper .oc-tools .oc-claim{flex-basis:100%}
  .oc-paper .oc-actions{gap:.4rem}
  .oc-paper .oc-actions a[download]{padding-inline:.55rem}
 }
@@ -127,18 +131,56 @@ async function checker(armor,signal){
   };
 }
 
+// A textarea folds CRLF and bare CR to LF. Show each CR the clipboard
+// actually supplied as a single visible character. The signed copy keeps
+// the original byte. Both strings have the same selection offsets.
+const showCR=s=>s.replaceAll("\r","␍");
+function editCopy(input,read,update){
+  input.addEventListener("paste",event=>{
+    const pasted=event.clipboardData?.getData("text/plain");
+    if(!pasted || !event.cancelable || !(pasted.includes("\r")||read().includes("\r")))return;
+    event.preventDefault();
+    const start=input.selectionStart,end=input.selectionEnd;
+    const copy=read();
+    input.setRangeText(showCR(pasted),start,end,"end");
+    update(copy.slice(0,start)+pasted+copy.slice(end));
+  });
+  input.addEventListener("input",()=>{
+    const old=read(), shown=showCR(old), text=input.value;
+    if(!old.includes("\r")){update(text);return}
+    // Keep CRs outside the edited range, including in a mixed-ending paste.
+    // A literal ␍ typed into an ordinary line stays a literal glyph.
+    let start=0,tail=0;
+    while(start<text.length && shown[start]===text[start])start++;
+    while(tail<Math.min(text.length,old.length)-start &&
+      shown[old.length-1-tail]===text[text.length-1-tail])tail++;
+    update(old.slice(0,start)+text.slice(start,text.length-tail)+old.slice(old.length-tail));
+  });
+}
+
 function checkCopy(slip,get,original,armor){
   const ink=get(".oc-result"), label=ink.querySelector("b"), why=ink.querySelector("small");
   const face=get(".oc-face"), editor=get(".oc-editor"), input=get("textarea");
   const edit=get(".oc-edit"), claim=get(".oc-claim"), restore=get(".oc-restore");
+  const nudge=get(".oc-nudge"), edited=get(".oc-edited");
   const speed=get(".oc-head strong"), speedAtIssue=speed.textContent;
-  // The printed summary can show the original or this one change. Arbitrary
-  // edits stay in the text view, never interpolated into the printed facts.
+  const temp=get(".oc-face dd"), tempAtIssue=temp.textContent;
+  // Stay within a single decimal digit, including when the tenths place is zero.
+  const tenth=tempAtIssue.replace(/\d(?= °C$)/,d=>{
+    const step=d==="0"||tempAtIssue==="-0.1 °C"?1:-1;
+    return String(Number(d)+step);
+  });
+  const nudged=original.replace(/^temp: -?\d+\.\d C$/m,"temp: "+tenth.replace("°C","C"));
   const raised=original.replace(/^speed: [^\n]+$/m,"speed: 8.50 GHz");
   const job=new AbortController();
-  let revision=0;
+  let revision=0, draft=original;
   const timeout=setTimeout(()=>job.abort(),8000);
-  slip.addEventListener("close",()=>{++revision;job.abort()},{once:true});
+  function dropLink(){
+    if(edited.hasAttribute("href"))URL.revokeObjectURL(edited.href);
+    edited.removeAttribute("href");
+    edited.hidden=true;
+  }
+  slip.addEventListener("close",()=>{++revision;job.abort();dropLink()},{once:true});
   const ready=checker(armor,job.signal).finally(()=>clearTimeout(timeout));
 
   function stamp(state,title,description){
@@ -146,14 +188,28 @@ function checkCopy(slip,get,original,armor){
     label.textContent=title;
     why.textContent=description;
   }
-  async function check(){
-    const turn=++revision, copy=input.value;
-    const changed=copy!==original;
+  async function check(copy){
+    const turn=++revision, changed=copy!==original;
+    draft=copy;
+    dropLink();
+    if(changed){
+      // Same text bytes as the local check, followed by the original armor.
+      // Do not append even a single LF if the visitor removed the last one.
+      edited.href=URL.createObjectURL(new Blob([copy,armor],{type:"text/plain;charset=utf-8"}));
+      edited.hidden=false;
+    }
     slip.classList.toggle("oc-changed",changed);
     get(".oc-seal text").textContent=changed?"COPY":"DRY ICE";
     speed.textContent=copy===raised?"8.50 GHz":speedAtIssue;
+    speed.classList.toggle("oc-altered",copy===raised && changed);
+    temp.textContent=copy===nudged?tenth:tempAtIssue;
+    temp.classList.toggle("oc-altered",copy===nudged && changed);
     restore.disabled=!changed&&editor.hidden;
-    claim.disabled=changed;
+    restore.textContent=editor.hidden?"Restore":changed?"Restore original":"Done";
+    claim.disabled=nudge.disabled=changed;
+    get(".oc-endings").textContent=copy.includes("\r")
+      ?"␍ marks each carriage return included in the check."
+      :"Pasting can turn Windows line endings (CRLF) into LF.";
     stamp("pending","Checking signature…","Checking in this tab.");
     try{
       const verify=await ready;
@@ -164,8 +220,15 @@ function checkCopy(slip,get,original,armor){
       }
       const valid=await verify(copy);
       if(turn!==revision||!slip.open)return;
-      if(valid)stamp("good","Signature valid","Checked here with the site’s key.");
-      else stamp("bad","Signature invalid",changed?"The signed text has changed.":"This text does not match the signature.");
+      if(valid && !editor.hidden && !copy.includes("\r")){
+        stamp("lf","Matches here with LF","Use ssh-keygen to check the file itself.");
+      }else if(valid){
+        stamp("good","Signature matches","Checked in your browser with the site’s key.");
+      }else if(copy.includes("\r")){
+        stamp("bad","Signature invalid","This copy has carriage returns. The slip uses LF only.");
+      }else{
+        stamp("bad","Signature invalid",changed?"The signed text has changed.":"This text does not match the signature.");
+      }
     }catch{
       if(turn===revision&&slip.open)stamp("none","Couldn’t check here","Save and check with ssh-keygen.");
     }
@@ -174,31 +237,37 @@ function checkCopy(slip,get,original,armor){
     face.hidden=on;
     editor.hidden=!on;
     edit.hidden=claim.hidden=on;
-    restore.textContent=on?"Restore original":"Restore";
+    nudge.hidden=on||nudged===original;
   }
   input.value=original;
-  input.addEventListener("input",check);
-  claim.onclick=()=>{
-    input.value=raised;
-    check();
+  editCopy(input,()=>draft,check);
+  nudge.textContent="Try "+tenth;
+  let last=edit;
+  function change(button,copy){
+    last=button;
+    input.value=copy;
+    check(copy);
     restore.focus({preventScroll:true});
-  };
+  }
+  nudge.onclick=()=>change(nudge,nudged);
+  claim.onclick=()=>change(claim,raised);
   edit.onclick=()=>{
+    last=edit;
     writing(true);
-    restore.disabled=false;
+    check(draft);
     input.focus();
-    const start=input.value.indexOf("\nspeed: ")+8;
-    input.setSelectionRange(start,start+4);
+    const at=input.value.indexOf("\ntemp: ")+7+tempAtIssue.indexOf(".")+1;
+    input.setSelectionRange(at,at+1);
     if(input.clientHeight>220)input.scrollTop=0;
   };
   restore.onclick=()=>{
-    const focus=editor.hidden?claim:edit;
     input.value=original;
     writing(false);
-    check();
-    focus.focus({preventScroll:true});
+    check(original);
+    last.focus({preventScroll:true});
   };
-  check();
+  writing(false);
+  check(original);
 }
 
 export function printReceipt(slip,text,save) {
@@ -243,20 +312,22 @@ export function printReceipt(slip,text,save) {
     </div>
     <label class="oc-editor" hidden>Edit a character. Changes stay here.
       <textarea rows="10" spellcheck="false" autocomplete="off" autocorrect="off"
-        autocapitalize="off" aria-label="Edit the ten signed lines"></textarea>
+        autocapitalize="off" aria-label="Edit the ten signed lines" aria-describedby="oc-endings"></textarea>
+      <span class="oc-endings" id="oc-endings"></span>
     </label>
+    <details class="oc-alt"><summary>Check the file with ssh-keygen</summary>
+      <p>Save a slip and <a href="/.well-known/allowed-signers" download="allowed-signers">the public key</a> in the same folder. For the edited copy, change the first line to <code>file=overclock-edited.txt</code>.</p>
+      <pre class="oc-command"></pre>
+      <b>Original slip</b>
+    </details>
     <div class="oc-result" role="status" aria-atomic="true"><b></b><small></small></div>
     <div class="oc-tools">
+      <button type="button" class="oc-nudge"></button>
       <button type="button" class="oc-claim">Claim 8.50 GHz</button>
       <button type="button" class="oc-edit">Edit text</button>
       <button type="button" class="oc-restore" disabled>Restore</button>
     </div>
-    <div class="oc-actions"><small>Save keeps the original.</small></div>
-    <details class="oc-alt"><summary>Signed text &amp; independent check</summary>
-      <p>Save the original and <a href="/.well-known/allowed-signers" download="allowed-signers">save the public Ed25519 key</a> in the same folder. Run these commands there to check the saved file.</p>
-      <pre>sed -n '11,$p' overclock-receipt.txt &gt; receipt.sig
-head -n 10 overclock-receipt.txt | ssh-keygen -Y verify -f allowed-signers -I overclock@theolinnemann.com -n overclock-receipt -s receipt.sig</pre>
-    </details>`;
+    <div class="oc-actions"><a class="oc-edited" download="overclock-edited.txt" hidden>Save edited copy</a></div>`;
   const get=selector=>view.querySelector(selector);
   get("small").textContent=host;
   get("strong").textContent=speed;
@@ -266,8 +337,16 @@ head -n 10 overclock-receipt.txt | ssh-keygen -Y verify -f allowed-signers -I ov
   get("time").dateTime=issued;
   get("time").textContent=issued.replace("T"," ").replace("Z","");
   save.insertAdjacentHTML("afterbegin",`<svg aria-hidden="true" width="15" height="16" viewBox="0 0 15 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7.5 1v10m-4-4 4 4 4-4M1 11v4h13v-4"/></svg>`);
-  get("summary").after(text);
-  get(".oc-actions").append(save);
+  // Split at the byte boundary even when an edit adds lines or removes the final LF.
+  const size=new TextEncoder().encode(armor).length;
+  get(".oc-command").textContent=`file=overclock-receipt.txt
+tail -c ${size} "$file" > receipt.sig
+n=$(wc -c < "$file")
+dd if="$file" bs=1 count=$((n - ${size})) |
+  ssh-keygen -Y verify -f allowed-signers -I overclock@theolinnemann.com -n overclock-receipt -s receipt.sig`;
+  get(".oc-alt").append(text);
+  save.lastChild.textContent="Save original";
+  get(".oc-actions").prepend(save);
   slip.querySelector(".oc-copy").replaceChildren(view);
   status.hidden=true;
   slip.classList.add("oc-paper");
