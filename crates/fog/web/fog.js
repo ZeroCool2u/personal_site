@@ -381,6 +381,14 @@ function report(landing=false) {
 
 function fill(next,at,remote){
   if(!next.length||Date.now()-at>=life-Math.min(...next))return;
+  // The room also sends the pot on open. Allow 1.5 s of delivery skew
+  // before treating a newer landing at the same or lower count as news.
+  if(remote&&ages.length){
+    const active=ages.filter(a=>Math.max(0,at-began)+a<life);
+    const newestBefore=active.length?began-Math.min(...active):-Infinity;
+    const newestNow=at-Math.min(...next);
+    if(next.length<=active.length&&newestNow-newestBefore<1500)return;
+  }
   // Expiry can precede a new delivery while this tab's timers are throttled.
   if(layer&&ages.length&&at-began>=until)report();
   ages=next;

@@ -637,7 +637,7 @@ document.addEventListener("live:jump",({detail})=>{
   const fresh=!expires||s>nowLeft(expires)+1;
   const status=detail.down===true?"CPU shut down":detail.down===false?"CPU slowed down":"Jump call";
   if(fresh)visit++;
-  if(fresh||!posting)note.textContent=status;
+  if(fresh)note.textContent=status;
   expires=Date.now()+1000*s;
   need.textContent="Another page needs "+(g?g.toFixed(1):"<0.1")+"\u00a0g of dry ice";
   alert.textContent=need.textContent+". "+status+". Add a pellet below the CPU.";
