@@ -33,7 +33,7 @@ const CROSSINGS_PER_HOUR: u64 = 12_000;
 
 // The heap queries below name these numbers: twelve are shown and can be taken, and one more
 // is asked for, to know whether there is more.
-const _: () = assert!(roof::HEAP == 12);
+const _: () = assert!(roof::HEAP == 12 && roof::FURTHEST == 4);
 
 const COLUMNS: &str = "origin, roof, hand, at, dented, kind";
 
@@ -109,6 +109,12 @@ async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Res
         )
     };
     steps.push(query!(&db, &lying("13"), here, stale)?);
+    if n == 1 {
+        // On roof 1 the things that came furthest hang first, however long ago they were hung.
+        let furthest =
+            format!("SELECT {COLUMNS} FROM roof_things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY origin DESC LIMIT 4");
+        steps.push(query!(&db, &furthest, here)?);
+    }
     if n < roof::TOP {
         steps.push(query!(&db, &lying("1"), there, stale)?);
     }
@@ -415,7 +421,7 @@ async fn page(v: &mut Visit, env: &Env, n: u64) -> Result<Response> {
     let claimed = v.query.get("just").and_then(|j| Just::read(j));
     // A claim about a thing on another roof is checked against that thing's own line.
     let also = match claimed {
-        Some(Just::Fell(_, id) | Just::TookLeaving(id, _)) => Some(id),
+        Some(Just::Fell(_, id) | Just::TookLeaving(id, _) | Just::Threw(id, _)) => Some(id),
         _ => None,
     };
     let (rows, now) = match look(env, n, ticket.as_deref(), also).await {
@@ -493,12 +499,15 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
         Some(t) => held_by(&db(env).await?, t, now_ms()).await?.filter(|r| r.roof == n),
         None => None,
     };
-    // Where empty boots come down. A run that goes nowhere has met a wide gap.
+    // Where empty boots come down, and what the page there says: a run that goes nowhere has
+    // met a wide gap, and one that stops at a lip has pulled up short.
     let empty = || {
-        let to = match roof::run(n, grams, None, back) {
-            Outcome::Lands(to) | Outcome::Falls(to) => to,
+        let (to, just) = match roof::run(n, grams, None, back) {
+            Outcome::Stops(to) if to == n => (to, Just::Balked),
+            Outcome::Stops(to) => (to, Just::Short),
+            Outcome::Lands(to) | Outcome::Falls(to) => (to, Just::Landed),
         };
-        Done::nothing(to, ticket, Some(if to == n { Just::Balked } else { Just::Landed }))
+        Done::nothing(to, ticket, Some(just))
     };
     let (Some(held), Some(t)) = (held, ticket) else {
         // Empty boots always hold.
@@ -511,15 +520,13 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
         done.just = done.just.filter(|j| *j == Just::Balked);
         done
     };
+    let carried_to = |to: u64, just: Just, came: bool| {
+        if came { Done { roof: to, hand: Some(t.to_string()), just: Some(just), changed: true } } else { unburdened() }
+    };
     match roof::run(n, grams, Some(held.thing()), back) {
-        Outcome::Lands(to) if to == n => Ok(Done::nothing(n, ticket, Some(Just::Balked))),
-        Outcome::Lands(to) => {
-            if carry(env, n, to, t, Some(held.origin)).await? {
-                Ok(Done { roof: to, hand: Some(t.to_string()), just: Some(Just::Landed), changed: true })
-            } else {
-                Ok(unburdened())
-            }
-        }
+        Outcome::Stops(to) if to == n => Ok(Done::nothing(n, ticket, Some(Just::Balked))),
+        Outcome::Stops(to) => Ok(carried_to(to, Just::Short, carry(env, n, to, t, Some(held.origin)).await?)),
+        Outcome::Lands(to) => Ok(carried_to(to, Just::Landed, carry(env, n, to, t, Some(held.origin)).await?)),
         Outcome::Falls(to) => Ok(put(env, n, t, Some(held.origin)).await?.map_or_else(unburdened, |id| Done {
             roof: to,
             hand: None,
@@ -527,6 +534,35 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
             changed: true,
         })),
     }
+}
+
+/// Throw what `ticket` holds on roof `n`. How far it goes depends on what it is, so that is
+/// read first, and the throw names the very thing that was read. It lies where it lands.
+async fn throw(env: &Env, n: u64, ticket: &str) -> Result<Option<(u64, u64)>> {
+    let db = db(env).await?;
+    let now = now_ms();
+    let Some(held) = held_by(&db, ticket, now).await?.filter(|r| r.roof == n) else { return Ok(None) };
+    let to = roof::throw_to(n, held.thing());
+    let mut steps: Vec<D1PreparedStatement> = let_go(&db, now)?.into();
+    steps.push(query!(
+        &db,
+        "UPDATE roof_things SET roof = ?1, hand = NULL, at = ?2 WHERE hand = ?3 AND roof = ?4 AND origin = ?5 RETURNING origin, roof",
+        number(to),
+        number(now),
+        ticket,
+        number(n),
+        number(held.origin)
+    )?);
+    let answers = db.batch(steps).await?;
+    let thrown = answers.get(2).map(worker::D1Result::results::<Moved>).transpose()?.is_some_and(|rows| !rows.is_empty());
+    if !thrown {
+        return Ok(None);
+    }
+    // Thrown onto the very roof it began on, it may need no line any more.
+    if to == held.origin {
+        forget_if_home(&db, held.origin).await;
+    }
+    Ok(Some((held.origin, to)))
 }
 
 /// One step, decided and carried out.
@@ -580,6 +616,13 @@ async fn carry_out(v: &Visit, env: &Env, n: u64, step: Step, ticket: Option<&str
             },
             None => Ok(Done::nothing(n, None, None)),
         },
+        Step::Throw => match ticket {
+            Some(t) => match throw(env, n, t).await? {
+                Some((id, to)) => Ok(Done { roof: n, hand: None, just: Some(Just::Threw(id, to)), changed: true }),
+                None => Ok(Done::nothing(n, ticket, None)),
+            },
+            None => Ok(Done::nothing(n, None, None)),
+        },
         Step::Cross | Step::Back => {
             // There is no roof before the first or after the last, so there is no step.
             let to = match step {
@@ -626,6 +669,7 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
     let pointless = match step {
         Step::Take => thing.is_none(),
         Step::Put => ticket.is_none(),
+        Step::Throw => ticket.is_none() || n >= roof::TOP,
         Step::Hit => ticket.is_none() || thing.is_none(),
         Step::Cross | Step::Run => n >= roof::TOP,
         Step::Back | Step::RunBack => n <= 1,

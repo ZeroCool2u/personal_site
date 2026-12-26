@@ -20,16 +20,19 @@
 //!   down.
 //! - Walking always holds. Running on reaches further the more dry ice the site holds, and
 //!   carrying anything halves the reach. About one gap in five is a wide one: in dry air a
-//!   run stops at its near lip, and it takes a walk, or ice in the pot, to cross it. Running back comes down at the start of the stage (a
+//!   run stops at its near lip, and it takes a walk, or any ice at all in the pot, to cross
+//!   it. One pellet is enough: the roofs are the one place two visitors make better than one. Running back comes down at the start of the stage (a
 //!   district; far out, a thousand roofs), so home is a few strides away however far out it
-//!   began. Carrying something heavy, the wire lets go either way: a fall lands at the start
-//!   of the stage, and the thing stays on the roof that was run from. Heavy things are walked.
+//!   began. Carrying something heavy, the wire lets go either way: a fall lands six roofs
+//!   back, and the thing stays on the roof that was run from. Heavy things are walked.
+//! - What is carried can be thrown on: something heavy comes down on the next roof, anything
+//!   else four roofs off, and it lies where it lands. So things move outward without a carrier.
 //! - A thing struck with something heavy is dented, for everybody, from then on.
 //! - A landmark roof's thing is part of the roof and cannot be carried off.
 //! - A thing lying on a roof it did not begin on says which roof it began on. On roof 1,
 //!   where the ladder is, such things hang, and what hangs there stays: to hang a thing is to
-//!   give it to the roof. So what is there is what somebody carried back, in the order they
-//!   came, and nobody can undo a stranger's walk.
+//!   give it to the roof. So what is there is what somebody carried back, and nobody can undo
+//!   a stranger's walk. The few that came furthest hang first, and then the latest.
 //! - Nothing moves by itself.
 //!
 //! The words are not in this file. The things, the places and the roof's own sentences are
@@ -57,6 +60,9 @@ pub const TOP: u64 = 999_999_999;
 /// How many of the things strangers have left on one roof are shown: the top of the heap.
 /// Only those can be taken.
 pub const HEAP: usize = 12;
+
+/// How many of roof 1's hooks go to the things that came furthest.
+pub const FURTHEST: usize = 4;
 
 /// A kind of thing: what it is called, what can be done to it, and what it says for itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,6 +248,9 @@ const PLAIN: &[(&str, &str)] = &[
     ("slipped", "You come down where you started, and so does {the}, a little way off."),
     ("dented", "It has a dent in it now."),
     ("balked", "You pull up at the edge."),
+    ("short", "You pull up short on roof {n}."),
+    ("edge", "You come down on roof {n}, where {district} begins."),
+    ("threw", "You throw {the}. It comes down on roof {n}."),
     ("wide", "The next roof is a long way off."),
     ("gone", "It is not here any more. Somebody was quicker."),
     ("empty", "You arrive carrying nothing."),
@@ -257,6 +266,20 @@ const PLAIN: &[(&str, &str)] = &[
 fn say(key: &str, variant: u64, fill: &[(&str, &str)]) -> String {
     let template = match says().get(key) {
         Some(all) if !all.is_empty() => all[pick(variant, 0x7361_7973 ^ u64::try_from(key.len()).unwrap_or(0), all.len())],
+        _ => PLAIN.iter().find(|(k, _)| *k == key).map_or("", |(_, text)| *text),
+    };
+    let mut out = template.to_string();
+    for (name, value) in fill {
+        out = out.replace(&format!("{{{name}}}"), value);
+    }
+    out
+}
+
+/// One of the roof's sentences by its place in a row of them: each of the ways its author
+/// wrote it comes up in turn.
+fn say_nth(key: &str, place: usize, fill: &[(&str, &str)]) -> String {
+    let template = match says().get(key) {
+        Some(all) if !all.is_empty() => all[place % all.len()],
         _ => PLAIN.iter().find(|(k, _)| *k == key).map_or("", |(_, text)| *text),
     };
     let mut out = template.to_string();
@@ -467,20 +490,34 @@ pub fn bare(n: u64) -> Option<&'static Bare> {
     (!all.is_empty()).then(|| &all[pick(n, 0x6261_7265, all.len())])
 }
 
-/// How many roofs a run reaches with empty boots. The pot sets it: the stride is the one the
-/// chip could hold on the dry ice there is, so in dry air it is six and it grows from there.
+/// The least dry ice the roofs feel: what is left of one pellet for the first ten minutes or
+/// so of its twenty. One visitor dropping one pellet changes what a run can do.
+pub const SOME_ICE_G: f64 = 1.0;
+
+/// How many roofs a run reaches with empty boots. The pot sets it: six in dry air, nine with
+/// any ice at all, and twelve and sixteen once there is enough to hold the chip at the two
+/// speeds above stock that need ice.
 #[must_use]
 pub fn reach(grams: f64) -> u64 {
-    [(4.0_f32, 16), (3.5, 12), (3.0, 9)]
-        .into_iter()
-        .find(|(pace, _)| clock::needed_g(*pace).is_some_and(|need| grams > need))
-        .map_or(6, |(_, roofs)| roofs)
+    let holds = |pace: f32| clock::needed_g(pace).is_some_and(|need| grams > need);
+    if holds(3.5) {
+        16
+    } else if holds(3.0) {
+        12
+    } else if grams >= SOME_ICE_G {
+        9
+    } else {
+        6
+    }
 }
 
 /// What a run from a roof comes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Lands(u64),
+    /// Pulled up at the near lip of a wide gap, on this roof: short of the stride, or, if it
+    /// is the roof the run began on, nowhere at all.
+    Stops(u64),
     /// The wire let go: the reader is on this roof now, and what they carried is not.
     Falls(u64),
 }
@@ -512,22 +549,37 @@ pub fn wide(n: u64) -> bool {
     (5..TOP).contains(&n) && mix(n ^ 0x0077_6964_6500) % 5 == 0
 }
 
-/// Whether the pot holds enough dry ice to carry a run over a wide gap: as much as lengthens
-/// the stride at all.
+/// Whether the pot holds enough dry ice to carry a run over a wide gap: any at all.
 #[must_use]
 pub fn clears_wide(grams: f64) -> bool {
-    reach(grams) > 6
+    grams >= SOME_ICE_G
+}
+
+/// How far back a fall lands: the same everywhere, so that the same mistake costs the same.
+pub const FALL: u64 = 6;
+
+/// Where a fall from roof `from` lands.
+#[must_use]
+pub fn fall_to(from: u64) -> u64 {
+    from.saturating_sub(FALL).max(1)
+}
+
+/// How many roofs on a thrown thing comes down: a heavy one on the next roof, anything else
+/// four roofs off. The opposite of running, where it is the light thing that goes far with you.
+#[must_use]
+pub fn throw_to(from: u64, thing: &Thing) -> u64 {
+    from.saturating_add(if thing.is("heavy") { 1 } else { 4 }).min(TOP)
 }
 
 /// Run from `from`, on or back. Empty boots always hold. On, they reach six roofs in dry air
 /// and further with ice, and half as far carrying; and in dry air a run stops at the near
 /// lip of a wide gap, which only a walk or ice will cross. Back, they come down at the start
 /// of the stage, and nothing stops them. Carrying something heavy, the wire lets go either
-/// way: the reader lands at the start of the stage and the thing stays where it was.
+/// way: the reader lands six roofs back and the thing stays where it was.
 #[must_use]
 pub fn run(from: u64, grams: f64, carrying: Option<&Thing>, back: bool) -> Outcome {
     let stride = match carrying {
-        Some(thing) if thing.is("heavy") => return Outcome::Falls(stage_start(from)),
+        Some(thing) if thing.is("heavy") => return Outcome::Falls(fall_to(from)),
         Some(_) => reach(grams) / 2,
         None => reach(grams),
     };
@@ -535,8 +587,10 @@ pub fn run(from: u64, grams: f64, carrying: Option<&Thing>, back: bool) -> Outco
         return Outcome::Lands(back_to(from));
     }
     let far = from.saturating_add(stride).min(TOP);
-    let lip = if clears_wide(grams) { None } else { (from..far).find(|n| wide(*n)) };
-    Outcome::Lands(lip.unwrap_or(far))
+    match (from..far).find(|n| wide(*n)).filter(|_| !clears_wide(grams)) {
+        Some(lip) => Outcome::Stops(lip),
+        None => Outcome::Lands(far),
+    }
 }
 
 /// A ticket for the one thing a reader holds: sixteen hex digits. It rides in the address,
@@ -554,6 +608,8 @@ pub enum Step {
     Run,
     RunBack,
     Hit,
+    /// Throw what is carried on ahead.
+    Throw,
     /// One roof on, bringing what is carried.
     Cross,
     /// One roof back, bringing what is carried.
@@ -580,6 +636,7 @@ pub fn parse(path: &str) -> Option<(u64, Option<Step>)> {
         Some("run") => Some(Step::Run),
         Some("runback") => Some(Step::RunBack),
         Some("hit") => Some(Step::Hit),
+        Some("throw") => Some(Step::Throw),
         Some("cross") => Some(Step::Cross),
         Some("back") => Some(Step::Back),
         Some(_) => return None,
@@ -664,6 +721,10 @@ pub enum Just {
     Dented,
     /// Ran, and went nowhere: the gap ahead is a wide one.
     Balked,
+    /// Ran, and pulled up short of the stride, at the near lip of a wide gap.
+    Short,
+    /// Threw the thing with this id, which came down on this roof.
+    Threw(u64, u64),
     /// Reached for something that was no longer there.
     Gone,
     /// Tried to take what is part of the roof.
@@ -681,6 +742,7 @@ impl Just {
             Just::Swapped(id) => format!("swapped-{id}"),
             Just::Put(id) => format!("put-{id}"),
             Just::Fell(from, id) => format!("fell-{from}-{id}"),
+            Just::Threw(id, to) => format!("threw-{id}-{to}"),
             other => other.name().to_string(),
         }
     }
@@ -700,6 +762,8 @@ impl Just {
             "fell" => Just::Fell(number(parts.next())?, number(parts.next())?),
             "dented" => Just::Dented,
             "balked" => Just::Balked,
+            "short" => Just::Short,
+            "threw" => Just::Threw(number(parts.next())?, number(parts.next())?),
             "gone" => Just::Gone,
             "fixed" => Just::Fixed,
             "busy" => Just::Busy,
@@ -719,6 +783,8 @@ impl Just {
             Just::Fell(..) => "fell",
             Just::Dented => "dented",
             Just::Balked => "balked",
+            Just::Short => "short",
+            Just::Threw(..) => "threw",
             Just::Gone => "gone",
             Just::Fixed => "fixed",
             Just::Busy => "busy",
@@ -804,8 +870,20 @@ impl View {
         if own_here {
             here.push(Lying { id: number, its_own: true, dented: own_dented, fixed: fixed(number) });
         }
-        // What hangs on roof 1 has been given to the roof, and stays.
-        here.extend(strangers.iter().take(HEAP).map(|r| Lying { id: r.origin, its_own: false, dented: r.dented, fixed: number == 1 }));
+        // What hangs on roof 1 has been given to the roof, and stays. The few that came
+        // furthest hang first, and after them the latest: the first hook is always the record,
+        // and somebody who has just hung something can see it.
+        let shown: Vec<&Row> = if number == 1 {
+            let mut far = strangers.clone();
+            far.sort_by_key(|r| std::cmp::Reverse(r.origin));
+            far.truncate(FURTHEST);
+            let latest: Vec<&Row> =
+                strangers.iter().copied().filter(|r| !far.iter().any(|f| f.origin == r.origin)).take(HEAP - far.len()).collect();
+            far.into_iter().chain(latest).collect()
+        } else {
+            strangers.iter().copied().take(HEAP).collect()
+        };
+        here.extend(shown.iter().map(|r| Lying { id: r.origin, its_own: false, dented: r.dented, fixed: number == 1 }));
         let ticketed = ticket.and_then(|t| rows.iter().find(|r| r.held(now) && r.hand.as_deref() == Some(t)));
         let held = ticketed.filter(|r| r.roof == number);
         let next = (number < TOP).then(|| {
@@ -853,8 +931,9 @@ impl View {
             Just::Swapped(old) => self.hand.is_some() && self.number != 1 && lying(old),
             Just::Put(id) => lying(id),
             Just::Landed | Just::Gone | Just::Busy => true,
-            Just::Balked => wide(self.number),
-            Just::Fell(from, id) => stage_start(from) == self.number && !fixed(id) && self.thing(id).is("heavy") && lies_on(id, from),
+            Just::Balked | Just::Short => wide(self.number),
+            Just::Threw(id, to) => to > self.number && to - self.number <= 4 && !fixed(id) && lies_on(id, to),
+            Just::Fell(from, id) => fall_to(from) == self.number && !fixed(id) && self.thing(id).is("heavy") && lies_on(id, from),
             Just::Dented => self.here.iter().any(|l| l.dented),
             Just::Fixed => self.here.iter().any(|l| l.fixed),
         });
@@ -944,7 +1023,13 @@ impl View {
             ),
             Some(Just::Swapped(old)) => say("swapped", n, &[("name", held?), ("the", &the(held?)), ("old", &the(self.thing(old).name))]),
             Some(Just::Put(id)) => say("put", n, &[("name", self.thing(id).name), ("the", &the(self.thing(id).name))]),
+            // Coming down on the first roof of a district is arriving somewhere with a name.
+            Some(Just::Landed) if n > 1 && district(n).first == n => say("edge", n, &[("n", &here), ("district", district(n).name)]),
             Some(Just::Landed) => say("landed", n, &[("n", &here)]),
+            Some(Just::Short) => say("short", n, &[("n", &here)]),
+            Some(Just::Threw(id, to)) => {
+                say("threw", n, &[("n", &to.to_string()), ("name", self.thing(id).name), ("the", &the(self.thing(id).name))])
+            }
             Some(Just::Fell(from, id)) if from == n => {
                 say("slipped", n, &[("n", &here), ("name", self.thing(id).name), ("the", &the(self.thing(id).name))])
             }
@@ -990,8 +1075,14 @@ fn close_up(view: &View, lying: Lying) -> String {
     let first = if lying.its_own {
         thing.revealed.to_string()
     } else {
-        let key = if n == 1 { "hung" } else { "left" };
-        say(key, n ^ lying.id, &[("name", thing.name), ("the", &the(thing.name)), ("from", &lying.id.to_string())])
+        let fill = [("name", thing.name), ("the", &the(thing.name)), ("from", &lying.id.to_string())];
+        if n == 1 {
+            // Along the batten each hook is said a different way from the one before it.
+            let hook = view.here.iter().filter(|l| !l.its_own).position(|l| l.id == lying.id).unwrap_or(0);
+            say_nth("hung", hook, &fill)
+        } else {
+            say("left", n ^ lying.id, &fill)
+        }
     };
     if lying.dented && !thing.dented.is_empty() { format!("{first} {}", thing.dented) } else { first }
 }
@@ -1067,11 +1158,11 @@ pub fn doc(view: &View) -> Doc {
         }
     }
     if let Some(held) = carried {
-        doc = doc.para(say("carrying", n, &[("name", held.name), ("the", &the(held.name))])).acts(vec![Act::new(
-            format!("Put {} down", the(held.name)),
-            format!("/roof/{n}/put"),
-            view.fields(None),
-        )]);
+        let mut acts = vec![Act::new(format!("Put {} down", the(held.name)), format!("/roof/{n}/put"), view.fields(None))];
+        if n < TOP {
+            acts.push(Act::new(format!("Throw {}", the(held.name)), format!("/roof/{n}/throw"), view.fields(None)));
+        }
+        doc = doc.para(say("carrying", n, &[("name", held.name), ("the", &the(held.name))])).acts(acts);
     }
     // Empty boots go by links. Boots that carry something take a step, which is what brings
     // the thing along; the words on the page are the same either way.
@@ -1213,6 +1304,7 @@ pub fn json(view: &View) -> Value {
         "elsewhere": view.elsewhere.filter(|_| view.hand.is_none()).map(|there| json!({ "number": there, "href": format!("/roof/{there}?hand={}", view.ticket.as_deref().unwrap_or_default()) })),
         "down": "/",
         "put": view.hand.as_ref().map(|_| step("put", None)),
+        "throw": view.hand.as_ref().filter(|_| n < TOP).map(|_| step("throw", None)),
         "run": (n < TOP).then(|| step("run", None)),
         "run_back": (n > 1).then(|| step("runback", None)),
         "just": view.just.map(Just::name),
@@ -1406,7 +1498,7 @@ mod tests {
     fn what_is_carried_back_to_the_ladder_hangs_there_and_says_where_it_came_from() {
         let far = ordinary(false);
         let v = View::from_rows(1, None, &[row(far, 1, None, 60_000)], NOW, 0.0);
-        let hung = say("hung", 1 ^ far, &[("name", kind(far).name), ("the", &the(kind(far).name)), ("from", &far.to_string())]);
+        let hung = say_nth("hung", 0, &[("name", kind(far).name), ("the", &the(kind(far).name)), ("from", &far.to_string())]);
         let page = text(&v);
         assert!(page.contains(&hung) && !hung.contains('{'), "{page}");
         assert_eq!(json(&v)["here"][1]["from"], far);
@@ -1436,7 +1528,7 @@ mod tests {
         held.kind = Some(skillet);
         let carrying = View::from_rows(n, Some(MINE), &[held], NOW, 0.0);
         assert_eq!(carrying.carried().map(|t| t.key), Some("skillet"));
-        assert_eq!(carrying.runs_to(false), Outcome::Falls(stage_start(n)), "and it is as heavy as a skillet");
+        assert_eq!(carrying.runs_to(false), Outcome::Falls(fall_to(n)), "and it is as heavy as a skillet");
         assert_eq!(kind_named("no-such-thing"), None);
         assert_eq!(row(9000, n, None, 5).thing(), kind(9000), "a line that names no kind is what its roof begins with");
     }
@@ -1502,23 +1594,29 @@ mod tests {
 
     #[test]
     fn ice_makes_a_run_reach_further_and_what_is_carried_decides_the_rest() {
-        assert_eq!((reach(0.0), reach(11.0), reach(12.0), reach(45.0), reach(400.0)), (6, 6, 9, 12, 16));
+        // One pellet is ten grams and most of it is gone in ten minutes: what is left is enough.
+        assert_eq!((reach(0.0), reach(0.9), reach(1.0), reach(11.0), reach(12.0), reach(45.0), reach(400.0)), (6, 6, 9, 9, 12, 16, 16));
+        assert!(!clears_wide(0.9) && clears_wide(1.0));
         let light = things().iter().find(|t| !t.is("heavy")).expect("something light");
         let heavy = things().iter().find(|t| t.is("heavy")).expect("something heavy");
         // With ice, a run goes its whole stride whatever the gaps are.
-        assert_eq!(run(47, 12.0, None, false), Outcome::Lands(56));
-        assert_eq!(run(47, 12.0, Some(light), false), Outcome::Lands(51), "carrying halves the reach");
-        assert_eq!(run(47, 400.0, Some(heavy), false), Outcome::Falls(district(47).first), "the wire lets go, whatever the pot holds");
+        assert_eq!(run(47, 12.0, None, false), Outcome::Lands(59));
+        assert_eq!(run(47, 12.0, Some(light), false), Outcome::Lands(53), "carrying halves the reach");
+        assert_eq!(
+            run(47, 400.0, Some(heavy), false),
+            Outcome::Falls(41),
+            "the wire lets go, whatever the pot holds, and a fall is six roofs"
+        );
         assert_eq!(run(TOP - 2, 12.0, None, false), Outcome::Lands(TOP));
         // In dry air it goes six roofs, or as far as the near lip of the first wide gap.
         let clear = (100..2000).find(|n| (*n..n + 6).all(|g| !wide(g))).expect("six ordinary gaps in a row");
         assert_eq!(run(clear, 0.0, None, false), Outcome::Lands(clear + 6));
         let lip = (100..2000).find(|n| wide(*n)).expect("a wide gap");
-        assert_eq!(run(lip, 0.0, None, false), Outcome::Lands(lip), "a dry run from the lip goes nowhere");
-        assert_eq!(run(lip, 12.0, None, false), Outcome::Lands(lip + 9), "ice carries it over");
+        assert_eq!(run(lip, 0.0, None, false), Outcome::Stops(lip), "a dry run from the lip goes nowhere");
+        assert_eq!(run(lip, 1.0, None, false), Outcome::Lands(lip + 9), "what is left of one pellet carries it over");
         let before = (lip.saturating_sub(5)..lip).rev().take_while(|n| !wide(*n)).last().unwrap_or(lip);
-        assert_eq!(run(before, 0.0, None, false), Outcome::Lands(lip), "a dry run towards it stops at the lip");
-        assert_eq!(run(lip, 0.0, Some(heavy), false), Outcome::Falls(stage_start(lip)), "something heavy falls all the same");
+        assert_eq!(run(before, 0.0, None, false), Outcome::Stops(lip), "a dry run towards it stops at the lip");
+        assert_eq!(run(lip, 0.0, Some(heavy), false), Outcome::Falls(fall_to(lip)), "something heavy falls all the same");
         assert!((1..5).all(|n| !wide(n)), "the first street has no wide gap");
         let share = (5..10_005).filter(|n| wide(*n)).count();
         assert!((1700..2300).contains(&share), "about one gap in five is wide: {share} of 10,000");
@@ -1531,9 +1629,11 @@ mod tests {
             Outcome::Lands(1),
             "from the first roof of a stage, to the first of the one before"
         );
-        assert_eq!(run(second + 31, 0.0, Some(heavy), true), Outcome::Falls(second), "but something heavy is walked");
+        assert_eq!(run(second + 31, 0.0, Some(heavy), true), Outcome::Falls(second + 25), "but something heavy is walked");
         assert_eq!(run(4, 0.0, None, true), Outcome::Lands(1));
         assert_eq!(back_to(1), 1);
+        // A fall costs the same wherever it happens, and never goes below the ladder.
+        assert_eq!((fall_to(999), fall_to(18), fall_to(7), fall_to(4), fall_to(1)), (993, 12, 1, 1, 1));
         // Past the last district's first roof a stage is a thousand roofs.
         let last = districts().last().expect("a district").first;
         assert_eq!((stage_start(last + 999), stage_start(last + 1000), stage_start(last + 4300)), (last, last + 1000, last + 4000));
@@ -1541,7 +1641,6 @@ mod tests {
             (back_to(last + 4300), back_to(last + 4000), back_to(last + 1000), back_to(last)),
             (last + 4000, last + 3000, last, districts()[districts().len() - 2].first)
         );
-        assert_eq!(run(last + 4300, 0.0, Some(heavy), false), Outcome::Falls(last + 4000));
         // However far out, home is a walk of strides and not of roofs.
         let mut at = last + 20_000;
         let mut strides = 0;
@@ -1550,6 +1649,86 @@ mod tests {
             strides += 1;
         }
         assert_eq!(strides, 20 + districts().len() - 1);
+    }
+
+    #[test]
+    fn what_is_carried_can_be_thrown_on_and_lies_where_it_lands() {
+        let light = things().iter().find(|t| !t.is("heavy")).expect("something light");
+        let heavy = things().iter().find(|t| t.is("heavy")).expect("something heavy");
+        assert_eq!(
+            (throw_to(47, light), throw_to(47, heavy), throw_to(TOP - 1, light)),
+            (51, 48, TOP),
+            "the heavy thing lands next door, the light one four roofs off"
+        );
+        let (n, id) = (ordinary(false), ordinary(true));
+        let carrying = View::from_rows(n, Some(MINE), &[row(id, n, Some(MINE), 5)], NOW, 0.0);
+        assert!(
+            text(&carrying).contains(&format!("curl -X POST https://example.test/roof/{n}/throw -d 'hand={MINE}'")),
+            "{}",
+            text(&carrying)
+        );
+        assert_eq!(json(&carrying)["throw"]["url"], format!("/roof/{n}/throw"));
+        assert!(json(&View::from_rows(n, None, &[], NOW, 0.0))["throw"].is_null(), "empty boots have nothing to throw");
+        // Afterwards the thrower is told where it came down, if it is lying there.
+        let mut after = View::from_rows(n, None, &[row(id, n + 1, None, 5)], NOW, 0.0);
+        after.settle(Some(Just::Threw(id, n + 1)));
+        assert_eq!(after.just, Some(Just::Threw(id, n + 1)));
+        assert!(
+            text(&after).contains(&say("threw", n, &[("n", &(n + 1).to_string()), ("the", &the(kind(id).name)), ("name", kind(id).name)])),
+            "{}",
+            text(&after)
+        );
+        for (rows, just) in [
+            (vec![], Just::Threw(id, n + 1)),
+            (vec![row(id, n + 2, None, 5)], Just::Threw(id, n + 1)),
+            (vec![row(id, n + 9, None, 5)], Just::Threw(id, n + 9)),
+            (vec![row(id, n, None, 5)], Just::Threw(id, n)),
+        ] {
+            let mut forged = View::from_rows(n, None, &rows, NOW, 0.0);
+            forged.settle(Some(just));
+            assert!(forged.just.is_none(), "{just:?} with {rows:?}");
+        }
+        assert_eq!(Just::read("threw-12-16"), Some(Just::Threw(12, 16)));
+    }
+
+    #[test]
+    fn a_run_that_stops_short_says_so_and_an_arrival_at_a_district_names_it() {
+        let lip = (100..2000).find(|n| wide(*n)).expect("a wide gap");
+        let mut short = View::from_rows(lip, None, &[], NOW, 0.0);
+        short.settle(Some(Just::Short));
+        assert!(text(&short).contains(&say("short", lip, &[("n", &lip.to_string())])), "{}", text(&short));
+        let ordinary_gap = (100..2000).find(|n| !wide(*n)).expect("an ordinary gap");
+        let mut not_short = View::from_rows(ordinary_gap, None, &[], NOW, 0.0);
+        not_short.settle(Some(Just::Short));
+        assert!(not_short.just.is_none(), "a run only stops short at a wide gap");
+        let second = &districts()[1];
+        let mut arrived = View::from_rows(second.first, None, &[], NOW, 0.0);
+        arrived.settle(Some(Just::Landed));
+        assert!(
+            text(&arrived).contains(&say("edge", second.first, &[("n", &second.first.to_string()), ("district", second.name)])),
+            "{}",
+            text(&arrived)
+        );
+        assert!(text(&arrived).contains(second.name));
+    }
+
+    #[test]
+    fn the_hooks_show_what_came_furthest_first_and_then_the_latest() {
+        // Twenty things hung over time: the earliest came from furthest away.
+        let rows: Vec<Row> = (0..20).map(|i| row(9000 - i * 100, 1, None, (20 - i) * 1000)).collect();
+        let v = View::from_rows(1, None, &rows, NOW, 0.0);
+        let hung: Vec<u64> = v.here.iter().filter(|l| !l.its_own).map(|l| l.id).collect();
+        assert_eq!(hung.len(), HEAP);
+        assert_eq!(&hung[..FURTHEST], &[9000, 8900, 8800, 8700], "the first hooks are the record");
+        assert_eq!(&hung[FURTHEST..FURTHEST + 3], &[7100, 7200, 7300], "then the latest, newest first");
+        assert!(v.more);
+        // Along the batten the sentences take turns.
+        let said: Vec<String> = v.here.iter().filter(|l| !l.its_own).take(3).map(|l| close_up(&v, *l)).collect();
+        let shapes: std::collections::HashSet<String> = said.iter().map(|s| s.chars().filter(|c| !c.is_ascii_digit()).collect()).collect();
+        assert_eq!(shapes.len(), says().get("hung").map_or(1, |all| all.len().min(3)), "{said:?}");
+        // On any other roof the latest is simply on top.
+        let elsewhere: Vec<Row> = (0..5).map(|i| row(9000 - i * 100, 77, None, (20 - i) * 1000)).collect();
+        assert_eq!(View::from_rows(77, None, &elsewhere, NOW, 0.0).here[1].id, 8600);
     }
 
     #[test]
@@ -1589,6 +1768,8 @@ mod tests {
         for just in [
             Just::Took,
             Just::Balked,
+            Just::Short,
+            Just::Threw(7, 9),
             Just::TookLeaving(7, 9),
             Just::Swapped(7),
             Just::Put(7),
@@ -1609,7 +1790,8 @@ mod tests {
     #[test]
     fn an_address_cannot_make_a_roof_say_what_did_not_happen() {
         let (light, heavy) = (ordinary(false), ordinary(true));
-        let first = district(heavy).first;
+        // Where a fall from three roofs past the heavy thing's roof lands.
+        let first = fall_to(heavy + 3);
         let says_nothing = |n: u64, rows: &[Row], ticket: Option<&str>, just: Just| {
             let mut v = View::from_rows(n, ticket, rows, NOW, 0.0);
             v.settle(Some(just));
@@ -1620,18 +1802,18 @@ mod tests {
         assert!(says_nothing(light, &[], None, Just::Put(12)), "thing 12 is not lying here");
         assert!(says_nothing(light, &[], None, Just::Dented), "nothing here is dented");
         assert!(says_nothing(light, &[], None, Just::Fixed), "nothing here is fixed");
+        assert!(says_nothing(47, &[row(heavy, 2, None, 5)], None, Just::Fell(2, heavy)), "a fall lands six roofs back from where it began");
         assert!(
-            says_nothing(47, &[row(heavy, 2, None, 5)], None, Just::Fell(2, heavy)),
-            "a fall lands at the start of the stage it began in"
+            says_nothing(first, &[row(light, heavy + 3, None, 5)], None, Just::Fell(heavy + 3, light)),
+            "and only something heavy falls"
         );
-        assert!(says_nothing(first, &[row(light, heavy, None, 5)], None, Just::Fell(heavy, light)), "and only something heavy falls");
         assert!(says_nothing(first, &[], None, Just::Fell(heavy + 3, heavy)), "and the thing must be lying where the address says it fell");
         // A thing dropped on the roof it began on has no line, and is lying there all the same.
-        let mut home = View::from_rows(first, None, &[], NOW, 0.0);
+        let mut home = View::from_rows(fall_to(heavy), None, &[], NOW, 0.0);
         home.settle(Some(Just::Fell(heavy, heavy)));
         assert_eq!(home.just, Some(Just::Fell(heavy, heavy)));
         assert!(
-            says_nothing(first, &[row(heavy, heavy, Some(MINE), 5)], None, Just::Fell(heavy, heavy)),
+            says_nothing(fall_to(heavy), &[row(heavy, heavy, Some(MINE), 5)], None, Just::Fell(heavy, heavy)),
             "unless somebody has picked it up since"
         );
         assert!(
@@ -1644,7 +1826,7 @@ mod tests {
         }
         for l in landmarks().iter().filter(|l| l.thing.is("heavy")) {
             assert!(
-                says_nothing(stage_start(l.roof), &[], None, Just::Fell(l.roof, l.roof)),
+                says_nothing(fall_to(l.roof), &[], None, Just::Fell(l.roof, l.roof)),
                 "a landmark's thing never fell: it never left its roof"
             );
         }
