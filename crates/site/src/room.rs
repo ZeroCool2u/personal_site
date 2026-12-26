@@ -272,6 +272,17 @@ impl Room {
         if let Some(jump) = self.jump(now).await {
             let _ = ws.send_with_str(presence::jump(&jump, now));
         }
+        // A window whose line had dropped when a pellet went in missed being told. The page
+        // it loaded with already knows the pot, so to anybody else this is nothing new.
+        if let Some(kept) = self.state.storage().get::<String>("ice").await.ok().flatten() {
+            let v: Value = serde_json::from_str(&kept).unwrap_or(Value::Null);
+            let at = v.get("at").and_then(Value::as_u64).unwrap_or(now);
+            let ages: Vec<u64> = v.get("ages").and_then(Value::as_array).map_or_default(|a| a.iter().filter_map(Value::as_u64).collect());
+            let pot = presence::aged(&ages, now.saturating_sub(at));
+            if !pot.is_empty() {
+                let _ = ws.send_with_str(presence::ice(&pot));
+            }
+        }
         // A tab that asked for a jump shows its ticket when its page comes back. If the
         // room has seen that page load running, this is it: the others are told, and
         // this window alone may flash the lights. Anybody else sees the light, if lit.
@@ -402,6 +413,8 @@ impl DurableObject for Room {
                     for (ws, _) in self.seats() {
                         let _ = ws.send_with_str(&told);
                     }
+                    // And it is remembered, for a window whose line had dropped at the time.
+                    let _ = self.state.storage().put("ice", json!({ "at": now, "ages": ages }).to_string()).await;
                 }
                 let grams = |key: &str| asked(key).and_then(|g| g.parse::<f64>().ok()).filter(|g| g.is_finite() && *g > 0.0).unwrap_or(0.0);
                 #[allow(clippy::cast_possible_truncation, reason = "the weight of a pellet")]

@@ -268,6 +268,13 @@ pub fn ice(ages_ms: &[u64]) -> String {
     json!({ "t": "ice", "ages": ages_ms }).to_string()
 }
 
+/// The pot as it is now, given how it was when a pellet last went in and how long ago that
+/// was: every pellet is that much older, and one that has lasted its twenty minutes is gone.
+#[must_use]
+pub fn aged(ages_ms: &[u64], since_ms: u64) -> Vec<u64> {
+    ages_ms.iter().map(|a| a.saturating_add(since_ms)).filter(|a| *a < crate::fog::LIFETIME_MS).collect()
+}
+
 /// What every other open window is told when somebody asks.
 #[must_use]
 pub fn jump(j: &Jump, now: u64) -> String {
@@ -694,6 +701,12 @@ mod tests {
     fn a_pellet_is_told_to_the_windows_as_the_ages_of_what_is_in_the_pot() {
         assert_eq!(ice(&[185_161, 0]), r#"{"ages":[185161,0],"t":"ice"}"#);
         assert_eq!(ice(&[]), r#"{"ages":[],"t":"ice"}"#);
+        // A window that opens later is told the pot as it is by then: each pellet older,
+        // and the ones that have had their twenty minutes left out.
+        assert_eq!(aged(&[185_161, 0], 60_000), [245_161, 60_000]);
+        assert_eq!(aged(&[1_150_000, 0], 60_000), [60_000]);
+        assert_eq!(aged(&[0], crate::fog::LIFETIME_MS), Vec::<u64>::new());
+        assert_eq!(aged(&[u64::MAX], 5), Vec::<u64>::new());
     }
 
     #[test]
