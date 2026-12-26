@@ -202,7 +202,16 @@ co-author trailers. One change per commit where that is practical.
 ## What is not done
 
 - The site is a draft and its author has not accepted it.
-- Nothing has been checked in Safari on an iPhone.
+- Nothing has been checked in Safari on a real iPhone. The pages, the roofs included, pass
+  in Playwright's WebKit build under an iPhone profile, which is the same engine and not
+  the same thing.
+- **The roofs before they are public.** The record of things on the draft holds what tests
+  and the agents' own visits left; decide what of it stays. And a thing's kind is worked out
+  from the roof it began on, by `roof::kind` and the order of the tables: once strangers have
+  carried things, changing the tables or that function changes what those things *are*.
+  Before then, either freeze both or keep each displaced thing's kind in its line.
+- A roof's page shifts when its drawing loads (Lighthouse measures 0.17): the drawing's
+  place is not reserved. Its designer's to fix.
 - The log is empty; its entries are the author's to write.
 - The page at `/route` is a plain list in the site's own type. How it should look is its
   designer's to decide.
