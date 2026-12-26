@@ -36,21 +36,26 @@ pub struct Visit {
 }
 
 /// The connection a request arrived on: the data centre that answered, how the request was
-/// carried there, and the round trip Cloudflare measures on it (over TCP or over QUIC,
-/// whichever the connection is). Nothing about who sent it.
+/// carried there, and the round trip Cloudflare measures on it. Cloudflare supplies one
+/// figure for TCP and one for QUIC and leaves the one that does not apply at zero; on some
+/// hostnames it leaves both at zero, and then there is no round trip to show. Nothing about
+/// who sent it.
 fn edge_of(req: &Request) -> Option<site_core::hops::Edge> {
     use worker::js_sys::Reflect;
     use worker::wasm_bindgen::JsValue;
     let cf = req.cf()?;
     let rtt = Reflect::get(req.inner().as_ref(), &JsValue::from_str("cf")).ok().and_then(|raw| {
-        ["clientTcpRtt", "clientQuicRtt"].iter().find_map(|name| Reflect::get(&raw, &JsValue::from_str(name)).ok().and_then(|v| v.as_f64()))
+        ["clientTcpRtt", "clientQuicRtt"]
+            .iter()
+            .filter_map(|name| Reflect::get(&raw, &JsValue::from_str(name)).ok().and_then(|v| v.as_f64()))
+            .find(|ms| ms.is_finite() && *ms >= 1.0)
     });
     Some(site_core::hops::Edge {
         colo: cf.colo(),
         http: cf.http_protocol(),
         tls: cf.tls_version(),
         cipher: cf.tls_cipher(),
-        rtt_ms: rtt.filter(|ms| ms.is_finite() && *ms >= 1.0).map(|ms| state::whole(ms.round())),
+        rtt_ms: rtt.map(|ms| state::whole(ms.round())),
     })
 }
 

@@ -426,7 +426,9 @@ fn data(pairs: &[(&str, String)]) -> Vec<(String, String)> {
 fn lines(r: &Route) -> Vec<Line> {
     let first = match (&r.edge, where_it_ran(r.edge.as_ref())) {
         (Some(e), Some(place)) => {
-            let rtt = e.rtt_ms.map_or_else(String::new, |ms| format!("a round trip of {ms} ms"));
+            // Cloudflare does not give a round trip on every hostname. When it gives none,
+            // the line says so and does not leave the first hop looking timed.
+            let rtt = e.rtt_ms.map_or_else(|| "round trip not given".to_string(), |ms| format!("a round trip of {ms} ms"));
             let carried: Vec<&str> =
                 [e.http.trim(), e.tls.trim(), e.cipher.trim(), rtt.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
             let how = if carried.is_empty() { String::new() } else { format!(" · {}", carried.join(" · ")) };
@@ -727,7 +729,7 @@ mod tests {
         assert!(text(&r).contains("1. You to one of Cloudflare's data centres · it did not say which 2. "));
         assert_eq!(json(&r)["edge"], Value::Null);
         r.edge = Some(Edge { colo: " QQQ ".into(), ..Default::default() });
-        assert!(text(&r).contains("1. You to Cloudflare's data centre near QQQ 2. "), "{}", text(&r));
+        assert!(text(&r).contains("1. You to Cloudflare's data centre near QQQ · round trip not given 2. "), "{}", text(&r));
         assert_eq!(json(&r)["edge"]["data_centre"], "QQQ");
         r.edge = Some(Edge { colo: "<script>".into(), ..Default::default() });
         assert!(text(&r).contains("it did not say which"), "a name that is not a plain code is not repeated");
