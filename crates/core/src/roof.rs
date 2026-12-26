@@ -11,9 +11,11 @@
 //! The rules:
 //! - A thing is known by the roof it began on, and that number fixes what kind of thing it is.
 //! - One thing in hand. Taking another puts the first down where you stand.
-//! - A thing in hand is wherever its carrier last was. A carrier walks one roof at a time, so
-//!   a thing does too: arrive anywhere else (by typing an address, say) and it has not come.
-//!   When its carrier has not moved for half an hour it lies on that roof, as if put down.
+//! - A thing in hand is on the roof its carrier last stepped to. Reading changes nothing here,
+//!   as everywhere on this site, so a carrier crosses with a POST and that is what moves the
+//!   thing; arrive anywhere else (by a link, or by typing an address) and it has not come.
+//!   When its carrier has not taken a step for half an hour it lies on that roof, as if put
+//!   down.
 //! - Walking always holds. Running reaches further the more dry ice the site holds; carrying
 //!   anything halves the reach; and carrying something heavy, the wire lets go. A fall lands
 //!   on the first roof of the district, and the thing stays on the roof that was run from.
@@ -36,7 +38,7 @@ const LANDMARKS_TSV: &str = include_str!("roof/landmarks.tsv");
 const BARE_TSV: &str = include_str!("roof/bare.tsv");
 const SAYS_TSV: &str = include_str!("roof/says.tsv");
 
-/// How long a carrier may stand still before what they hold is lying where they stood.
+/// How long a carrier may go without a step before what they hold is lying where they stood.
 pub const IDLE_MS: u64 = 30 * 60 * 1000;
 
 /// The highest roof with an address. Beyond it the arithmetic would still work; the limit
@@ -225,6 +227,7 @@ const PLAIN: &[(&str, &str)] = &[
     ("dented", "It has a dent in it now."),
     ("gone", "It is not here any more. Somebody was quicker."),
     ("empty", "You arrive with nothing in your hands."),
+    ("elsewhere", "You arrive with nothing in your hands. What you were carrying is still on roof {n}."),
     ("fixed", "It does not come away."),
     ("busy", "Not just now."),
     ("patch", "There is a clean patch on the tar where something stood."),
@@ -352,6 +355,10 @@ pub enum Step {
     Put,
     Run,
     Hit,
+    /// One roof on, bringing what is carried.
+    Cross,
+    /// One roof back, bringing what is carried.
+    Back,
 }
 
 /// Read an address: `/roof` is roof 1, `/roof/47` is roof 47, and `/roof/47/take` is a step.
@@ -373,13 +380,15 @@ pub fn parse(path: &str) -> Option<(u64, Option<Step>)> {
         Some("put") => Some(Step::Put),
         Some("run") => Some(Step::Run),
         Some("hit") => Some(Step::Hit),
+        Some("cross") => Some(Step::Cross),
+        Some("back") => Some(Step::Back),
         Some(_) => return None,
     };
     parts.next().is_none().then_some((n, step))
 }
 
 /// Where one thing is, as the record has it. A thing with no line is lying on its own roof,
-/// undented. `roof` is where it lies, or where its carrier last was while `hand` holds it.
+/// undented. `roof` is where it lies, or where its carrier last stepped to while `hand` holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub origin: u64,
@@ -519,6 +528,10 @@ pub struct View {
     pub hand: Option<(u64, String)>,
     /// The reader showed a ticket, and it holds nothing here.
     pub empty_handed: bool,
+    /// The ticket the reader showed, whatever it holds.
+    pub ticket: Option<String>,
+    /// The roof that ticket's thing is on instead, if it is still in a hand somewhere else.
+    pub elsewhere: Option<u64>,
     /// What can be seen of the next roof. `None` on the last roof there is.
     pub next: Option<Glimpse>,
     /// The dry ice in the site, which sets how far a run reaches.
@@ -554,7 +567,8 @@ impl View {
             here.push(Lying { id: number, its_own: true, dented: own_dented, fixed: fixed(number) });
         }
         here.extend(strangers.iter().take(HEAP).map(|r| Lying { id: r.origin, its_own: false, dented: r.dented, fixed: false }));
-        let held = ticket.and_then(|t| rows.iter().find(|r| r.held(now) && r.hand.as_deref() == Some(t) && r.roof.abs_diff(number) <= 1));
+        let ticketed = ticket.and_then(|t| rows.iter().find(|r| r.held(now) && r.hand.as_deref() == Some(t)));
+        let held = ticketed.filter(|r| r.roof == number);
         let next = (number < TOP).then(|| {
             let there = number + 1;
             if own_on(there).0 {
@@ -570,6 +584,8 @@ impl View {
             bare: !own_here,
             hand: held.zip(ticket).map(|(r, t)| (r.origin, t.to_string())),
             empty_handed: ticket.is_some() && held.is_none(),
+            ticket: ticket.map(str::to_string),
+            elsewhere: ticketed.filter(|r| r.roof != number).map(|r| r.roof),
             next,
             grams,
             just: None,
@@ -583,9 +599,11 @@ impl View {
         self.hand.as_ref().map(|(id, _)| kind(*id))
     }
 
-    /// An address on the roofs, with the ticket for whatever is in hand.
+    /// This roof's address, with the ticket for whatever is in hand. A ticket is only any use
+    /// on the roof its thing is on, so no link to another roof carries one.
     #[must_use]
-    pub fn at(&self, n: u64, extra: &str) -> String {
+    pub fn at(&self, extra: &str) -> String {
+        let n = self.number;
         let mut query: Vec<String> = Vec::new();
         if !extra.is_empty() {
             query.push(extra.to_string());
@@ -594,6 +612,12 @@ impl View {
             query.push(format!("hand={ticket}"));
         }
         if query.is_empty() { format!("/roof/{n}") } else { format!("/roof/{n}?{}", query.join("&")) }
+    }
+
+    /// The step that carries what is in hand one roof on or back. `None` with empty hands,
+    /// which need no step: a link will do.
+    fn carry(&self, step: &str, label: String) -> Option<Act> {
+        self.hand.as_ref().map(|_| Act::new(label, format!("/roof/{}/{step}", self.number), self.fields(None)))
     }
 
     fn fields(&self, thing: Option<u64>) -> Vec<(String, String)> {
@@ -646,7 +670,10 @@ impl View {
             Some(Just::Gone) => say("gone", n, &[]),
             Some(Just::Fixed) => say("fixed", n, &[]),
             Some(Just::Busy) => say("busy", n, &[]),
-            None if self.empty_handed => say("empty", n, &[]),
+            None if self.empty_handed => match self.elsewhere {
+                Some(there) => say("elsewhere", n, &[("n", &there.to_string())]),
+                None => say("empty", n, &[]),
+            },
             None => return None,
         };
         (!sentence.is_empty()).then_some(sentence)
@@ -713,7 +740,7 @@ pub fn doc(view: &View) -> Doc {
         if !thing.verb.is_empty() {
             doc = doc.links(vec![Link::new(
                 format!("{} {}", capital(thing.verb), the(thing.name)),
-                view.at(n, &format!("do={}", lying.id)),
+                view.at(&format!("do={}", lying.id)),
                 "",
             )]);
         }
@@ -743,7 +770,7 @@ pub fn doc(view: &View) -> Doc {
                     doc = doc.para(b.does);
                 }
                 if !b.verb.is_empty() {
-                    doc = doc.links(vec![Link::new(format!("{} it", capital(b.verb)), view.at(n, "do=bare"), "")]);
+                    doc = doc.links(vec![Link::new(format!("{} it", capital(b.verb)), view.at("do=bare"), "")]);
                 }
             }
             None => doc = doc.para(say("patch", n, &[])),
@@ -756,17 +783,33 @@ pub fn doc(view: &View) -> Doc {
             view.fields(None),
         )]);
     }
-    let mut ways = Vec::new();
+    // Empty boots go by links. Boots that carry something take a step, which is what brings
+    // the thing along; the words on the page are the same either way.
+    let (mut ways, mut steps) = (Vec::new(), Vec::new());
     if let Some(glimpse) = view.glimpse() {
         doc = doc.para(glimpse);
-        ways.push(Link::new(format!("Cross to roof {}", n + 1), view.at(n + 1, ""), ""));
+        let label = format!("Cross to roof {}", n + 1);
+        match view.carry("cross", label.clone()) {
+            Some(step) => steps.push(step),
+            None => ways.push(Link::new(label, format!("/roof/{}", n + 1), "")),
+        }
     }
     if n > 1 {
-        ways.push(Link::new(format!("Back to roof {}", n - 1), view.at(n - 1, ""), ""));
+        let label = format!("Back to roof {}", n - 1);
+        match view.carry("back", label.clone()) {
+            Some(step) => steps.push(step),
+            None => ways.push(Link::new(label, format!("/roof/{}", n - 1), "")),
+        }
+    }
+    if let Some(there) = view.elsewhere.filter(|_| view.hand.is_none()) {
+        ways.push(Link::new(format!("Roof {there}"), format!("/roof/{there}?hand={}", view.ticket.as_deref().unwrap_or_default()), ""));
     }
     ways.push(Link::new("Climb down", "/", ""));
+    if n < TOP {
+        steps.push(Act::new("Run", format!("/roof/{n}/run"), view.fields(None)));
+    }
     doc = doc.links(ways);
-    if n < TOP { doc.acts(vec![Act::new("Run", format!("/roof/{n}/run"), view.fields(None))]) } else { doc }
+    if steps.is_empty() { doc } else { doc.acts(steps) }
 }
 
 fn form(fields: &[(String, String)]) -> String {
@@ -790,7 +833,7 @@ pub fn json(view: &View) -> Value {
             v["its_own"] = json!(l.its_own);
             v["dented"] = json!(l.dented);
             v["fixed"] = json!(l.fixed);
-            v["do"] = json!(view.at(n, &format!("do={}", l.id)));
+            v["do"] = json!(view.at(&format!("do={}", l.id)));
             v["take"] = if l.fixed {
                 Value::Null
             } else {
@@ -799,6 +842,10 @@ pub fn json(view: &View) -> Value {
             v
         })
         .collect();
+    // With something in hand, the way to the next roof or the last is a step and not a link.
+    let carry = |step: &str| {
+        view.hand.as_ref().map(|_| json!({ "method": "POST", "url": format!("/roof/{n}/{step}"), "body": form(&view.fields(None)) }))
+    };
     let lost = match view.just {
         Some(Just::Fell(from, id)) => json!({ "on": from, "key": kind(id).key }),
         _ => Value::Null,
@@ -810,13 +857,13 @@ pub fn json(view: &View) -> Value {
             Glimpse::Bare => (bare(there).map(|b| b.key), false),
         };
         json!({ "number": there, "seed": seed(there), "district": district(there).name, "key": key, "its_own": its_own,
-                "bare": glimpse == Glimpse::Bare, "distant": view.glimpse(), "href": view.at(there, "") })
+                "bare": glimpse == Glimpse::Bare, "distant": view.glimpse(), "href": format!("/roof/{there}"), "cross": carry("cross") })
     });
     let stripped = view
         .bare
         .then(|| bare(n))
         .flatten()
-        .map(|b| json!({ "key": b.key, "verb": b.verb, "revealed": b.revealed, "do": view.at(n, "do=bare") }));
+        .map(|b| json!({ "key": b.key, "verb": b.verb, "revealed": b.revealed, "do": view.at("do=bare") }));
     json!({
         "number": n,
         "seed": seed(n),
@@ -829,7 +876,8 @@ pub fn json(view: &View) -> Value {
         "stripped": stripped,
         "hand": view.hand.as_ref().map(|(id, _)| thing_json(*id)),
         "next": next,
-        "back": (n > 1).then(|| json!({ "number": n - 1, "href": view.at(n - 1, "") })),
+        "back": (n > 1).then(|| json!({ "number": n - 1, "href": format!("/roof/{}", n - 1), "cross": carry("back") })),
+        "elsewhere": view.elsewhere.filter(|_| view.hand.is_none()).map(|there| json!({ "number": there, "href": format!("/roof/{there}?hand={}", view.ticket.as_deref().unwrap_or_default()) })),
         "down": "/",
         "put": view.hand.as_ref().map(|_| json!({ "method": "POST", "url": format!("/roof/{n}/put"), "body": form(&view.fields(None)) })),
         "run": (n < TOP).then(|| json!({ "method": "POST", "url": format!("/roof/{n}/run"), "body": form(&view.fields(None)) })),
@@ -923,6 +971,8 @@ mod tests {
         assert_eq!(parse("/roof/47/put"), Some((47, Some(Step::Put))));
         assert_eq!(parse("/roof/47/run"), Some((47, Some(Step::Run))));
         assert_eq!(parse("/roof/47/hit"), Some((47, Some(Step::Hit))));
+        assert_eq!(parse("/roof/47/cross"), Some((47, Some(Step::Cross))));
+        assert_eq!(parse("/roof/47/back"), Some((47, Some(Step::Back))));
         assert_eq!(parse("/roof/999999999"), Some((TOP, None)));
         for bad in [
             "/roof/0",
@@ -995,11 +1045,24 @@ mod tests {
         let another = View::from_rows(n + 1, Some("0000000000000000"), &rows, NOW, 0.0);
         assert!(another.hand.is_none() && another.empty_handed && !another.here.iter().any(|l| l.id == n));
         assert!(View::from_rows(n, None, &rows, NOW, 0.0).bare, "its own roof is bare while it is carried");
-        // Its carrier turns up twenty roofs away by typing an address: the thing has not come.
-        let far = View::from_rows(n + 21, Some(MINE), &rows, NOW, 0.0);
-        assert!(far.hand.is_none() && far.empty_handed);
-        assert!(text(&far).contains(&say("empty", n + 21, &[])), "{}", text(&far));
-        assert!(!text(&far).contains("hand="), "no link carries a ticket that holds nothing here");
+        // With something in hand the way on and the way back are steps, and no link to
+        // another roof carries the ticket: reading a roof moves nothing.
+        let page = text(&mine);
+        assert!(page.contains(&format!("curl -X POST https://example.test/roof/{}/cross -d 'hand={MINE}'", n + 1)), "{page}");
+        assert!(page.contains(&format!("curl -X POST https://example.test/roof/{}/back -d 'hand={MINE}'", n + 1)), "{page}");
+        assert!(!page.contains(&format!("/roof/{}.txt", n + 2)) && !page.contains(&format!("/roof/{n}.txt")), "{page}");
+        // Its carrier turns up one roof on by following a link, or twenty roofs away by typing
+        // an address: either way the thing has not come, and the page says where it still is.
+        for there in [n + 2, n + 21] {
+            let far = View::from_rows(there, Some(MINE), &rows, NOW, 0.0);
+            assert!(far.hand.is_none() && far.empty_handed);
+            assert_eq!(far.elsewhere, Some(n + 1));
+            assert!(text(&far).contains(&say("elsewhere", there, &[("n", &(n + 1).to_string())])), "{}", text(&far));
+            assert!(text(&far).contains(&format!("/roof/{}?hand={MINE}", n + 1)), "the way back to it: {}", text(&far));
+        }
+        // Empty boots go by plain links.
+        let empty = text(&View::from_rows(n + 1, None, &rows, NOW, 0.0));
+        assert!(empty.contains(&format!("/roof/{}.txt", n + 2)) && !empty.contains("/cross"), "{empty}");
         // Half an hour without a step, and it lies where its carrier last stood.
         let stale = [row(n, n + 1, Some(MINE), IDLE_MS + 1)];
         let later = View::from_rows(n + 1, Some(MINE), &stale, NOW, 0.0);
@@ -1111,8 +1174,13 @@ mod tests {
         assert_eq!(j["here"][0]["take"]["body"], format!("thing={}&hand={MINE}", n + 1));
         assert_eq!(j["next"]["number"], n + 2);
         assert_eq!(j["next"]["key"], kind(n + 2).key);
-        assert_eq!(j["next"]["href"], format!("/roof/{}?hand={MINE}", n + 2));
-        assert_eq!(j["back"]["href"], format!("/roof/{n}?hand={MINE}"));
+        assert_eq!(j["next"]["href"], format!("/roof/{}", n + 2));
+        assert_eq!(j["next"]["cross"]["url"], format!("/roof/{}/cross", n + 1));
+        assert_eq!(j["next"]["cross"]["body"], format!("hand={MINE}"));
+        assert_eq!(j["back"]["href"], format!("/roof/{n}"));
+        assert_eq!(j["back"]["cross"]["url"], format!("/roof/{}/back", n + 1));
+        assert_eq!(json(&View::from_rows(n + 1, None, &rows, NOW, 0.0))["next"]["cross"], Value::Null);
+        assert_eq!(json(&View::from_rows(n + 9, Some(MINE), &rows, NOW, 0.0))["elsewhere"]["number"], n + 1);
         assert_eq!(j["put"]["body"], format!("hand={MINE}"));
         assert_eq!(j["run"]["url"], format!("/roof/{}/run", n + 1));
         assert!(j["run"].get("to").is_none(), "where a run comes down is found out by running");

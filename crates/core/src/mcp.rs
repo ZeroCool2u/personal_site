@@ -233,8 +233,8 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "roof",
         title: "Stand on a roof",
-        description: "Changes something. Stands you on one of the roofs above the site and says what is there. Roof 1 is at the top of the ladder on the home page. If a roof has given you a hand, pass it and what you carry comes with you.",
-        read_only: false,
+        description: "Stands you on one of the roofs above the site and says what is there. Roof 1 is at the top of the ladder on the home page. If a roof has given you a hand, pass it. Looking changes nothing.",
+        read_only: true,
         schema: || {
             json!({ "type": "object", "properties": {
                 "roof": { "type": "integer", "minimum": 1, "description": "The roof's number. Defaults to 1." },
@@ -263,12 +263,12 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "roof_step",
         title: "Do something on a roof",
-        description: "Changes something. Does one of the things a roof offers: take a thing, put down what you carry, run, or hit a thing. Answers with the roof you are on afterwards, and its links carry a new hand if you came away holding something.",
+        description: "Changes something. Does one of the things a roof offers: take a thing, put down what you carry, cross to the next roof or back to the last, run, or hit a thing. Answers with the roof you are on afterwards, and its links carry your hand if you are holding something.",
         read_only: false,
         schema: || {
             json!({ "type": "object", "properties": {
                 "roof": { "type": "integer", "minimum": 1, "description": "The number of the roof you are standing on." },
-                "step": { "type": "string", "enum": ["take", "put", "run", "hit"], "description": "Which of the roof's buttons to press." },
+                "step": { "type": "string", "enum": ["take", "put", "cross", "back", "run", "hit"], "description": "Which of the roof's buttons to press." },
                 "thing": { "type": "integer", "minimum": 1, "description": "For take and hit: the thing's number, as the roof's own button gives it." },
                 "hand": { "type": "string", "description": "The hand= value from the address a roof gave you, if you have one." },
             }, "required": ["roof", "step"], "additionalProperties": false })
@@ -280,8 +280,8 @@ pub static TOOLS: &[Tool] = &[
                 .filter(|n| (1..=crate::roof::TOP).contains(n))
                 .ok_or_else(|| "roof must be a whole number from 1 up".to_string())?;
             let step = arg(a, "step");
-            if !["take", "put", "run", "hit"].contains(&step) {
-                return Err("step must be one of take, put, run, hit".to_string());
+            if !["take", "put", "cross", "back", "run", "hit"].contains(&step) {
+                return Err("step must be one of take, put, cross, back, run, hit".to_string());
             }
             let mut fields = Vec::new();
             if let Some(thing) = a.get("thing").and_then(Value::as_u64) {
@@ -851,14 +851,7 @@ mod tests {
         // Otherwise only the tools that publish are sent as POST, and they say so.
         for t in TOOLS {
             let op = (t.op)(&json!({ "text": "x", "range": "bytes=60-63", "clock": 3, "roof": 2, "step": "run" })).unwrap();
-            // Two exceptions: the Relay is asked with a POST and changes nothing, and standing
-            // on a roof is a GET that brings along whatever the caller carries.
-            let posts = match t.name {
-                "ask_relay" => true,
-                "roof" => false,
-                _ => !t.read_only,
-            };
-            assert_eq!(op.post, posts, "{}", t.name);
+            assert_eq!(op.post, !t.read_only || t.name == "ask_relay", "{}", t.name);
             let says_so = t.description.starts_with("Publishes.") || t.description.starts_with("Changes something.");
             assert_eq!(says_so, !t.read_only, "{}", t.name);
             assert_eq!((t.schema)()["type"], "object", "{}", t.name);

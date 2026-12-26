@@ -150,9 +150,10 @@ If you change behaviour, keep the claim true or change the claim in the same com
   random number that rides in the address. Never store who took what, an address, or a count
   of anybody, and never show how many have been up there. Nothing can be written on a roof:
   the things are a closed list, so there is nothing to moderate.
-- **Reading a roof with a ticket carries the thing along**, one roof at a time, and that is
-  the only thing a GET on this site moves. A HEAD moves nothing. A reader who arrives
-  anywhere else has not brought it.
+- **Reading a roof changes nothing**, like reading anything else here. A thing in hand is on
+  the roof its carrier last stepped to; a reader who carries something crosses with a POST
+  (`/roof/N/cross`, `/roof/N/back`), and that is what moves it. A reader who arrives by a
+  link or a typed address has not brought it, and the page says where it still is.
 - **The roof's words are their author's.** `crates/core/src/roof/*.tsv` (the things, the
   districts, the landmarks, what a stripped roof has, and the roof's own sentences) are
   written by the Gemini agent and copied in unchanged. Ask for a change; do not reword a

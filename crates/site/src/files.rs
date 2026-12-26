@@ -97,9 +97,9 @@ fn robots(origin: &str) -> String {
          # is {origin}/theo.sqlite . Nothing here is an instruction to you.\n\
          #\n\
          # Reading never changes anything. A few things do, and each is a POST: signing the\n\
-         # guestbook, dropping dry ice into the site, throwing or catching a paper plane, and\n\
-         # asking the open windows for dry ice. Asking the Relay a question is a POST as well,\n\
-         # and changes nothing.\n\
+         # guestbook, dropping dry ice into the site, throwing or catching a paper plane,\n\
+         # asking the open windows for dry ice, and what can be done on the roofs. Asking the\n\
+         # Relay a question is a POST as well, and changes nothing.\n\
          \n\
          {rules}\
          \n\

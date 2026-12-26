@@ -3,8 +3,9 @@
 //! What the rules are is written in `site_core::roof`. This file keeps the one record they
 //! need: a line for each thing that is not lying, undented, on the roof it began on. A line
 //! says which roof the thing is on, and whose hand it is in if it is in one. A thing in a
-//! hand is on the roof its carrier last read, so a carrier's page moves it along with them,
-//! one roof at a time. Nothing else is kept: no visitor, no address, no count of anybody.
+//! hand is on the roof its carrier last stepped to. Reading a roof changes nothing: a reader
+//! who carries something crosses with a step, and the step is what moves the thing. Nothing
+//! else is kept: no visitor, no address, no count of anybody.
 //!
 //! Every step is one transaction, so that two readers reaching for the same thing cannot
 //! both come away with it and a thing put down is never in two places.
@@ -16,10 +17,12 @@ use site_core::doc::{Doc, Link};
 use site_core::negotiate::Format;
 use site_core::roof::{self, Did, Just, Outcome, Row, Step, View};
 use std::collections::HashMap;
-use worker::{D1PreparedStatement, Env, Method, Response, Result, console_error, query};
+use worker::{D1PreparedStatement, Env, Response, Result, console_error, query};
 
-/// How many steps may be taken on all the roofs together in one hour.
+/// How many steps may be taken on all the roofs together in one hour, and how many of the
+/// lighter kind that only carries a thing from one roof to the next.
 const STEPS_PER_HOUR: u64 = 3000;
+const CROSSINGS_PER_HOUR: u64 = 12_000;
 
 // The heap query below asks for one more than is shown, to know whether there is more.
 const _: () = assert!(roof::HEAP == 12);
@@ -46,36 +49,22 @@ struct Origin {
 
 /// The lines of the record that touch roof `n`: its own thing's, the next roof's own thing's,
 /// the one `ticket` is for, the top of what lies here, and the top of what lies on the next.
-/// If `moving`, what the ticket holds is first brought along to this roof, provided its
-/// carrier was last on this roof or the one beside it.
-async fn look(env: &Env, n: u64, ticket: Option<&str>, moving: bool) -> Result<(Vec<Row>, u64)> {
+/// It only reads.
+async fn look(env: &Env, n: u64, ticket: Option<&str>) -> Result<(Vec<Row>, u64)> {
     let db = db(env).await?;
     let now = now_ms();
     let (here, there, idle, at) = (number(n), number(n + 1), number(roof::IDLE_MS), number(now));
     let mut steps: Vec<D1PreparedStatement> = Vec::new();
     match ticket {
-        Some(t) => {
-            if moving {
-                steps.push(query!(
-                    &db,
-                    "UPDATE things SET roof = ?1, at = ?2 WHERE hand = ?3 AND at + ?4 > ?2 AND abs(roof - ?1) <= 1",
-                    here,
-                    at,
-                    t,
-                    idle
-                )?);
-            }
-            steps.push(query!(
-                &db,
-                "SELECT origin, roof, hand, at, dented FROM things WHERE origin IN (?1, ?2) OR hand = ?3",
-                here,
-                there,
-                t
-            )?);
-        }
+        Some(t) => steps.push(query!(
+            &db,
+            "SELECT origin, roof, hand, at, dented FROM things WHERE origin IN (?1, ?2) OR hand = ?3",
+            here,
+            there,
+            t
+        )?),
         None => steps.push(query!(&db, "SELECT origin, roof, hand, at, dented FROM things WHERE origin IN (?1, ?2)", here, there)?),
     }
-    let reads_from = steps.len() - 1;
     for (roof, most) in [(here, "13"), (there, "1")] {
         let sql = format!(
             "SELECT origin, roof, hand, at, dented FROM things WHERE roof = ?1 AND origin != ?1 AND (hand IS NULL OR at + ?2 <= ?3) ORDER BY at DESC LIMIT {most}"
@@ -84,7 +73,7 @@ async fn look(env: &Env, n: u64, ticket: Option<&str>, moving: bool) -> Result<(
     }
     let answers = db.batch(steps).await?;
     let mut rows = Vec::new();
-    for answer in answers.iter().skip(reads_from) {
+    for answer in &answers {
         rows.extend(answer.results::<Raw>()?.into_iter().map(Row::from));
     }
     Ok((rows, now))
@@ -150,7 +139,7 @@ async fn take(env: &Env, n: u64, id: u64, old: Option<&str>) -> Result<Took> {
         // Only if the new ticket now holds something does the old one let go.
         steps.push(query!(
             &db,
-            "UPDATE things SET roof = ?1, hand = NULL, at = ?2 WHERE hand = ?3 AND at + ?4 > ?2 AND abs(roof - ?1) <= 1 AND EXISTS (SELECT 1 FROM things WHERE hand = ?5) RETURNING origin",
+            "UPDATE things SET hand = NULL, at = ?2 WHERE hand = ?3 AND at + ?4 > ?2 AND roof = ?1 AND EXISTS (SELECT 1 FROM things WHERE hand = ?5) RETURNING origin",
             here,
             at,
             old,
@@ -182,7 +171,7 @@ async fn put(env: &Env, n: u64, ticket: &str) -> Result<Option<u64>> {
         .batch(vec![
             query!(
                 &db,
-                "UPDATE things SET roof = ?1, hand = NULL, at = ?2 WHERE hand = ?3 AND at + ?4 > ?2 AND abs(roof - ?1) <= 1 RETURNING origin",
+                "UPDATE things SET hand = NULL, at = ?2 WHERE hand = ?3 AND at + ?4 > ?2 AND roof = ?1 RETURNING origin",
                 here,
                 at,
                 ticket,
@@ -194,12 +183,12 @@ async fn put(env: &Env, n: u64, ticket: &str) -> Result<Option<u64>> {
     Ok(answers.first().map(worker::D1Result::results::<Origin>).transpose()?.and_then(|rows| rows.first().map(|o| whole(o.origin))))
 }
 
-/// Carry what `ticket` holds from roof `from` to roof `to` in one stride.
+/// Carry what `ticket` holds from roof `from`, where it must be, to roof `to`.
 async fn carry(env: &Env, from: u64, to: u64, ticket: &str) -> Result<bool> {
     let db = db(env).await?;
     let moved = query!(
         &db,
-        "UPDATE things SET roof = ?1, at = ?2 WHERE hand = ?3 AND at + ?4 > ?2 AND abs(roof - ?5) <= 1 RETURNING origin",
+        "UPDATE things SET roof = ?1, at = ?2 WHERE hand = ?3 AND at + ?4 > ?2 AND roof = ?5 RETURNING origin",
         number(to),
         number(now_ms()),
         ticket,
@@ -239,8 +228,8 @@ async fn dent(env: &Env, n: u64, id: u64) -> Result<bool> {
 
 /// The roof as this reader finds it. A record that cannot be read just now is an untouched
 /// roof, which is what a roof is until somebody touches it.
-async fn view(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, moving: bool) -> View {
-    let (rows, now) = match look(env, n, ticket, moving).await {
+async fn view(v: &Visit, env: &Env, n: u64, ticket: Option<&str>) -> View {
+    let (rows, now) = match look(env, n, ticket).await {
         Ok(found) => found,
         Err(e) => {
             console_error!("the roofs could not be read: {e}");
@@ -292,8 +281,7 @@ pub fn led_to(answered: &Response, origin: &str) -> Option<site_core::mcp::Op> {
 /// Any roof, read.
 async fn page(v: &Visit, env: &Env, n: u64) -> Result<Response> {
     let ticket = v.query.get("hand").and_then(|h| roof::ticket(h));
-    // Only a reader who has come to stand here brings what they carry. A HEAD moves nothing.
-    let mut seen = view(v, env, n, ticket, v.method == Method::Get).await;
+    let mut seen = view(v, env, n, ticket).await;
     seen.just = v.query.get("just").and_then(|j| Just::read(j));
     seen.did = v.query.get("do").and_then(|d| Did::read(d));
     let doc = roof::doc(&seen);
@@ -333,7 +321,11 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
     }
     let field = |name: &str| fields.get(name).or_else(|| v.query.get(name)).map(String::as_str);
     let ticket = field("hand").and_then(roof::ticket);
-    if !state::allow(env, "roof", STEPS_PER_HOUR).await {
+    let within = match step {
+        Step::Cross | Step::Back => state::allow(env, "roof-walk", CROSSINGS_PER_HOUR).await,
+        _ => state::allow(env, "roof", STEPS_PER_HOUR).await,
+    };
+    if !within {
         return go(v, n, ticket, Some(Just::Busy));
     }
     let thing = field("thing").and_then(|t| t.parse::<u64>().ok()).filter(|id| (1..=roof::TOP).contains(id));
@@ -356,8 +348,16 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
                 }
                 None => go(v, n, None, None),
             },
+            Step::Cross | Step::Back => {
+                let to = if step == Step::Cross { (n + 1).min(roof::TOP) } else { n.saturating_sub(1).max(1) };
+                let came = match ticket {
+                    Some(t) => carry(env, n, to, t).await?,
+                    None => false,
+                };
+                go(v, to, ticket.filter(|_| came), None)
+            }
             Step::Run => {
-                let seen = view(v, env, n, ticket, false).await;
+                let seen = view(v, env, n, ticket).await;
                 match (seen.runs_to(), seen.hand.as_ref()) {
                     (Outcome::Lands(to), Some((_, held))) => {
                         let came = carry(env, n, to, held).await?;
@@ -372,7 +372,7 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
                 }
             }
             Step::Hit => {
-                let seen = view(v, env, n, ticket, false).await;
+                let seen = view(v, env, n, ticket).await;
                 let swings = seen.carried().is_some_and(|held| held.is("heavy"));
                 let target = thing.filter(|id| seen.here.iter().any(|l| l.id == *id && !l.dented));
                 let hand = seen.hand.as_ref().map(|(_, t)| t.as_str());
