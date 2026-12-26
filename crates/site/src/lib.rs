@@ -148,14 +148,22 @@ fn not_found(v: &Visit) -> Result<Response> {
 /// Every page, and the addresses that are not pages.
 fn all(v: &Visit) -> Result<Response> {
     let mut doc = Doc::new("Every page", "/all");
-    doc.description = "Every page on this site, and the addresses that are not pages.".into();
+    doc.description = "The pages in this site's menu, and the addresses that are not pages.".into();
     doc = doc.links(world::listed().map(|p| Link::new(p.title, p.path(), p.summary)).collect());
+    // A page that is not in the menu still answers, and the file of the whole site has it. So
+    // a list called "every page" says how many it leaves out.
+    let unlisted = world::PAGES.len() - world::listed().count();
+    doc = match unlisted {
+        0 => doc,
+        1 => doc.para("One more page answers and is not in this list."),
+        n => doc.para(format!("{n} more pages answer and are not in this list.")),
+    };
     let mut others = Vec::new();
     if world::SITE.guestbook {
         others.push(Link::new("Guestbook", "/guestbook", "sign it"));
     }
     others.extend([
-        Link::new("Search", "/search?q=", "an empty search lists every page"),
+        Link::new("Search", "/search?q=", "an empty search lists every page in the menu"),
         Link::new("The route", "/route", "how the request you just made reached this site, measured"),
         Link::new("theo.sqlite", "/theo.sqlite", "the whole site as one SQLite file, to keep"),
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
@@ -172,6 +180,7 @@ fn all(v: &Visit) -> Result<Response> {
         value["pages"] = world::listed()
             .map(|p| serde_json::json!({ "id": p.id, "title": p.title, "summary": p.summary, "updated": p.updated, "url": v.ctx.url(&p.path(), Format::Json) }))
             .collect();
+        value["pages_not_listed"] = serde_json::json!(unlisted);
         return respond(value.to_string(), 200, "/all", v);
     }
     respond_doc(&doc, 200, v)
@@ -252,7 +261,7 @@ fn search_page(v: &Visit) -> Result<Response> {
         vec![site_core::doc::Field::new("q", "Words to look for", "text").value(&q)],
     );
     doc = if q.is_empty() {
-        doc.para(format!("An empty search lists every page: {} of them.", hits.len()))
+        doc.para(format!("An empty search lists every page in the menu: {} of them.", hits.len()))
     } else if hits.is_empty() && places.is_empty() {
         doc.para(format!("Nothing here mentions \"{q}\"."))
     } else if hits.is_empty() {
@@ -314,7 +323,17 @@ async fn route_page(v: &Visit, env: &Env) -> Result<Response> {
     let (database, kept) = if v.plugs.database { (Hop::Unplugged, None) } else { state::asked(env).await };
     let (room, open) = if v.plugs.room { (Hop::Unplugged, None) } else { room::asked(env).await };
     let (awake_ms, answered) = state::awake();
-    let route = hops::Route { edge: v.edge.clone(), database, kept, room, open, pages: world::PAGES.len(), awake_ms, answered };
+    let route = hops::Route {
+        edge: v.edge.clone(),
+        database,
+        kept,
+        room,
+        open,
+        pages: world::PAGES.len(),
+        listed: world::listed().count(),
+        awake_ms,
+        answered,
+    };
     let doc = hops::doc(&route);
     let mut res = if v.format == Format::Json {
         let mut value = doc.json(&v.ctx);

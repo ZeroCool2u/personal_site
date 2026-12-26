@@ -104,8 +104,10 @@ pub struct Route {
     pub kept: Option<Kept>,
     pub room: Hop,
     pub open: Option<Open>,
-    /// How many pages the program carries inside it.
+    /// How many pages the program carries inside it, and how many of those are in the menu.
+    /// The second is the number the list of pages and the search give.
     pub pages: usize,
+    pub listed: usize,
     /// How long this copy of the program has been awake, and how many requests it has
     /// answered, this one included.
     pub awake_ms: u64,
@@ -488,14 +490,17 @@ fn opening(plugs: Plugs) -> String {
 
 /// What this copy of the program says about itself.
 fn this_copy(r: &Route) -> String {
-    let pages = u64::try_from(r.pages).unwrap_or(u64::MAX);
-    let lead = format!(
-        "The site is a small program that Cloudflare starts wherever somebody asks for it, and stops when nobody does. It carries {} inside it.",
-        match pages {
-            0 | 1 => "its pages".to_string(),
-            n => format!("all {n} of the site's pages"),
-        }
-    );
+    let carried = match (r.pages, r.pages.saturating_sub(r.listed)) {
+        (0 | 1, _) => "It carries its pages inside it.".to_string(),
+        (n, 0) => format!("It carries all {n} of the site's pages inside it."),
+        (_, more) => format!(
+            "It carries every page of the site inside it: the {} in the menu and {more} that {} not.",
+            r.listed,
+            if more == 1 { "is" } else { "are" }
+        ),
+    };
+    let lead =
+        format!("The site is a small program that Cloudflare starts wherever somebody asks for it, and stops when nobody does. {carried}");
     if r.answered <= 1 {
         format!("{lead} This copy woke to answer you: yours is the first request it has seen.")
     } else {
@@ -595,7 +600,8 @@ pub fn json(r: &Route) -> Value {
             json!({
                 "from": "Cloudflare", "to": "the database", "state": state(r.database), "ms": ms(r.database),
                 "said": r.kept.filter(|_| ms(r.database).is_some()).map(|k| json!({
-                    "dry_ice_grams": (k.grams * 10.0).round() / 10.0, "pellets": k.pellets, "cold_spells_ended": k.spells,
+                    // Adding zero turns the minus zero of an empty pot into zero.
+                    "dry_ice_grams": (k.grams * 10.0).round() / 10.0 + 0.0, "pellets": k.pellets, "cold_spells_ended": k.spells,
                 })),
             }),
             json!({
@@ -605,7 +611,12 @@ pub fn json(r: &Route) -> Value {
         ],
         "asked": "the database and then the room, one after the other",
         "unplugged": r.plugs().word(),
-        "this_copy": { "pages_carried": r.pages, "awake_seconds": r.awake_ms / 1000, "requests_answered": r.answered },
+        "this_copy": {
+            "pages_carried": r.pages,
+            "pages_in_the_menu": r.listed,
+            "awake_seconds": r.awake_ms / 1000,
+            "requests_answered": r.answered,
+        },
         "kept": "nothing",
     })
 }
@@ -628,6 +639,7 @@ mod tests {
             room,
             open: Some(Open { windows: 2, planes: 0 }),
             pages: 6,
+            listed: 4,
             awake_ms: 200_000,
             answered: 212,
         }
@@ -668,7 +680,11 @@ mod tests {
             t.contains("3. Then to the room where open windows meet · answered in under a millisecond · 2 windows open, no plane in the air The site is"),
             "{t}"
         );
-        assert!(t.contains("It carries all 6 of the site's pages inside it."), "{t}");
+        assert!(t.contains("It carries every page of the site inside it: the 4 in the menu and 2 that are not."), "{t}");
+        let mut all_listed = route(Hop::Answered(12), Hop::Answered(0));
+        all_listed.listed = 6;
+        assert!(text(&all_listed).contains("It carries all 6 of the site's pages inside it."));
+        assert_eq!(json(&all_listed)["this_copy"]["pages_in_the_menu"], 6);
         assert!(t.contains("awake for 3 minutes and has answered 212 requests, yours included."), "{t}");
         assert!(t.contains("Pull the database's plug") && t.contains("Pull both") && !t.contains("back in"), "{t}");
     }
@@ -709,6 +725,18 @@ mod tests {
         assert!(t.contains("Plug both back in") && t.contains("Put back only the room") && t.contains("Put back only the database"), "{t}");
         assert_eq!(json(&r)["unplugged"], "both");
         assert_eq!(server_timing(&r), None);
+    }
+
+    #[test]
+    fn an_empty_pot_is_zero_grams_and_never_minus_zero() {
+        // The sum of no pellets is minus zero in floating point, and a strict reader of JSON
+        // carries the sign.
+        let empty = crate::fog::Pool::default();
+        let mut r = route(Hop::Answered(3), Hop::Answered(3));
+        r.kept = Some(Kept { grams: empty.grams(), pellets: 0, spells: 0 });
+        let said = json(&r)["hops"][1]["said"]["dry_ice_grams"].to_string();
+        assert_eq!(said, "0.0", "{said}");
+        assert!(text(&r).contains("no dry ice in the pot, no cold spell on record yet"), "{}", text(&r));
     }
 
     #[test]
