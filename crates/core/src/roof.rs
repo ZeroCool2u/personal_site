@@ -711,6 +711,15 @@ pub enum Glimpse {
     Bare,
 }
 
+impl Glimpse {
+    fn id(self) -> Option<u64> {
+        match self {
+            Self::Thing(id) => Some(id),
+            Self::Bare => None,
+        }
+    }
+}
+
 /// What the last step was, said once on the page it led to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Just {
@@ -839,9 +848,9 @@ pub struct View {
     pub grams: f64,
     pub just: Option<Just>,
     pub did: Option<Did>,
-    /// Every thing the record's lines show to be lying, and the roof it lies on: what an
+    /// What is lying, where, and whether it has a dent. The same lines are what an
     /// address's claim about another roof is checked against.
-    lies: Vec<(u64, u64)>,
+    lies: Vec<(u64, u64, bool)>,
     /// Every thing the record has a line for among those read. One that was asked after and
     /// has no line is lying on its own roof.
     lined: Vec<u64>,
@@ -914,7 +923,7 @@ impl View {
             grams,
             just: None,
             did: None,
-            lies: rows.iter().filter(|r| !r.held(now)).map(|r| (r.origin, r.roof)).collect(),
+            lies: rows.iter().filter(|r| !r.held(now)).map(|r| (r.origin, r.roof, r.dented)).collect(),
             lined: rows.iter().map(|r| r.origin).collect(),
             kinds: rows.iter().filter_map(|r| r.kind.map(|k| (r.origin, k))).collect(),
         }
@@ -928,7 +937,7 @@ impl View {
         // Lying on another roof: its own line says so, or it has no line and that is the
         // roof it began on.
         let lies_on = |id: u64, roof: u64| {
-            self.lies.iter().any(|(origin, on)| *origin == id && *on == roof) || (id == roof && !self.lined.contains(&id))
+            self.lies.iter().any(|(origin, on, _)| *origin == id && *on == roof) || (id == roof && !self.lined.contains(&id))
         };
         self.just = just.filter(|j| match *j {
             Just::Took => self.hand.is_some(),
@@ -998,6 +1007,10 @@ impl View {
     #[must_use]
     pub fn runs_to(&self, back: bool) -> Outcome {
         run(self.number, self.grams, self.carried(), back)
+    }
+
+    fn next_dented(&self) -> bool {
+        self.next.and_then(Glimpse::id).is_some_and(|id| self.lies.iter().any(|&(origin, _, dented)| origin == id && dented))
     }
 
     /// What the reader can see of the next roof, in a sentence.
@@ -1233,7 +1246,8 @@ pub fn drawing(view: &View, lamp: &str) -> String {
             Glimpse::Thing(id) => Some(view.thing(id).key),
             Glimpse::Bare => bare(n + 1).map(|b| b.key),
         };
-        json!({ "number": n + 1, "seed": seed(n + 1), "key": key, "wide": wide(n) })
+        json!({ "number": n + 1, "seed": seed(n + 1), "key": key, "wide": wide(n),
+            "id": glimpse.id(), "dented": view.next_dented() })
     });
     let lost = match view.just {
         Some(Just::Fell(from, id)) => json!({ "on": from, "key": view.thing(id).key }),
@@ -1241,8 +1255,8 @@ pub fn drawing(view: &View, lamp: &str) -> String {
     };
     let mut scene = json!({
         "back": (n > 1).then(|| json!({ "number": n - 1, "wide": wide(n - 1) })),
-        "number": n, "seed": seed(n), "district": district_index(n) + 1, "bare": view.bare, "here": here, "stripped": stripped,
-        "hand": carried.map(|t| json!({ "key": t.key, "tags": t.tags })), "next": next,
+        "number": n, "seed": seed(n), "district": district_index(n) + 1, "bare": view.bare, "more": view.more, "here": here, "stripped": stripped,
+        "hand": view.hand.as_ref().map(|(id, _)| json!({ "id": id, "key": view.thing(*id).key, "tags": view.thing(*id).tags })), "next": next,
         "lamp": lamp, "just": view.just.map(Just::name), "lost": lost,
     });
     // Only a settled throw gets a landing. The next glimpse can already be
@@ -1279,6 +1293,7 @@ pub fn json(view: &View) -> Value {
             let mut v = thing_json(l.id);
             v["from"] = json!(l.id);
             v["revealed"] = json!(close_up(view, *l));
+            v["does"] = json!(outcome_of(view.thing(l.id), view.carried()));
             v["its_own"] = json!(l.its_own);
             v["dented"] = json!(l.dented);
             v["fixed"] = json!(l.fixed);
@@ -1302,13 +1317,14 @@ pub fn json(view: &View) -> Value {
             Glimpse::Bare => (bare(there).map(|b| b.key), false),
         };
         json!({ "number": there, "seed": seed(there), "district": district(there).name, "key": key, "its_own": its_own,
+                "id": glimpse.id(), "dented": view.next_dented(),
                 "bare": glimpse == Glimpse::Bare, "distant": view.glimpse(), "wide": wide(n), "href": format!("/roof/{there}"), "cross": carry("cross") })
     });
     let stripped = view
         .bare
         .then(|| bare(n))
         .flatten()
-        .map(|b| json!({ "key": b.key, "verb": b.verb, "revealed": b.revealed, "do": view.at("do=bare") }));
+        .map(|b| json!({ "key": b.key, "verb": b.verb, "revealed": b.revealed, "does": b.does, "do": view.at("do=bare") }));
     json!({
         "number": n,
         "seed": seed(n),
@@ -1383,6 +1399,22 @@ mod tests {
         view.settle(Some(Just::Threw(12, 4)));
         let landing = json!({ "key": "piano", "on": 4, "in_view": true });
         assert!(drawing(&view, "off").contains(&crate::html::escape(&landing.to_string())));
+    }
+
+    #[test]
+    fn a_second_look_keeps_the_verbs_and_the_identity_of_the_distant_thing() {
+        let mut left = row(6, 4, None, 9);
+        left.dented = true;
+        let view = View::from_rows(3, Some(MINE), &[row(3, 3, Some(MINE), 2), row(4, 8, None, 5), left, row(5, 3, None, 9)], NOW, 0.0);
+        let answer = json(&view);
+        assert_eq!(answer["next"]["id"], 6);
+        assert_eq!(answer["next"]["dented"], true);
+        assert_eq!(answer["here"][0]["does"], outcome_of(kind(5), Some(kind(3))));
+        assert_eq!(answer["stripped"]["does"], bare(3).unwrap().does);
+        let image = drawing(&view, "on");
+        assert!(image.contains("&quot;id&quot;:6"));
+        assert!(image.contains("&quot;dented&quot;:true"));
+        assert!(!image.contains(MINE));
     }
 
     #[test]

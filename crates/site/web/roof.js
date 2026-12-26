@@ -514,15 +514,23 @@ function brush(t){
       slab(29,-96,25,48,tin);at(-10,-72,1,h*1.57);peg(0,0,-42,0);slab(-51,-7,21,18,red);pop();
       if(h>.1)dot(50+21*h,-40+33*h,8,copper,ink);
       break;
-    case "carousel":
-      base();slab(-55,-25,110,18,copper);slab(-5,-116,10,100,brass);
-      for(let j=0;j<4;j++){
-        const a=h*4+j*tau/4;
-        at(46*cos(a),-48+13*sin(a));box(-1,-50,3,65,gold);
-        shape("M-14 0L7-1L10-16L20-8L14-3L10 11H-8Z",ways[j],ink);pop();
+    case "carousel":{
+      base();slab(-56,-21,112,13,copper);slab(-4,-118,8,100,brass);
+      for(let j=-4;j<=4;j++)dot(11*j,-15,2,paper);
+      const riders=[0,1,2].map(j=>h*tau+.32+j*tau/3).sort((a,b)=>sin(a)-sin(b));
+      for(const a of riders){
+        const x=46*cos(a),z=sin(a);
+        box(x-1,-88,3,64+6*z,gold);
+        at(x,-48+8*z+6*sin(2*a)-h**6*18*max(0,z),.95+.14*z);
+        line("M-9-4Q-24-13-20 4",copper,5);
+        shape("M-15 1L-10-8L2-6L7-17L7-23L16-17L22-11L18-7L12-9L10 0L18 5L14 10L7 5L-4 6L-14 14L-19 11L-11 5Z",z<-.45?glass:paper,ink);
+        shape("M-11-9H3L0 0H-8Z",red,ink);dot(13,-14,1.5,ink);pop();
       }
-      shape("M-68-84L0-124L68-84Z",red,ink);
-      shape("M-31-85L0-124L30-85Z",paper);dot(0,-124,5,gold);break;
+      shape("M-68-89L0-124L68-89Z",red,ink);
+      shape("M-48-89L0-124L-21-89ZM21-89L0-124L48-89Z",paper);
+      for(let j=-3;j<=3;j++)oval(j*19,-88,10,6,j%2?red:gold,ink);
+      dot(0,-125,5,gold,ink);break;
+    }
     case "percolator":case "tar_kettle":case "oil_can":case "kettle_42":case "spout_418":
       line("M-33-74Q-87-55-32-19",ink,12);
       shape("M21-9L68-78L55-81L13-45Z",brass,ink,3);
@@ -1164,10 +1172,83 @@ function brush(t){
     g.fillStyle=ink;g.font="bold 21px monospace";g.textAlign="center";
     g.fillText(text,0,22);pop();
   }
+  // Rings of dust take the footprint of an object that's no longer here.
+  function puff(x,y,t,z){
+    if(t<=0||t>=1)return;
+    at(x,y,z);g.globalAlpha*=1-t*t;
+    for(let i=0;i<13;i++){
+      const a=i*2.4,d=32+58*t;
+      const px=d*sin(a),py=9*cos(a)-t*(18+i*4);
+      if(i%3)dot(px,py,(3+i%6)*jump(t),i%2?"#fff1c3b3":"#fda786b0");
+      else star(px,py,11*jump(t),paper);
+    }
+    pop();
+  }
+  function snatch(item,x,y,z,t,dir=1){
+    if(t>.94)return;
+    const u=ramp(t,.11,.74),curl=jump(u),squeeze=jump(t/.2);
+    const a=x+dir*curl*55,v=y-18*curl-(y+30)*u*u;
+    puff(x,y,ramp(t,.14,.94),z);
+    if(u===1)return;
+    for(let i=0;i<4;i++){
+      box(a+(i-1.5)*18*z,v+11,2,55*curl, i%2?gold:paper);
+    }
+    at(a,v,z*(1+.16*squeeze),.36*curl,z*(1-.19*squeeze+.13*curl));
+    thing(item.key,0,true,0,item.id);
+    if(item.dented)dent(19,-29);
+    pop();
+  }
+  function clang(x,y,t,z){
+    if(t<0||t>.82)return;
+    at(x,y,z);
+    const u=t/.82,d=jump(u);
+    halo(0,0,118*d,"#ff8148aa");
+    if(t<.2){
+      const flash=jump(t/.2);
+      star(0,0,49*flash,paper);
+      shine(0,0,1.45*flash);
+    }
+    for(let j=0;j<13;j++){
+      const a=j*2.4,r=(80+17*(j%4))*(1-(1-u)**4);
+      const px=r*sin(a),py=r*cos(a)+85*u*u;
+      if(j%3===0)star(px,py,10*d,paper);
+      else line(`M${px} ${py}l${sin(a)*16*d} ${cos(a)*16*d}`,j%2?gold:"#ff825a",4*d+.1);
+    }
+    pop();
+  }
+  // The front boot catches it on the toe and volleys it backwards.
+  function catchIt(L,floor,item,t,z){
+    const {b,y,m,w}=L;
+    const toe=b+49,contact=y-62;
+    const point=p=>[lerp(w*.65,toe,p),lerp(-74,contact-42,p*p)];
+    const p=sat(t/.62),q=ramp(t,.62,1.22);
+    let [x,v]=point(p);
+    if(p<1)trail(point,p);
+    const arc=jump(q);
+    x=lerp(x,m,q);
+    v=lerp(v,floor-46*z,q)-arc*min(155,floor-118);
+    const size=lerp(.48,.91,p)+.24*arc+(z-.91)*q;
+    halo(x,v,96,"#ffbe5c73");
+    const hop=jump((t-1.22)/.29)+jump((t-1.51)/.16)*.29;
+    at(x,v-29*hop,size,(p-1)*4.8+q*tau+.21*hop);
+    g.translate(0,46);
+    thing(item.key,.6*hop,true,0,item.id);
+    if(item.dented)dent(19,-29);
+    pop();
+    if(t>.6&&t<.91)shine(toe,contact,jump((t-.6)/.31)*1.3);
+    puff(m,floor,(t-1.22)/.61,1);
+  }
   function paint(L,r,f){
     const {w,h,x,y,X,Y,b,m}=L;
     const {sec,life,dip,wave,back,echo,hit,flight,charge,step,pulses,paused}=f;
     const item=r.things[r.index];
+    const event=f.surprise,t=event?.age??3;
+    const caught=event?.arrived;
+    const ding=event?.dented;
+    const snag=event?.left;
+    const far=event?.far;
+    const impactAt=caught?1.22:far==="drop"? .66:.20;
+    const impulse=event&&(caught||ding||snag||far)?jump((t-impactAt)/.41):0;
     const left=x+8, right=X-6;
     const k=L.near.zone;
     const rise=jump(flight);
@@ -1223,9 +1304,32 @@ function brush(t){
       }
     }
     const floor=perch(L,r,sec);
+    // The guest gets the plinth. Make room for the other thing on the
+    // coping, so the arrival doesn't make the resident vanish.
+    const spare=r.n!==1&&r.things.find(o=>o!==item&&o.id!=="bare");
+    const shelf=m+.45*(b-m),small=min(.55,(b-m)/267);
+    const second=spare&&spare.id===event?.previous;
+    const aside=second?go(t,0,.52):1;
+    if(spare&&spare.id!==caught?.id){
+      const base=y+6,scale=lerp(1,small,aside);
+      at(lerp(m,shelf,aside),lerp(floor,base,aside)-38*jump(aside),scale,.26*jump(aside));
+      oval(0,0,58,8,"#130f24b3");
+      thing(spare.key,0,true,0,spare.id);
+      if(spare.dented)dent(19,-29);
+      pop();
+    }
+    r.floor=floor;
     // Small distant pedestal. Never put the resident back on a bare roof.
     const ft=X+(w-X)*(.49+.235*makeRoom);
+    if(far==="lift")snatch(event.former,ft,Y-10,.78,t,-1);
     if(r.nextKey&&!drop?.in_view){
+      if(far==="lift"||far==="drop"){
+        const lift=far==="lift";
+        const p=sat(t/.66);
+        at(0,lift?0:-(Y+30)*(1-p*p)-jump((t-.66)/.31)*23);
+        if(lift)g.globalAlpha*=go(p,.55,1);
+        else puff(ft,Y-10,(t-.66)/.65,.72);
+      }
       const aside=lerp(.78,min(.69,(w-X)/236),makeRoom);
       at(ft,Y-10-35*bump,aside*(1-go(flight,.71,1)*.15),-.32*bump);
       const puff=r.nextKey==="bellows";
@@ -1234,8 +1338,11 @@ function brush(t){
         at(0,0,-1,0,1);thing("bellows",max(echo,weight),true,0,r.farSeed);pop();
         for(const age of f.smoke)breath(-54,-19,age,-1,false);
       }else thing(r.nextKey,r.nextKey==="piano"?max(echo,go(flight,.78,.98)):echo,false,["dish","serving-dish"].includes(r.nextKey)?go(flight,.78,1):0,r.farSeed);
+      if(r.nextDent&&(far!=="dent"||t>=.2))dent(19,-29);
       pop();
-      if(flight<.35){
+      if(far==="lift"||far==="drop")pop();
+      if(far==="dent")clang(ft+14,Y-33,t-.2,.68);
+      if(flight<.35&&(!far||t>.7)){
         const hl=["water-tower","piano"].includes(r.nextKey)?139:83;
         halo(ft+26,Y-hl,22,"#ffeea974");star(ft+26,Y-hl,6+3*sin(sec*4),paper);
       }
@@ -1265,6 +1372,10 @@ function brush(t){
       delivery(L,drop,travel,age,local?landing:distantX,local?Y-10+shake:distantY,local?size:.5,drop.in_view?echo:0);
     }
     if(r.nextKey)pennant(w-15,Y-10+shake,4*sin(sec*3)+12*bump);
+    if(snag){
+      const side=event.previous!==snag.id;
+      snatch(snag,side?shelf:m,side?y+6:event.floor??floor,side?small:event.wasBare? .95:1,t);
+    }
     if(item){
       const held=(r.arrival==="put"||r.arrival==="swapped")&&item.id!=="bare"&&!item.its_own;
       const p=held?go(sec,0,.74):1;
@@ -1273,10 +1384,14 @@ function brush(t){
         go(life,0,.23)*(1-go(life,1.22,1.62)),
         go(sec,.73,.95)*(1-go(sec,1.95,2.28)))):0;
       const z=item.key==="spout_418"?1.38:r.bare? .95:1;
-      at(lerp(b,m,p),lerp(y-60,floor,p)-jump(p)*96,z, .65*jump(p));
+      const struck=ding&&ding.id===item.id;
+      const ring=struck?impulse*sin(t*57):0;
+      at(lerp(b,m,p),lerp(y-60,floor,p)-jump(p)*96,z, .65*jump(p)+.21*ring);
+      if(caught?.id===item.id&&t<1.87)g.globalAlpha=0;
+      else if(snag&&snag.id===event.previous&&!caught)g.globalAlpha*=go(t,.26,.66);
       thing(item.key,hit,true,raised,item.id);
       if(item.key==="bellows")breath(70,-16,life*.89,1,r.hand?.tags?.includes("cold"));
-      if(item.dented)dent(19,silver?-31-108*raised:-29);
+      if(item.dented&&(!struck||t>=.2))dent(19,silver?-31-108*raised:-29);
       // A carried object strikes with its own material.
       if(hit>.12 && r.hand){
         const kind=r.hand.tags?.[0];
@@ -1287,6 +1402,7 @@ function brush(t){
         }
       }
       pop();
+      if(struck)clang(m+19,floor-29,t-.2,1);
       if(r.n===1){
         at(m,y-39);
         box(-49,-15,98,29,ink);box(-47,-13,94,25,"#ffdda0");
@@ -1299,7 +1415,7 @@ function brush(t){
         if(q)shine(m,floor-62,1.7*q);
       }
     }
-    if(r.nextKey)wire(L,dip,wave+shake*1.4,pulses,r.birds,sec,min(1,rise*2+echo*.6+bump*2));
+    if(r.nextKey)wire(L,dip,wave+shake*1.4+impulse*sin(t*28)*20,pulses,r.birds,sec,min(1,rise*2+echo*.6+bump*2+impulse));
     if(r.ice>0){
       if(r.wide){
         for(let i=0;i<27;i++){
@@ -1383,6 +1499,18 @@ function brush(t){
           }
         }
       }
+      if(caught){
+        const toe=jump((t-.445)/.37);
+        const load=jump((t-.23)/.31);
+        angle+=i?-.85*toe:.3*toe;
+        py-=i?37*toe:12*toe;
+        px+=side*toe*12;
+        squash-=load*.3;
+      }
+      if(event&&(caught||ding||snag||far)){
+        const j=jump((t-impactAt-.065*i)/.44);
+        py-=j*(far?8:25);angle+=j*side*.25;
+      }
       if(f.kick){
         const k=f.kick,spring=jump(k/.26),snap=jump((k-.35)/.38);
         px=b+side*24+(i?16*snap:-10*spring);
@@ -1399,6 +1527,18 @@ function brush(t){
         if(r.hand.dented)dent(1,-26);pop();
       }
       at(px,py,dir,0,1);boot(0,0,scale,angle*dir,squash/(1-.29*flight));pop();
+    }
+    if(caught&&t<1.87){
+      // Keep a different object selected under a reader's pointer.
+      const side=spare&&spare.id===caught.id;
+      const a=side?go(t,1.22,1.85):0;
+      at(0,0);
+      if(side){
+        g.translate(a*(shelf-small*m),a*(y+6-small*floor));
+        g.scale(lerp(1,small,a),lerp(1,small,a));
+      }else if(item?.id!==caught.id)g.globalAlpha*=1-go(t,1.38,1.87);
+      catchIt(L,floor,caught,t,r.bare? .95:1);
+      pop();
     }
     if(f.kick>=.20)volley(L,r.hand.key,f.kick);
     if(reveal>0)shine(b,y-74,2.6*reveal);
@@ -1468,7 +1608,7 @@ const skin=`
 #roof .r-throw::after{content:"";position:absolute;top:4px;left:25%;width:50%;height:10px;
  border-top:2px dotted #ffb36b;border-radius:50%;transform:rotate(-8deg)}
 #roof .r-steps .r-throw:hover,#roof .r-steps .r-throw:focus-visible{background:#9a393d}
-#roof .r-steps .r-origin,#roof .r-throw .r-rest,
+#roof .r-notice,#roof .r-steps .r-origin,#roof .r-throw .r-rest,
 #roof .r-steps:has(.r-throw) :is(.r-inn,.r-hang) .r-rest{
  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @container (max-width:30rem){
@@ -1504,9 +1644,78 @@ const skin=`
 
 `;
 
-function street(el){
-  const data=JSON.parse(el.dataset.roof);
-  const host=el.closest(".prose")||el.parentElement;
+// Rebuild only the roof's paragraphs, links and forms, in the order the
+// page sent them. Text stays text. No ticket goes into the drawing.
+function story(blocks,n){
+  const fragment=document.createDocumentFragment();
+  const add=(parent,name,css,text)=>{
+    const el=document.createElement(name);
+    if(css)el.className=css;
+    if(text!==undefined)el.textContent=text;
+    parent.append(el);return el;
+  };
+  const local=address=>{
+    const url=new URL(address,location.href);
+    if(url.origin!==location.origin)throw Error("Foreign roof");
+    return url;
+  };
+  for(const block of blocks){
+    if(typeof block.text==="string")add(fragment,"p","",block.text);
+    else if(block.links){
+      const list=add(fragment,"ul","links");
+      for(const link of block.links){
+        const u=local(link.url);
+        // A JSON rendering points to other JSON renderings.
+        u.searchParams.delete("format");
+        if(document.documentElement.classList.contains("y2k"))u.searchParams.set("theme","2001");
+        const path=u.pathname==="/index.json"?"/":u.pathname.replace(/\.json$/,"");
+        if(path!=="/"&&!/^\/roof\/\d+$/.test(path))throw Error("Unexpected link");
+        add(add(list,"li"),"a","",link.label).href=path+u.search;
+      }
+    }else if(block.actions){
+      const group=add(fragment,"div","acts");
+      for(const a of block.actions){
+        const path=local(a.url).pathname;
+        if(a.method!=="POST"||!path.startsWith("/roof/"+n+"/"))throw Error("Unexpected step");
+        const f=add(group,"form","act");
+        f.method="post";f.action=path;
+        for(const [name,value] of new URLSearchParams(a.body)){
+          if(name!=="thing"&&name!=="hand")throw Error("Unexpected field");
+          const field=add(f,"input");
+          field.type="hidden";field.name=name;field.value=value;
+        }
+        add(f,"button","",a.action).type="submit";
+      }
+    }else throw Error("Unexpected block");
+  }
+  return fragment;
+}
+
+// Compare the things actually in sight. If a full shelf hides its oldest
+// member, that isn't evidence that someone took it.
+function difference(old,fresh,selected){
+  const before=id=>old.here.find(t=>t.id===id);
+  const after=id=>fresh.here.find(t=>t.id===id);
+  // In a deep pile, a newly visible tail can just be the old thirteenth.
+  const head=fresh.here.find(t=>!t.its_own);
+  const arrived=fresh.here.find(t=>!before(t.id)&&(t.its_own||!old.more||t===head));
+  const dented=fresh.here.find(t=>t.dented&&before(t.id)?.dented===false);
+  const gone=t=>!after(t.id)&&(t.its_own||!fresh.more&&!t.hung);
+  const left=old.here.find(t=>t.id===selected&&gone(t))||old.here.find(gone);
+  const a=old.next,b=fresh.next;
+  const change=a&&b&&(a.key!==b.key||a.id!=null&&b.id!=null&&a.id!==b.id);
+  // If the neighbour's own thing has gone, what is revealed underneath
+  // might already have been there. Show it uncovered, never a second toss.
+  const far=change?(b.bare||a.id===b.number?"lift":"drop"):b?.dented&&!a?.dented?"dent":null;
+  return {arrived,dented,left,far,former:a,wasBare:old.bare};
+}
+
+function signature(d){
+  const item=o=>o&&[o.id,o.key,!!o.dented];
+  return JSON.stringify([d.here.map(item),item(d.next),d.stripped?.key,!!d.bare,!!d.more,item(d.hand),d.just]);
+}
+
+function read(host,data){
   const links=[...host.querySelectorAll("a[href]")].filter(a=>a.origin===location.origin);
   const verbs=links.filter(a=>new URL(a.href).searchParams.has("do"));
   // Keep a lamp we climbed past on the home page in the skylights.
@@ -1532,12 +1741,25 @@ function street(el){
     });
     return {...thing,a,does:thing.does||a?.dataset.does,verb:thing.verb||"Look"};
   });
+  const other=links.find(a=>{
+    const params=new URL(a.href).searchParams;
+    return params.has("hand")&&!params.has("do");
+  });
+  return {people,carrier,exit,elsewhere:other?Number(other.pathname.split("/").pop()):null};
+}
+
+function street(el){
+  let data=JSON.parse(el.dataset.roof);
+  const host=el.closest(".prose")||el.parentElement;
+  const initial=read(host,data);
+  if(!initial)return;
+  let {people,carrier,exit,elsewhere}=initial;
   const n=Number(data.number);
   const r={
     n,seed:data.seed,district:data.district,wide:data.next?.wide===true,
     thrown:data.just==="threw"?data.thrown:null,
     hand:data.hand,bare:data.bare,things:people,index:0,
-    nextKey:data.next?.key,farSeed:data.next?.seed??0,
+    nextDent:data.next?.dented,nextKey:data.next?.key,farSeed:data.next?.seed??0,
     lamp:data.lamp,ice:0,birds:[],arrival:data.just||(n===1?"climb":"cross"),
     returning:data.just==="landed"&&Number(/\/roof\/(\d+)/.exec(document.referrer)?.[1])>n,
     lost:data.lost?.on===n?null:data.lost?.key
@@ -1563,9 +1785,11 @@ function street(el){
     a.append(document.createElement("span"));
     return a;
   }
-  const button=target("r-here"),far=target("r-away",!!carrier);
-  if(exit&&!carrier)far.href=exit.href;
-  far.hidden=!exit;far.firstChild.textContent="Cross →";
+  const button=target("r-here");
+  const notice=document.createElement("span");
+  notice.setAttribute("role","status");
+  notice.className="r-notice";
+  let far,actions,inn,surprise;
   // The hotel keeps a row of coat hooks. The origin is printed in full,
   // even when several guests bring back the same kind of thing.
   const rail=document.createElement("section");
@@ -1575,32 +1799,6 @@ function street(el){
     const node=document.createElement("button");
     node.type="button";node.className=name;node.textContent=label;
     return node;
-  }
-  if(n===1)for(const [index,item] of people.entries()){
-    const home=item.from??item.id;
-    if(item.its_own||Number(home)===1||!Number.isSafeInteger(home)||home<2||!item.a||hung.length>=12)continue;
-    const peg=control("r-peg","");
-    peg.title=item.a.textContent+" · From roof "+home;
-    peg.setAttribute("aria-label",peg.title);
-    const hook=document.createElement("i");
-    const token=document.createElement("canvas");
-    token.width=178;token.height=170;
-    const mini=tools(token.getContext("2d")),art=brush(mini);
-    mini.line("M87 9Q80 40 94 103M94 106L87 168","#e5ad68",4);
-    mini.at(89,157,1.01,(index%3-1)*.105);
-    art.thing(item.key,0,false,0,item.id);
-    if(item.dented)art.dent(19,-29);
-    mini.pop();
-    const tag=document.createElement("span");
-    tag.textContent=home;
-    peg.append(hook,token,tag);
-    token.style.animationDelay=hung.length*.039+"s";
-    peg.onclick=e=>{
-      if(!item.does){item.a.click();return;}
-      play(e,index);
-    };
-    hung.push({index,peg});
-    rail.append(peg);
   }
   function arrange(){
     if(n!==1||!rail.isConnected)return;
@@ -1618,16 +1816,11 @@ function street(el){
   // every action, the ticket, and which moves are possible on this roof.
   const bar=document.createElement("div");
   bar.className="r-steps";
-  const actions=[...host.querySelectorAll("form")].filter(f=>{
-    const url=new URL(f.action);
-    return f.method==="post"&&url.origin===location.origin;
-  });
   const original=(key,id)=>{
     const form=actions.find(f=>new URL(f.action).pathname==="/roof/"+n+"/"+key&&
       (id===undefined||f.elements.namedItem("thing")?.value===String(id)));
     return form?.querySelector('button[type="submit"],button:not([type])');
   };
-  const inn=people.findIndex(o=>Number(o.id)===1);
   const returnBell=control("r-inn","Ring the bell");
   caption(returnBell,returnBell.textContent);
   returnBell.onclick=e=>play(e,inn);
@@ -1650,32 +1843,6 @@ function street(el){
     button.onclick=()=>launch(source,dir);
     bar.append(button);
   }
-  legs("runback",-1,"← Run back");
-  if(n===1&&data.hand){
-    const source=original("put");
-    if(source){
-      const hang=control("r-hang",source.textContent.replace(/^Put (.+) down$/, "Hang $1"));
-      caption(hang,hang.textContent);
-      hang.onclick=()=>source.click();
-      bar.append(hang);
-    }
-  }
-  bar.append(returnBell,take);
-  const pitch=data.hand&&original("throw");
-  if(pitch){
-    const fling=control("r-throw","");
-    caption(fling,pitch.textContent);
-    fling.title=pitch.textContent;
-    fling.onclick=()=>launch(pitch,0);
-    bar.append(fling);
-    // Keep the printed form immediate when the picture is out of sight.
-    pitch.addEventListener("click",e=>{
-      if(dash||sending){e.preventDefault();return;}
-      if(!plain(e)||reduce.matches||!active||document.hidden)return;
-      e.preventDefault();launch(pitch,0);
-    });
-  }
-  legs("run",1,"Run →");
   function highlight(i,item){
     if(i!==inn)rail.classList.remove("r-knock");
     for(const h of hung)h.peg.setAttribute("aria-pressed",String(h.index===i));
@@ -1683,6 +1850,7 @@ function street(el){
     returnBell.setAttribute("aria-pressed",String(i===inn));
     const source=item&&original("take",item.id);
     take.hidden=!source;
+    take.onclick=null;
     if(source){
       caption(take,source.textContent);
       if(!item.its_own&&item.from){
@@ -1705,8 +1873,103 @@ function street(el){
     }
   }
   const laid=/^(?:put|swapped)-(\d+)$/.exec(new URL(location.href).searchParams.get("just"));
-  choose(max(0,people.findIndex(o=>laid?String(o.id)===laid[1]:data.just==="dented"&&o.dented)));
-  scene.append(canvas,button,far);
+  function rig(id){
+    inn=people.findIndex(o=>Number(o.id)===1);
+    far=target("r-away",!!carrier);
+    if(exit&&!carrier)far.href=exit.href;
+    far.hidden=!exit;far.firstChild.textContent="Cross →";
+    scene.replaceChildren(canvas,button,far);
+    hung.length=0;rail.replaceChildren();
+    bar.replaceChildren();
+    if(n===1)hooks();
+    shortcuts();
+    bindLinks();
+    choose(max(0,people.findIndex(o=>o.id===id)));
+  }
+  function hooks(){
+    for(const [index,item] of people.entries()){
+      const home=item.from??item.id;
+      if(item.its_own||Number(home)===1||!Number.isSafeInteger(home)||home<2||!item.a||hung.length>=12)continue;
+      const peg=control("r-peg","");
+      peg.title=item.a.textContent+" · From roof "+home;
+      peg.setAttribute("aria-label",peg.title);
+      const hook=document.createElement("i");
+      const token=document.createElement("canvas");
+      token.width=178;token.height=170;
+      const mini=tools(token.getContext("2d")),art=brush(mini);
+      mini.line("M87 9Q80 40 94 103M94 106L87 168","#e5ad68",4);
+      mini.at(89,157,1.01,(index%3-1)*.105);
+      art.thing(item.key,0,false,0,item.id);
+      if(item.dented)art.dent(19,-29);
+      mini.pop();
+      const tag=document.createElement("span");
+      tag.textContent=home;
+      peg.append(hook,token,tag);
+      token.style.animationDelay=hung.length*.039+"s";
+      peg.onclick=e=>{
+        if(!item.does){item.a.click();return;}
+        play(e,index);
+      };
+      hung.push({index,peg});
+      rail.append(peg);
+    }
+    rail.style.setProperty("--digits",String(max(1,...hung.map(h=>h.peg.lastChild.textContent.length))));
+    arrange();
+  }
+  function shortcuts(){
+    actions=[...host.querySelectorAll("form")].filter(f=>{
+      const url=new URL(f.action);
+      return f.method==="post"&&url.origin===location.origin;
+    });
+    legs("runback",-1,"← Run back");
+    if(n===1&&data.hand){
+      const source=original("put");
+      if(source){
+        const hang=control("r-hang",source.textContent.replace(/^Put (.+) down$/, "Hang $1"));
+        caption(hang,hang.textContent);
+        hang.onclick=()=>source.click();
+        bar.append(hang);
+      }
+    }
+    bar.append(returnBell,take);
+    const pitch=data.hand&&original("throw");
+    if(pitch){
+      const fling=control("r-throw","");
+      caption(fling,pitch.textContent);
+      fling.title=pitch.textContent;
+      fling.onclick=()=>launch(pitch,0);
+      bar.append(fling);
+      // Keep the printed form immediate when the picture is out of sight.
+      pitch.addEventListener("click",e=>{
+        if(dash||sending){e.preventDefault();return;}
+        if(!plain(e)||reduce.matches||!active||document.hidden)return;
+        e.preventDefault();launch(pitch,0);
+      });
+    }
+    legs("run",1,"Run →");
+  }
+  function bindLinks(){
+    for(const [i,item] of r.things.entries()){
+      if(!item.a)continue;
+      item.a.addEventListener("click",e=>play(e,i));
+      item.a.addEventListener("focus",()=>{show(i);button.classList.add("aim");});
+      item.a.addEventListener("blur",()=>button.classList.remove("aim"));
+      item.a.addEventListener("pointerenter",()=>show(i));
+    }
+    for(const a of [exit,far].filter(Boolean)){
+      a.addEventListener("pointerdown",e=>{if(plain(e)&&e.isPrimary)wind();});
+      a.addEventListener("pointercancel",drop);
+      a.addEventListener("dragstart",drop);
+      a.addEventListener("click",release);
+      a.addEventListener("focus",()=>far.classList.add("aim"));
+      a.addEventListener("blur",()=>{far.classList.remove("aim");drop();});
+      a.addEventListener("keydown",e=>{
+        if(e.key!==" "||reduce.matches||!plain(e))return;
+        e.preventDefault();if(!e.repeat)wind();
+      });
+      a.addEventListener("keyup",e=>{if(e.key===" "&&walk?.depart===Infinity)release(e);});
+    }
+  }
   const now=()=>performance.now()*.001;
   let L,frame=0,zero=now(),until=zero+4.75,pulse=[],staticPose=false;
   let walk=null,active=true,wetUntil=0,wetTimer,last=0,played=-99;
@@ -1737,6 +2000,7 @@ function street(el){
     }catch{}
   }
   function draw(){
+    applyWaiting();
     if(sending&&scene.classList.contains("r-go"))return;
     const t=now(),quiet=reduce.matches;
     el.classList.toggle("r-ice",r.ice>0);
@@ -1798,7 +2062,20 @@ function street(el){
     g.setTransform(canvas.width/L.w,0,0,canvas.height/L.h,0,0);
     g.lineJoin=g.lineCap="round";
     g.fillStyle="#131832";g.fillRect(0,0,L.w,L.h);
-    paint(L,r,{kick,sprint:dash?dash.dir*progress:0,sec,life,blast,dip:load*dip,wave,back,echo,hit,flight,charge,step,pulses,smoke,paused:quiet});
+    if(surprise){
+      surprise.age=t-surprise.start;
+      const {age,arrived,left,dented,far}=surprise;
+      const at=arrived? .62:far==="drop"? .66:.20;
+      if(!quiet&&active&&!document.hidden&&!surprise.rang&&age>=at){
+        surprise.rang=true;
+        if(age-at<.13){
+          if(arrived||left)sound.pluck(.65);
+          else if(dented||far)sound.hit(dented?.key||r.nextKey,!dented);
+        }
+      }
+      if(age>=2||quiet)surprise=null;
+    }
+    paint(L,r,{surprise,kick,sprint:dash?dash.dir*progress:0,sec,life,blast,dip:load*dip,wave,back,echo,hit,flight,charge,step,pulses,smoke,paused:quiet});
     // Idle after a few seconds. No perpetual animation or sound loop.
     if(!quiet&&active&&!document.hidden&&(t<until||w||dash))schedule();
   }
@@ -1850,7 +2127,7 @@ function street(el){
       void rail.offsetWidth;
       rail.classList.add("r-knock");
     }
-    played=now();sound.hit(r.things[i].key,false);
+    surprise=null;played=now();sound.hit(r.things[i].key,false);
     wake();
   }
   function play(e,i){
@@ -1867,13 +2144,6 @@ function street(el){
   function show(i){
     if(!walk&&!dash&&r.index!==i){choose(i);said.textContent="";beats=[];pulse=[];staticPose=false;wake();}
   }
-  for(const [i,item] of r.things.entries()){
-    if(!item.a)continue;
-    item.a.addEventListener("click",e=>play(e,i));
-    item.a.addEventListener("focus",()=>{show(i);button.classList.add("aim");});
-    item.a.addEventListener("blur",()=>button.classList.remove("aim"));
-    item.a.addEventListener("pointerenter",()=>show(i));
-  }
   button.onclick=e=>play(e,r.index);
   // Carriers cross by the form already printed on this page. A GET
   // here would strand the object on the roof just left behind.
@@ -1882,7 +2152,7 @@ function street(el){
   // launch and landing is a single normal form submission.
   function launch(source,dir){
     if(sending||dash||walk&&walk.depart!==Infinity)return;
-    walk=null;
+    surprise=null;walk=null;
     const move=dash={source,dir,at:now(),span:dir? .58:.82};
     if(reduce.matches||!active||document.hidden){finish(move);return;}
     scene.classList.add("r-go");
@@ -1905,7 +2175,7 @@ function street(el){
     sending=true;
     if(carrier.requestSubmit)carrier.requestSubmit(exit);
     else carrier.submit();
-    setTimeout(()=>{sending=false;},2600);
+    setTimeout(()=>{sending=false;applyWaiting();},2600);
   }
   function reset(){
     dash=null;walk=null;scene.classList.remove("r-go");
@@ -1920,7 +2190,7 @@ function street(el){
   }
   function wind(){
     if(reduce.matches||walk||dash||sending)return;
-    walk={start:now(),depart:Infinity,plucked:false};
+    surprise=null;walk={start:now(),depart:Infinity,plucked:false};
     sound.arm();wake();
   }
   function release(e){
@@ -1941,19 +2211,6 @@ function street(el){
     }
   }
   function drop(){if(walk?.depart===Infinity)reset();}
-  for(const a of [exit,far].filter(Boolean)){
-    a.addEventListener("pointerdown",e=>{if(plain(e)&&e.isPrimary)wind();});
-    a.addEventListener("pointercancel",drop);
-    a.addEventListener("dragstart",drop);
-    a.addEventListener("click",release);
-    a.addEventListener("focus",()=>far.classList.add("aim"));
-    a.addEventListener("blur",()=>{far.classList.remove("aim");drop();});
-    a.addEventListener("keydown",e=>{
-      if(e.key!==" "||reduce.matches||!plain(e))return;
-      e.preventDefault();if(!e.repeat)wind();
-    });
-    a.addEventListener("keyup",e=>{if(e.key===" "&&walk?.depart===Infinity)release(e);});
-  }
   window.addEventListener("pointerup",()=>{
     if(!walk)return;
     const w=walk;setTimeout(()=>{if(walk===w)drop();},350);
@@ -1963,8 +2220,11 @@ function street(el){
   host.addEventListener("submit",e=>{
     if(!e.defaultPrevented&&(walk||dash))reset();
   });
-  window.addEventListener("pagehide",()=>{walk=null;dash=null;cancelAnimationFrame(frame);frame=0;});
-  window.addEventListener("pageshow",e=>{if(e.persisted){sending=false;reset();if(Date.now()>wetUntil)r.ice=0;}});
+  window.addEventListener("pagehide",()=>{
+    away=true;reading?.abort();waiting=null;dirty=false;
+    walk=null;dash=null;cancelAnimationFrame(frame);frame=0;
+  });
+  window.addEventListener("pageshow",e=>{if(e.persisted){away=false;sending=false;reset();if(Date.now()>wetUntil)r.ice=0;}});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)wake();});
   document.addEventListener("live:here",e=>{
     const ys=e.detail?.ys;
@@ -1976,23 +2236,111 @@ function street(el){
   document.addEventListener("live:disconnect",()=>{r.birds=[];wake();});
   document.addEventListener("live:ice",e=>ice(e.detail?.ages));
   reduce.addEventListener("change",()=>{
+    if(reduce.matches)surprise=null;
     if(reduce.matches&&dash)finish(dash);
     if(reduce.matches&&walk){
       if(walk.depart!==Infinity)goOn(walk);else reset();
     }
     behind=[];beats=[];pulse=[];staticPose=false;zero=now()-6;wake();
   });
+  // Make a second reading in place. Keep the wire, canvas, keyboard
+  // position and the two knocks from further down the street.
+  function refresh({roof:q,blocks}){
+    if(!q||q.unread||q.number!==n||q.seed!==r.seed||!Array.isArray(q.here)||
+        q.next?.number!==data.next?.number||typeof q.bare!=="boolean"||
+        !Array.isArray(blocks)||!blocks.length)return;
+    if((q.elsewhere?.number??null)===elsewhere&&signature(data)===signature(q))return;
+    const words=story(blocks,n);
+    const fresh=read(words,q);
+    if(!fresh||fresh.people.some(o=>!o.key||!o.a)||
+       q.here.some(t=>!Number.isSafeInteger(t.id)||typeof t.dented!=="boolean"))return;
+    const current=people[r.index]?.id;
+    const change=difference(data,q,current);
+    const chosen=change.arrived||change.dented;
+    const focused=document.activeElement;
+    const inside=host.contains(focused);
+    const keep=inside||bar.matches(":hover")||button.matches(":hover");
+    const pick=keep&&fresh.people.some(t=>t.id===current)?current:chosen?.id??current;
+    const identity=a=>a.form?[a.form.action,a.form.elements.namedItem("thing")?.value]:
+      [a.href||a.className,a.getAttribute("aria-label")||a.textContent];
+    const focusKey=inside&&JSON.stringify(identity(focused));
+    const was=inside?focused.getBoundingClientRect().top:0;
+
+    // Match the compact HTML snapshot without copying any action URLs.
+    const {here,bare,more,just,hand,next,stripped}=q;
+    data={...data,here:here.map(({id,from,key,verb,dented,its_own,hung,does})=>
+      ({id,from,key,verb,dented,its_own,hung,does})),bare,more,just,lost:q.lost,thrown:null,
+      hand:hand&&{id:hand.id,key:hand.key,tags:hand.tags},
+      next:next&&{number:next.number,id:next.id,dented:next.dented,key:next.key,seed:next.seed,wide:next.wide},
+      stripped:stripped&&{key:stripped.key,verb:stripped.verb,does:stripped.does}};
+    el.dataset.roof=JSON.stringify(data);
+    while(el.nextSibling)el.nextSibling.remove();
+    host.append(words);
+    ({carrier,exit,people,elsewhere}=fresh);
+    Object.assign(r,{things:people,arrival:"",hand,bare,lost:null,thrown:null,
+      nextKey:next?.key,nextDent:next?.dented});
+    zero=now()-6;played=-99;pulse=[];staticPose=false;
+    said.textContent="";
+    rig(pick);
+    if(inside&&document.activeElement!==focused){
+      const target=[...host.querySelectorAll("a[href],button:not([hidden])")]
+        .find(a=>JSON.stringify(identity(a))===focusKey);
+      if(!target)el.tabIndex=-1;
+      (target||el).focus({preventScroll:true});
+      if(target&&was>=0&&was<innerHeight){
+        const dy=target.getBoundingClientRect().top-was;
+        if(dy)scrollBy(0,dy);
+      }
+    }
+    // Announce the new close-up in the words of the page. A ping
+    // alone says nothing about who came or what they did.
+    notice.textContent=chosen?.revealed||(change.left?q.stripped?.revealed||q.here[0]?.revealed||"":
+      change.far?next.distant:"");
+    surprise=null;
+    if(!reduce.matches&&active&&!document.hidden){
+      surprise={...change,previous:current,floor:r.floor,start:now()};
+    }
+    wake();
+  }
+
+  // One reader at a time. An event during a read requests one fresher
+  // answer. Never replay a superseded snapshot or interrupt a step.
+  let reading=null,dirty=false,waiting=null,away=false;
+  function applyWaiting(){
+    if(!waiting||walk||dash||sending||away)return;
+    const answer=waiting;waiting=null;
+    try{refresh(answer);}catch{}
+  }
+  async function listen(){
+    if(reading||away||!dirty)return;
+    dirty=false;
+    const request=reading=new AbortController();
+    const timeout=setTimeout(()=>request.abort(),10000);
+    try{
+      const url=location.pathname.replace(/\/+$/,"")+".json"+location.search;
+      const res=await fetch(url,{cache:"no-store",signal:request.signal,redirect:"error"});
+      if(!res.ok)return;
+      const answer=await res.json();
+      if(!dirty&&!request.signal.aborted){waiting=answer;applyWaiting();}
+    }catch{}finally{
+      clearTimeout(timeout);reading=null;
+      if(dirty)listen();
+    }
+  }
+  document.addEventListener("live:roof",e=>{
+    const ns=e.detail?.ns;
+    if(away||!Array.isArray(ns)||!(ns.includes(n)||data.next&&ns.includes(n+1)))return;
+    dirty=true;waiting=null;listen();
+  });
+
+  rig(people.find(o=>laid?String(o.id)===laid[1]:data.just==="dented"&&o.dented)?.id);
   // Only decorate the page after a complete first paint.
   resize();
   document.head.append(style);
-  if(n===1){
-    const digits=el.querySelector(".r-slots")?.style.getPropertyValue("--digits");
-    rail.style.setProperty("--digits",digits||String(max(1,...hung.map(h=>h.peg.lastChild.textContent.length))));
-  }
   el.replaceChildren(scene);
   if(n===1)el.append(rail);
   if(bar.querySelector("button:not([hidden])"))el.append(bar);
-  el.append(said);
+  el.append(said,notice);
   el.classList.add("r-window");arrange();
   const ages=document.querySelector(".fog[data-ages]")?.dataset.ages;
   if(ages)ice(ages.split(",").map(Number));
@@ -2008,7 +2356,7 @@ function street(el){
     new IntersectionObserver(([entry])=>{
       active=entry.isIntersecting;
       if(active){
-        if(!seen && !reduce.matches && !walk && !dash && played<0){
+        if(!seen && r.arrival && !reduce.matches && !walk && !dash && played<0){
           zero=now();until=zero+4.75;
         }
         seen=true;wake();

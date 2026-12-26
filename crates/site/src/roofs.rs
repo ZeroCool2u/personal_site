@@ -431,11 +431,11 @@ async fn page(v: &mut Visit, env: &Env, n: u64) -> Result<Response> {
         Some(Just::Fell(_, id) | Just::TookLeaving(id, _) | Just::Threw(id, _)) => Some(id),
         _ => None,
     };
-    let (rows, now) = match look(env, n, ticket.as_deref(), also).await {
-        Ok(found) => found,
+    let (rows, now, unread) = match look(env, n, ticket.as_deref(), also).await {
+        Ok((rows, now)) => (rows, now, false),
         Err(e) => {
             console_error!("the roofs could not be read: {e}");
-            (Vec::new(), now_ms())
+            (Vec::new(), now_ms(), true)
         }
     };
     let mut seen = View::from_rows(n, ticket.as_deref(), &rows, now, v.ctx.fog.grams());
@@ -451,6 +451,11 @@ async fn page(v: &mut Visit, env: &Env, n: u64) -> Result<Response> {
     let mut res = if v.format == Format::Json {
         let mut body = doc.json(&v.ctx);
         body["roof"] = roof::json(&seen);
+        // An untouched roof is a useful fallback for a first visit. Never let
+        // it make things disappear from an open window on a failed read.
+        if unread {
+            body["roof"]["unread"] = true.into();
+        }
         respond(body.to_string(), 200, &doc.path, v)?
     } else if v.format == Format::Html {
         let (bit, _) = site_core::latch::play(v.query.get("h").map_or("", String::as_str));
@@ -704,8 +709,8 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
                 // has changed. A thing in somebody's hand is on no roof, so carrying one past
                 // tells nobody anything.
                 let touched: Vec<u64> = match done.just {
-                    Some(Just::Took | Just::TookLeaving(..) | Just::Swapped(_) | Just::Put(_) | Just::Dented) => vec![n],
-                    Some(Just::Threw(_, to)) => vec![n, to],
+                    Some(Just::Took | Just::Swapped(_) | Just::Put(_) | Just::Dented) => vec![n],
+                    Some(Just::Threw(_, to) | Just::TookLeaving(_, to)) => vec![n, to],
                     Some(Just::Fell(from, _)) => vec![from],
                     _ => Vec::new(),
                 };
