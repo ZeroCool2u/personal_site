@@ -635,10 +635,12 @@ document.addEventListener("live:jump",({detail})=>{
   }
   if(!Number.isFinite(g)||g<0||g>640)return;
   const fresh=!expires||s>nowLeft(expires)+1;
-  if(fresh){visit++;note.textContent="Jump call";}
+  const status=detail.down===true?"CPU shut down":detail.down===false?"CPU slowed down":"Jump call";
+  if(fresh)visit++;
+  if(fresh||!posting)note.textContent=status;
   expires=Date.now()+1000*s;
   need.textContent="Another page needs "+(g?g.toFixed(1):"<0.1")+"\u00a0g of dry ice";
-  alert.textContent=need.textContent+". Add a pellet below the CPU.";
+  alert.textContent=need.textContent+". "+status+". Add a pellet below the CPU.";
   add.setAttribute("aria-disabled",String(posting));
   display(fresh);tick();
 });
@@ -661,8 +663,6 @@ add.addEventListener("click",async()=>{
       if(dropped&&Number.isFinite(ice?.grams)){
         done=!!ice.full;
         message="Pellet in · "+ice.grams.toFixed(1)+"\u00a0g in pot"+(done?" · Full":"");
-        const dry=document.querySelector(".fog-line>span");
-        if(dry&&!document.querySelector(".cool-strip"))dry.textContent="Your pellet went in. Reload to see the ice.";
       }
     }
   }catch{}finally{
@@ -822,3 +822,20 @@ function jumper(cpu){
 }
 const stalled=document.querySelector(".cpu-jump");
 if(stalled)jumper(stalled);
+
+// An ice message replaces the entire pot. Keep the time it arrived, including
+// on the first, dry load while the browser fetches the versioned fog module.
+let snowfall=0;
+document.addEventListener("live:ice",({detail})=>{
+  const list=detail?.ages;
+  if(!Array.isArray(list)||!list.length||list.length>64)return;
+  const ages=Array.from(list);
+  if(!ages.every(a=>Number.isSafeInteger(a)&&a>=0&&a<1200000))return;
+  const at=Date.now(), id=++snowfall;
+  const v=document.querySelector("script[data-mist]")?.dataset.mist;
+  const src=document.querySelector('script[src^="/static/fog/fog.js?"]')?.src
+    || "/static/fog/fog.js?v="+encodeURIComponent(v||"dev");
+  import(src).then(module=>{
+    if(id===snowfall)module.receiveIce(ages,at);
+  }).catch(e=>console.warn("Couldn’t update the ice",e));
+});

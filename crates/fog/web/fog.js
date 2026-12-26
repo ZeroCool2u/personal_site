@@ -1,10 +1,8 @@
 // Low water. A buoy in the margin marks the depth of the cold air.
 // Its lantern is wired to the bit at the top of the page.
-const layer = document.querySelector(".fog[data-ages]");
 const clamp = (x, hi = 1) => Math.max(0, Math.min(hi, x));
 const ease = x => (x = clamp(x), x * x * (3 - 2 * x));
 const life = 1200000;
-const began = Date.now();
 
 // Two scales of moving air are sampled from one seamless, fixed noise tile.
 // Building it once keeps the paint loop cheap and the clouds coherent over time.
@@ -141,12 +139,68 @@ function trace(node,strip,step,die,reduce) {
   requestAnimationFrame(tick);
 }
 
-// The Worker chose each safe step and its deadline from these same ages.
-// Advance the visible page and its existing clock links, never the address.
-function cooler(landed,reduce) {
-  const node=document.querySelector(".bench [data-pot]");
-  if(!node)return null;
-  const pot=JSON.parse(node.dataset.pot),idle=node.matches(".cpu-idle");
+// A dry page has the blade, instrument and unrounded clock thresholds,
+// but carries no frost artwork, cooling strip or weather assets yet.
+// All markup below is static. The room supplies only pellet ages.
+function fittings(node) {
+  const fan=node.querySelector(".cpu-fan");
+  if(!node.querySelector(".cpu-rime")){
+    fan.insertAdjacentHTML("afterend",`<svg class="cpu-rime" viewBox="0 0 102 82" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-linecap="round">
+<defs><g id="fin" stroke-width=".78"><path d="M0 0L29-16M4-2l3-8m-1 7l7-1m-4-1l4-9m-2 8l11-1m-8-1l4-10m-1 9l8-.5m-4-2l2-6m0 4h5M4-7l-1-3m8 1v-4m-1 8l4 2m4-7l3-4m-5 7l4 2"/>
+<path stroke-width=".4" d="M2-2l2-9m3 7l5-9m-2 7l4-2m2-5l1-5m1 6l2-4m-2 8l9-2m-6-1l7-2"/></g>
+<g id="rim"><use href="#fin" transform="rotate(90)"/><use href="#fin" transform="rotate(47) scale(.8)"/><use href="#fin" transform="rotate(114) scale(.5)"/><use href="#fin" transform="rotate(65) scale(.45)"/></g></defs>
+<use href="#rim" x="1" y="1"/><use href="#rim" transform="translate(17 0) scale(.63)"/><use href="#rim" transform="translate(32 0) scale(.4)"/>
+<use href="#rim" transform="translate(1 31) scale(.46)"/><use href="#rim" transform="translate(0 57) rotate(-16) scale(.74)"/>
+<use href="#rim" transform="translate(0 81) rotate(-87) scale(1.3)"/><use href="#rim" transform="translate(21 82) scale(.7 -.7)"/>
+<use href="#rim" transform="translate(48 82) scale(.46 -.46)"/><use href="#rim" transform="translate(67 82) scale(.32 -.32)"/></svg>`);
+    if(node.matches(".cpu-idle")){
+      const speed=node.querySelector("b").nextSibling;
+      if(speed?.nodeType===Node.TEXT_NODE){
+        const label=document.createElement("i");
+        label.textContent=speed.textContent.trim();
+        speed.replaceWith(label);
+      }
+    }
+  }
+  if(!document.querySelector(".cool-strip")){
+    (source||node.closest(".bench")).insertAdjacentHTML(source?"afterbegin":"beforeend",`<div class="cool-strip">
+<div class="cool-read"><div>CPU<b class="cool-rate"></b></div>
+<div>Dry<b class="cool-dry"></b></div>
+<svg class="cool-path" aria-hidden="true" focusable="false" viewBox="0 0 200 26" preserveAspectRatio="none">
+<defs><linearGradient id="cpu-drop"><stop stop-color="#ffcc89"/><stop offset=".64" stop-color="#94edff"/></linearGradient></defs>
+<path d="M2 4H43C82 4 72 22 123 22H198"/></svg>
+<div>On ice<b class="cool-now"> °C</b></div></div><div class="cool-miss" hidden></div></div>`);
+    document.querySelector(".cool-read").prepend(fan.cloneNode(true));
+  }
+  if(node.matches(".cpu-live")&&pot.target>0&&!node.querySelector(".cpu-receipt")){
+    node.querySelector(".cpu-up").insertAdjacentHTML("beforebegin",`<a class="cpu-receipt" hidden rel="nofollow"><svg aria-hidden="true" viewBox="0 0 16 18" width="16" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 16V2h12v14l-3-2-3 2-3-2zM5 6h6M5 9h4"/></svg>Receipt</a>`);
+  }
+}
+
+// Same first unsafe millisecond as clock::hold_ms. Equality trips.
+// A short step's zero deadline is NOT the dry step's unlimited hold.
+function gramsAt(ms){
+  let mass=0;
+  for(const age of ages){
+    const r=Math.max(0,1-(age+ms)/life);
+    mass+=10*r*r*r;
+  }
+  return mass;
+}
+function deadline(need){
+  if(!need)return 0;
+  let low=0,high=until;
+  while(low<high){
+    const mid=Math.floor((low+high)/2);
+    if(gramsAt(mid)>need)low=mid+1;
+    else high=mid;
+  }
+  return low;
+}
+
+// Advance both faces and the clock links, never the address.
+function cooler(node) {
+  const idle=node.matches(".cpu-idle");
   const find=selector=>node.querySelector(selector);
   const text=(selector,value,root=node)=>{
     const el=root.querySelector(selector);
@@ -161,9 +215,9 @@ function cooler(landed,reduce) {
   }
   const strip=document.querySelector(".cool-strip");
   const receipt=find(".cpu-receipt");
-  let last=pot.steps[0];
-  return function(now,mass,count) {
-    const s=pot.steps.find(row=>!row.until||now<row.until);
+  let last=null;
+  return function(now,mass,count,landed) {
+    const s=pot.steps.find(row=>!row.need||now<row.until);
     const metal=pot.ice+(pot.air-pot.ice)/(1+mass/pot.half);
     const raw=metal+s.rise;
     const die=Math.min(pot.limit-.1,Math.sign(raw)*Math.round(Math.abs(raw)*10)/10);
@@ -179,7 +233,7 @@ function cooler(landed,reduce) {
     const down=s.short;
     const gap=down?((Math.floor(Math.max(0,pot.target-mass)*10)+1)/10).toFixed(1)+" g short":"";
     if(strip){
-      if(!count)strip.hidden=true;
+      strip.hidden=!count;
       strip.style.setProperty("--drop",strength);
       text(".cool-now",die.toFixed(1)+" °C",strip);
       text(".cool-rate",s.held,strip);
@@ -190,17 +244,25 @@ function cooler(landed,reduce) {
         miss.hidden=false;
       }
       if(down)text(".cool-miss b",gap,strip);
+      else if(!miss.hidden){miss.hidden=true;miss.replaceChildren();}
       if(s!==last)strip.querySelector(".cool-scan")?.remove();
     }
-    if(landed){
-      landed=false;
-      if(count&&!reduce.matches)trace(node,strip,s,die,reduce);
+    if(landed||!count){
+      strip?.querySelector(".cool-scan")?.remove();
+      strip?.classList.remove("iced");
+      node.classList.remove("iced");
+      if(count&&!reduce.matches&&!scene?.paused&&!document.hidden){
+        // Restart the short comparison even on two consecutive drops.
+        void node.offsetWidth;
+        trace(node,strip,s,die,reduce);
+      }
     }
     if(!count)node.removeAttribute("data-pot");
-    if(idle)return s;
+    if(idle){last=s;return s;}
+    const mode=down?"step-down":s.need>0?"overclocked":die<0?"frosted":"nominal";
+    if(node.dataset.mode!==mode)node.dataset.mode=mode;
     if(last!==s) {
       last=s;
-      node.dataset.mode="step-down";
       document.body.style.setProperty("--clock",s.c.toFixed(2));
       text(".cpu-rate b",s.speed);
       text(".cpu-rate span",s.ratio);
@@ -209,7 +271,8 @@ function cooler(landed,reduce) {
       retune(find(".cpu-up"),parseFloat(s.next));
       if(receipt){
         if(s.need>0){
-          retune(receipt,s.c);
+          receipt.setAttribute("href","/receipt?clock="+Number(s.c.toFixed(2)));
+          receipt.hidden=false;
           receipt.title="Signed receipt for "+s.speed;
           receipt.setAttribute("aria-label","Receipt for "+s.speed);
         }else{
@@ -219,10 +282,7 @@ function cooler(landed,reduce) {
         }
       }
       // Lamp moves follow the running clock. Both pellet forms retry the original request.
-      for(const link of document.querySelectorAll('main a.move[href*="clock="]'))retune(link,s.c);
-    }else if(node.dataset.mode!=="step-down"){
-      const mode=s.need>0?"overclocked":die<0?"frosted":"nominal";
-      if(node.dataset.mode!==mode)node.dataset.mode=mode;
+      for(const link of document.querySelectorAll('main a.move[href*="clock="]'))retune(link,Number(s.c.toFixed(2)));
     }
     text(".cpu-hint",down?gap+" for "+pot.asked:s.hint);
     percent("--heat",die<0?die/pot.ice:die/pot.limit);
@@ -242,78 +302,138 @@ function cooler(landed,reduce) {
 }
 
 
+// The meter and its clock survive a dry interval. A bank of fog lives
+// only as long as the ice. New readings leave its soap and controls intact.
+const source=document.querySelector(".fog-line");
+const words=source?.querySelector(":scope > span");
+const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+const cpu=document.querySelector(".bench [data-pot],.bench [data-ready]");
+const pot=cpu&&JSON.parse(cpu.dataset.pot||cpu.dataset.ready);
+let layer=document.querySelector(".fog[data-ages]"), scene, cool, timer;
+let ages=[], began=0, until=0, oldest=0, speed=1;
+let offer=source?.querySelector(".cool-offer"),trialEnd=0;
+
+function invitation(own){
+  trialEnd=source&&pot?.steps[0].c<3?deadline(pot.trial):0;
+  if(!trialEnd)return;
+  if(!offer){
+    source.querySelector(".cool-strip").insertAdjacentHTML("afterend",
+      `<div class="cool-offer" hidden><div><strong></strong> In dry air, 3× shuts this page down. You’ve got <b></b>.</div><a rel="nofollow">Try 3×</a></div>`);
+    offer=source.querySelector(".cool-offer");
+  }
+  const url=new URL(source.elements.back.value,location.origin);
+  url.searchParams.delete("fresh");
+  url.searchParams.delete("clock");
+  url.searchParams.set("clock","3");
+  offer.querySelector("a").href=url.pathname+url.search;
+  offer.querySelector("strong").textContent=own?"Your pellet went into the shared pot.":"Somebody left dry ice in the shared pot.";
+  offer.dataset.until=trialEnd;
+  offer.hidden=false;
+}
+
+source?.addEventListener("click",e=>{
+  if(offer?.contains(e.target)&&Date.now()-began>=trialEnd){
+    e.preventDefault();report();
+  }
+});
+
+function report(landing=false) {
+  clearTimeout(timer);
+  const now=Math.max(0,Date.now()-began), mass=gramsAt(now);
+  const grams=mass<.05?"less than 0.1":mass.toFixed(mass<10?1:0);
+  const n=ages.filter(a=>now+a<life).length, mins=Math.ceil((until-now)/60000);
+  const description=n ? "There "+(grams==="1.0"||mass<.05?"is ":"are ")+grams+" g of dry ice in this site, in "+n+" pellet"+(n===1?"":"s")+". The fog will be gone in about "+(mins===1?"a minute":mins+" minutes")+"." : "There is no dry ice in this site right now.";
+  const room=life-oldest-now, free=Math.ceil(room/60000);
+  const message=n===64?"All 64 pellets are still here. There’s "+(mass<.05?grams:mass.toFixed(1).replace(/\.0$/,""))+
+    "\u00a0g left between them. Room for another in about "+(free===1?"a minute":free+" minutes")+".":description;
+  if(words&&words.textContent!==message)words.textContent=message;
+  if(offer&&!offer.hidden){
+    if(now>=trialEnd){
+      if(offer.contains(document.activeElement))source.querySelector(".move").focus({preventScroll:true});
+      offer.hidden=true;
+      offer.querySelector("a").removeAttribute("href");
+    }else{
+      const m=Math.round((trialEnd-now)/60000), b=offer.querySelector("b");
+      const time=m===0?"less than half a minute":m===1?"about a minute":"about "+m+" minutes";
+      if(b.textContent!==time)b.textContent=time;
+    }
+  }
+  const step=cool?.(now,mass,n,landing);
+  if(step)speed=step.c;
+  const button=source?.querySelector('[type="submit"]');
+  if(button&&n===64){
+    if(button===document.activeElement)source.querySelector(".move").focus({preventScroll:true});
+    button.remove();
+  }else if(source&&n<64&&!button){
+    const add=document.createElement("button");
+    add.type="submit";add.textContent="Drop a pellet in";words.after(add);
+  }
+  if(!n){
+    scene?.stop();
+    layer?.remove();
+    scene=layer=null;
+    return;
+  }
+  layer.style.setProperty("--fog",clamp(mass/640)**.45);
+  const wait=step?.until?step.until-now:Infinity;
+  timer=setTimeout(report,Math.max(1,Math.min(1000,wait,until-now,now<trialEnd?trialEnd-now:Infinity,n===64?room:Infinity)));
+}
+
+function fill(next,at,remote){
+  if(!next.length||Date.now()-at>=life-Math.min(...next))return;
+  // Expiry can precede a new delivery while this tab's timers are throttled.
+  if(layer&&ages.length&&at-began>=until)report();
+  ages=next;
+  began=at;
+  oldest=Math.max(...ages);
+  until=life-Math.min(...ages);
+  if(!layer){
+    layer=document.createElement("div");
+    layer.className="fog";
+    layer.setAttribute("aria-hidden","true");
+    layer.innerHTML="<i></i><i></i><i></i><i></i>";
+    document.body.prepend(layer);
+  }
+  layer.dataset.ages=ages.join(",");
+  if(pot){
+    if(remote)for(const step of pot.steps)step.until=deadline(step.need);
+    cpu.dataset.pot=JSON.stringify(pot);
+    if(!cool){
+      fittings(cpu);
+      cool=cooler(cpu);
+      tickets(cpu.querySelector(".cpu-receipt"),report);
+    }
+  }
+  const own=!remote&&new URLSearchParams(location.search).has("fresh")&&Math.min(...ages)<5000&&
+    performance.getEntriesByType("navigation")[0]?.type==="navigate";
+  invitation(own);
+  report(own||remote);
+  if(!layer)return;
+  if(scene)scene.refresh();
+  else scene=start(layer);
+}
+
+document.addEventListener("visibilitychange",()=>{if(layer)report();});
+export function receiveIce(next,at){
+  fill(next,at,true);
+}
+
 function start(host) {
-  const ages = host.dataset.ages.split(",").filter(Boolean).map(Number).filter(a => a>=0 && a<life);
-  if (!ages.length) { host.remove(); return; }
-  const until = life - Math.min(...ages), oldest = Math.max(...ages);
   const dark = matchMedia("(prefers-color-scheme: dark)");
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const green = document.documentElement.classList.contains("y2k");
-  let speed = clamp(parseFloat(getComputedStyle(document.body).getPropertyValue("--clock")) || 1,4.5);
-  const source = document.querySelector(".fog-line");
   const lamp = document.querySelector(".lamp-line .lamp, .latch .lamp");
   const lit = lamp && lamp.classList.contains("on");
   const nozzle = document.querySelector(".cpu-fan");
   const sea = document.createElement("canvas"), paint = sea.getContext("2d");
   // Keep the instrument sharp, independent of the resolution of the vapour.
   const mark = document.createElement("canvas"), pen = mark.getContext("2d");
-  const words=source && source.querySelector("span");
-  // Advance only the pellet ages in this response. No polling or visitor tracking.
-  const landed=new URLSearchParams(location.search).has("fresh")&&Math.min(...ages)<5000&&
-    performance.getEntriesByType("navigation")[0]?.type==="navigate";
-  const cool=cooler(landed,reduce);
-  const offer=source?.querySelector(".cool-offer");
-  const trialEnd=Number(offer?.dataset.until)||0;
-  if(offer){
-    if(landed)offer.querySelector("strong").textContent="Your pellet went into the shared pot.";
-    offer.addEventListener("click",e=>{
-      if(Date.now()-began>=trialEnd){e.preventDefault();report();}
-    });
-  }
-  let timer;
-  function report() {
-    clearTimeout(timer);
-    const now=Math.max(0,Date.now()-began), active=ages.filter(a=>now+a<life);
-    const mass=active.reduce((m,a)=>m+10*Math.pow(1-(now+a)/life,3),0);
-    const grams=mass<.05?"less than 0.1":mass.toFixed(mass<10?1:0);
-    const n=active.length, mins=Math.ceil((until-now)/60000);
-    const description=n ? "There "+(grams==="1.0"||mass<.05?"is ":"are ")+grams+" g of dry ice in this site, in "+n+" pellet"+(n===1?"":"s")+". The fog will be gone in about "+(mins===1?"a minute":mins+" minutes")+"." : "There is no dry ice in this site right now.";
-    const room=life-oldest-now, free=Math.ceil(room/60000);
-    const message=n===64?"All 64 pellets are still here. There’s "+(mass<.05?grams:mass.toFixed(1).replace(/\.0$/,""))+
-      "\u00a0g left between them. Room for another in about "+(free===1?"a minute":free+" minutes")+".":description;
-    if(words&&words.textContent!==message)words.textContent=message;
-    if(offer&&!offer.hidden){
-      if(now>=trialEnd){
-        if(offer.contains(document.activeElement))source.querySelector(".move").focus({preventScroll:true});
-        offer.hidden=true;
-        offer.querySelector("a").removeAttribute("href");
-      }else{
-        const m=Math.round((trialEnd-now)/60000), b=offer.querySelector("b");
-        const time=m===0?"less than half a minute":m===1?"about a minute":"about "+m+" minutes";
-        if(b.textContent!==time)b.textContent=time;
-      }
-    }
-    const step=cool&&cool(now,mass,n);
-    if(step)speed=step.c;
-    if (source && n<64 && !source.querySelector('[type="submit"]')) {
-      const add=document.createElement("button");
-      add.type="submit";add.textContent="Drop a pellet in";source.insertBefore(add,words.nextSibling);
-    }
-    if(n&&(source||cool)){
-      const wait=step?Math.min(1000,step.until?step.until-now:1000):15000;
-      timer=setTimeout(report,Math.max(1,Math.min(wait,until-now,now<trialEnd?trialEnd-now:Infinity,n===64?room:Infinity)));
-    }else document.removeEventListener("visibilitychange",report);
-  }
-  if(cool)document.addEventListener("visibilitychange",report);
-  report();
-  tickets(document.querySelector(".cpu-receipt:not([hidden])"),report);
-  if (!paint || !pen) { setTimeout(()=>host.remove(),until);return; }
+  if (!paint || !pen) return;
   const noise = weather();
   let w,h,cw,ch,picture,dew,front,beam,fill,veil,surf,sim,origin,buoyX,margin,small;
   let tray=0, budget=430080, slow=0, allocated=0;
   let elapsed=0, seaAge=oldest/1000, t=0, prev=0, debt=0;
   let px=-1000,py=-1000,wake=0,gust=0,down=false,paused=false,dirty=true;
-  let anchor=0,raf=0,alarm=0,closed=false,ready=false;
+  let anchor=0,raf=0,closed=false,ready=false;
   let soap=null, soapLoading=false, lastDelta=0, lastRock=0, lastBuoyH=0;
   const hold = document.createElement("button");
   hold.type="button"; hold.className="mist-hold"; hold.textContent="Pause fog";
@@ -355,7 +475,7 @@ function start(host) {
   function finish(remove) {
     if (closed) return;
     closed=true;
-    clearTimeout(alarm); cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf);
     for (const unsub of cleanups) unsub();
     if (soap) { soap.destroy(); soap=null; }
     soapBtn.remove(); hold.remove(); windowStyle.remove(); sea.remove(); mark.remove(); host.classList.remove("live");
@@ -651,7 +771,7 @@ function start(host) {
     raf=0;
     if (closed) return;
     elapsed=Math.max(0,Date.now()-began);
-    if (elapsed>=until) {finish(true);return;}
+    if (elapsed>=until) {report();return;}
     const still=reduce.matches||paused;
     if (document.hidden || paint.isContextLost?.() || pen.isContextLost?.()) return;
     try {
@@ -700,7 +820,6 @@ function start(host) {
       // Keep the CSS weather visible even if a canvas is lost after initialisation.
       if(sim){sim=null;host.dataset.engine="canvas";request();return;}
       finish(false);
-      setTimeout(()=>host.remove(),Math.max(0,until-elapsed));
       console.warn("Fog returned to still rendering",e);
     }
   }
@@ -745,10 +864,9 @@ function start(host) {
   listen(window,"pageshow",resize);
   listen(document,"visibilitychange",()=>{prev=0;request();});
   listen(soapBtn,"click",addSoap);
-  listen(hold,"click",()=>{paused=!paused;hold.textContent=paused?"Resume fog":"Pause fog";prev=0;request();});
+  listen(hold,"click",()=>{paused=!paused;if(paused)document.querySelector(".cool-scan")?.remove();hold.textContent=paused?"Resume fog":"Pause fog";prev=0;request();});
   listen(nozzle,"pointerenter",fan);listen(nozzle,"pointerdown",fan);
   listen(dark,"change",request);listen(reduce,"change",()=>{prev=0;request();});
-  alarm=setTimeout(()=>finish(true),Math.max(0,until-(Date.now()-began)));
   host.dataset.engine="canvas";
   frame(performance.now());
   if(!closed && !reduce.matches) engine().then(s=>{
@@ -758,8 +876,14 @@ function start(host) {
     if (host.dataset.engine!=="still") host.dataset.engine="wasm";
     request();
   }).catch(()=>{sim=null;host.dataset.engine="canvas";});
+  return {
+    get paused(){return paused;},
+    refresh(){dirty=true;prev=0;request();},
+    stop(){finish(true);}
+  };
 }
 
-if (layer) {
-  try { start(layer); } catch(e) { console.warn("Still weather",e); }
+if(layer){
+  const initial=layer.dataset.ages.split(",").filter(Boolean).map(Number).filter(a=>a>=0&&a<life);
+  try{fill(initial,Date.now(),false);}catch(e){console.warn("Still weather",e);}
 }

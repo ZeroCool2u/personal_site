@@ -194,7 +194,12 @@ fn close(updated: Option<&str>, ctx: &Ctx) -> String {
     o.push_str("</p>\n</footer>\n</div>\n");
     // The live connection: who else is here, and paper planes. See `presence`.
     if SITE.presence {
-        _ = writeln!(o, "<script type=\"module\" src=\"/static/live/live.js?v={}\"></script>", env!("SITE_LIVE_V"));
+        _ = writeln!(
+            o,
+            "<script type=\"module\" src=\"/static/live/live.js?v={}\" data-mist=\"{}\"></script>",
+            env!("SITE_LIVE_V"),
+            env!("SITE_FOG_V")
+        );
     }
     // Page effects start disabled. The Relay handles its own playback.
     if SITE.sound {

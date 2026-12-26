@@ -213,12 +213,10 @@ fn ratio(r: Reading, c: f32) -> String {
 }
 
 // The browser advances this finite list using actual elapsed time. The
-// physics, copy and thresholds stay here. Only an icy page pays for it.
+// physics, copy and thresholds stay here. Start at the request so a new
+// pellet in another window can restore a faster key without a reload.
 fn plan(r: Reading, pool: &Pool) -> String {
-    if r.grams <= 0.0 {
-        return String::new();
-    }
-    let mut c = r.effective;
+    let mut c = r.requested;
     let mut rows = Vec::new();
     loop {
         let need = needed_g(c).unwrap_or_default();
@@ -233,9 +231,10 @@ fn plan(r: Reading, pool: &Pool) -> String {
         }
         c = lower(c);
     }
-    let config = json!({"asked":label(r.requested),"target":r.needed_g,"steps":rows,"air":AIR_C,"ice":ICE_C,"half":HALF_G,"limit":TRIP_C,"full":fog::FULL});
+    let config = json!({"asked":label(r.requested),"target":r.needed_g,"steps":rows,"air":AIR_C,"ice":ICE_C,"half":HALF_G,"limit":TRIP_C,"full":fog::FULL,"trial":needed_g(3.0)});
     // Only numeric constants and labels above, no caller-provided text or paths.
-    format!(" data-pot='{config}'")
+    let attr = if r.grams > 0.0 { "pot" } else { "ready" };
+    format!(" data-{attr}='{config}'")
 }
 
 /// Small brass hub, six swept blades and the four mounting screws of a CPU fan.
@@ -612,6 +611,21 @@ mod tests {
         assert!(s.contains("data-pot=") && s.contains("395.3 g"));
         assert!(!control(r, &pool, "/x?foo=<i>").contains("foo=<i>"));
         assert!(control(read(4.0, 640.0), &fresh(64), "/").contains("Pot full"));
+    }
+
+    #[test]
+    fn open_windows_keep_the_steps_they_can_gain() {
+        let ready = plan(read(1.0, 0.0), &fresh(0));
+        assert!(ready.starts_with(" data-ready="));
+        let pool = fresh(1);
+        let attr = plan(read(3.0, pool.grams()), &pool);
+        let cfg: serde_json::Value = serde_json::from_str(attr.split('\'').nth(1).unwrap()).unwrap();
+        let rows = &cfg["steps"];
+        assert_eq!(rows[0]["c"], 3.0);
+        assert_eq!(rows[0]["need"], cfg["trial"]);
+        assert_eq!(rows[0]["until"], 0);
+        assert_eq!(rows[1]["c"], 2.5);
+        assert_eq!(rows[1]["need"], 0.0);
     }
 
     #[test]
