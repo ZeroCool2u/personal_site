@@ -1,5 +1,8 @@
 //! The duck.
 //!
+//! A reader who is stuck may ask for the whole way: `/duck?stuck`. It is given without fuss,
+//! with how many had asked before, so that asking looks like the ordinary thing it is.
+//!
 //! A small hunt for a visitor who reads responses closely. Nothing in it is an instruction and
 //! every step only reads. A header on the home page points at robots.txt; a comment there
 //! mentions four bytes of the offline edition; fetching those four bytes with an HTTP Range
@@ -41,6 +44,34 @@ pub fn duck(ticket: Option<&str>) -> (bool, String) {
     }
 }
 
+/// The whole way to the duck, for a reader who asks for it: four steps, each a request the
+/// reader can make. `before` is how many readers had asked before this one, when that count
+/// could be kept.
+#[must_use]
+pub fn stuck(origin: &str, before: Option<u64>) -> crate::doc::Doc {
+    use crate::doc::{Doc, Link};
+    let mut doc = Doc::new("The way to the duck", "/duck");
+    doc.description = "The whole way to the duck, for a reader who asked.".into();
+    doc = doc
+        .para("Asking is allowed. Here is the whole way, in four steps, each one a request you can make yourself.")
+        .para("1. The home page answers with a header that a browser does not show.")
+        .pre(format!("curl -sI {origin}/ | grep -i x-clue"))
+        .para("2. It points at robots.txt, which says where to look, in its comments.")
+        .pre(format!("curl -s {origin}/robots.txt | grep '^#'"))
+        .para(format!(
+            "3. Ask for just those four bytes of the SQLite file. The answer is the word {WORD}, and its status code, {TICKET}, is the ticket."
+        ))
+        .pre(format!("curl -s -H 'Range: bytes=60-63' -w ' %{{http_code}}\\n' {origin}/theo.sqlite"))
+        .para("4. The duck is where the ticket points.")
+        .links(vec![Link::new("The duck", format!("/duck?ticket={TICKET}"), "")]);
+    match before {
+        Some(0) => doc.para("Nobody had asked for this before you. Somebody has to be first."),
+        Some(1) => doc.para("One reader had asked for this before you."),
+        Some(n) => doc.para(format!("{n} readers had asked for this before you.")),
+        None => doc,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -50,6 +81,24 @@ mod tests {
         assert_eq!(USER_VERSION, 1_146_438_475);
         assert_eq!(&USER_VERSION.to_be_bytes(), b"DUCK");
         assert!(robots_note().lines().all(|l| l.starts_with('#')), "comments only; no rule for crawlers");
+    }
+
+    #[test]
+    fn a_reader_who_is_stuck_is_given_the_whole_way_and_told_they_are_not_the_first() {
+        use crate::negotiate::Format;
+        use crate::page::Ctx;
+        let ctx = Ctx { origin: "https://example.test".into(), ..Default::default() };
+        let text = stuck("https://example.test", Some(12)).render(Format::Text, &ctx);
+        assert!(text.contains("curl -sI https://example.test/ | grep -i x-clue"), "{text}");
+        assert!(text.contains("curl -s -H 'Range: bytes=60-63' -w ' %{http_code}\\n' https://example.test/theo.sqlite"), "{text}");
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains("the word DUCK, and its status code, 206, is the ticket"), "{flat}");
+        assert!(text.contains("https://example.test/duck?ticket=206"), "{text}");
+        assert!(text.contains("12 readers had asked for this before you."), "{text}");
+        let first = stuck("https://example.test", Some(0)).render(Format::Text, &ctx);
+        assert!(first.contains("Nobody had asked for this before you."), "{first}");
+        let uncounted = stuck("https://example.test", None).render(Format::Text, &ctx);
+        assert!(!uncounted.contains("before you"), "a count that could not be kept is not invented: {uncounted}");
     }
 
     #[test]

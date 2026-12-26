@@ -88,9 +88,10 @@ If you change behaviour, keep the claim true or change the claim in the same com
   give a program everything a browser gets. A new feature gets a way in for programs too
   (`/here` and `POST /plane` are the pattern).
 - **Reading changes nothing.** Anything that changes state is a `POST`, refuses requests
-  sent from other sites, and is rate limited. Two tallies of reading itself are the only
-  exceptions: a page's count of requests, and, while there is dry ice, the fastest speed a
-  page has been served at during the cold spell under way.
+  sent from other sites, and is rate limited. Three tallies of reading itself are the only
+  exceptions: a page's count of requests; while there is dry ice, the fastest speed a page
+  has been served at during the cold spell under way; and how many readers have asked for
+  the way to the duck.
 - **No third parties.** No external scripts, fonts, analytics or requests. The content
   security policy is strict; widen it only as far as a feature needs.
 - **Quiet by default.** Sound waits for the reader to ask. Motion respects
@@ -127,7 +128,8 @@ If you change behaviour, keep the claim true or change the claim in the same com
   moment of signing, and if it cannot be read there is no receipt. The signing key is a
   secret (`RECEIPT_KEY`); the draft's and the real site's are different keys.
 - There are a few things on the site for a curious program to find. Keep them working,
-  and do not explain them in anything a visitor reads.
+  and do not explain them in anything a visitor reads, with one exception: a reader who
+  asks (`/duck?stuck`) is given the whole way, without fuss.
 
 ## Building, checking, deploying
 

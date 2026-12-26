@@ -120,6 +120,18 @@ async fn count_in_db(env: &Env, page: &str) -> Result<Option<u64>> {
     Ok(row.map(|c| whole(c.n)))
 }
 
+/// A reader has asked for the way to the duck. Count them, and say how many had asked
+/// before. `None` when the count could not be kept, which the page then leaves out.
+pub async fn asked_the_way(env: &Env) -> Option<u64> {
+    match count_in_db(env, "stuck:duck").await {
+        Ok(n) => n.map(|n| n.saturating_sub(1)),
+        Err(e) => {
+            console_warn!("stuck counter: {e}");
+            None
+        }
+    }
+}
+
 /// Count one request for a page and return the running total.
 ///
 /// The first request an isolate sees waits for the database, so the number is exact. For the

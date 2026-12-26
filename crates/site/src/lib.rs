@@ -387,10 +387,19 @@ async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Resp
     respond_doc(&doc, status, v)
 }
 
-/// The duck. See `site_core::hunt`.
-fn duck(v: &Visit) -> Result<Response> {
+/// The duck. See `site_core::hunt`. A reader who asks is given the whole way there, and is
+/// counted, so that the next one can be told they are not the first.
+async fn duck(v: &Visit, env: &Env) -> Result<Response> {
+    if v.query.contains_key("stuck") {
+        let before = if v.method == Method::Get { state::asked_the_way(env).await } else { None };
+        return respond_doc(&site_core::hunt::stuck(&v.ctx.origin, before), 200, v);
+    }
     let (found, words) = site_core::hunt::duck(v.query.get("ticket").map(String::as_str));
-    let doc = if found { Doc::new("Duck", "/duck").pre(words) } else { Doc::new("No duck", "/duck").para(words) };
+    let doc = if found {
+        Doc::new("Duck", "/duck").pre(words)
+    } else {
+        Doc::new("No duck", "/duck").para(words).links(vec![Link::new("Stuck?", "/duck?stuck=1", "the whole way there, if you want it")])
+    };
     respond_doc(&doc, if found { 200 } else { 404 }, v)
 }
 
@@ -848,7 +857,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/all" => all(v),
             "/search" => search_page(v),
             "/todo" => todo(v),
-            "/duck" => duck(v),
+            "/duck" => duck(v, env).await,
             "/fog" => fog_page(v, env).await,
             "/route" => route_page(v, env).await,
             "/here" => room::here(v, env).await,
