@@ -295,6 +295,11 @@ const skin=`
 .pg-flight{position:fixed;inset:0;z-index:5;touch-action:pan-y pinch-zoom;width:100%;height:100%;display:block}
 .y2k .pg{--enamel:#002914;--gold:#e6ff78;color:#bdffc0;background:#021e0f;border-color:#47e774}
 .y2k .pg-spin button,.y2k .pg-keys .quiet{background:#0a2915;color:#cdffb7}
+.y2k .pg-keys .move{border-color:#78d884}
+.y2k .pg .lampette .lamp.on{fill:var(--gold);filter:drop-shadow(0 0 5px #6aff62)}
+.y2k .pg-orb canvas,.y2k .pg-flight{filter:grayscale(1) sepia(1) saturate(2.4) hue-rotate(84deg)}
+.pg-unfolding{overflow-anchor:none}
+.flyway.pg-returned{margin:.65rem 0}
 @media(max-width:37rem){
  .lamp-line.pg{gap:.6rem;padding:.85rem}
  .pg .pg-body{flex-basis:100%;gap:.5rem}
@@ -315,7 +320,11 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
   const power=lamp.querySelector(".lamp").classList.contains("on");
   const saved=[...lamp.childNodes], led=lamp.querySelector(".lampette"), words=lamp.querySelector("span");
   const links=[...lamp.querySelectorAll("a")];
-  const moves=links.filter(a=>a.rel==="nofollow"), source=moves.map(a=>a.getAttribute("href"));
+  // Set, Reset and Start again lead home. How leaves for the circuit.
+  // Only the switches have rel=nofollow, and a held switch has no presses.
+  const switches=links.some(a=>a.relList.contains("nofollow"));
+  const moves=links.filter(a=>a.origin===location.origin&&(a.pathname==="/"||a.pathname===location.pathname));
+  const source=moves.map(a=>a.getAttribute("href"));
   const button=document.createElement("button");
   button.className="pg-orb";button.type="button";
   button.setAttribute("aria-label","Unfold the city. Left and right arrows turn the glass.");
@@ -347,11 +356,12 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
   const scroll=y=>window.scrollTo({top:y,behavior:"instant"});
   const toMiddle=el=>scroll(scrollY+rect(el).top+(rect(el).height-innerHeight)/2);
   const describe=()=>{
-    say.textContent=power?"Every window is lit.":moves.length?"Set lights every window.":"The city is waiting for the lamp.";
+    say.textContent=power?"Every window is lit.":switches?"Set lights every window.":"The city is waiting for the lamp.";
   };
   function mount(){
     if(folded)return;
     folded=true;
+    lamp.style.minHeight="";
 
     state.replaceChildren(led,words);keys.replaceChildren(...links);
     moves.forEach((a,i)=>a.setAttribute("href",source[i]+"#under-glass"));
@@ -365,10 +375,14 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
   function unmount(keep=false){
     if(!folded)return;
     folded=false;
-    const before=rect(sky).top;
     moves.forEach((a,i)=>a.setAttribute("href",source[i]));
     lamp.classList.remove("pg");lamp.replaceChildren(...saved);
-    scroll(scrollY+rect(sky).top-before);
+    if(document.documentElement.classList.contains("pg-unfolding")){
+      // On short screens Tab can already have taken the reader past
+      // the top of the lamp. Leave just enough of it above the wire.
+      const top=rect(ring).top;
+      if(top<6)lamp.style.minHeight=Math.ceil(rect(lamp).height+6-top)+"px";
+    }
     ring.title="Pull the skyline up";
     ring.dataset.tag="Pull";
     ring.setAttribute("aria-label","Pull the brass ring to fold the skyline into the lamp");
@@ -384,7 +398,9 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
     small.bird(1.29+lap,.63+.33*sin(lap*10));
     small.shine();disk.restore();
     const i=(Math.round((turn-start)*4/tau)%4+4)%4;
-    const text=["A red ferry crosses the river.","A folded paper boat sails by.","A yellow submarine comes up.","A whale sends up a spout."][i];
+    const text=[green?"A ferry crosses the river.":"A red ferry crosses the river.",
+      "A folded paper boat sails by.",green?"A submarine comes up.":"A yellow submarine comes up.",
+      "A whale sends up a spout."][i];
     if(seen.textContent!==text)seen.textContent=text;
   }
   function snap(){
@@ -411,6 +427,8 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
     button.style.visibility=body.style.opacity=lamp.style.overflow=lamp.style.height="";
   }
   function settle(inside,navigate){
+    const root=document.documentElement;
+    const returning=root.classList.contains("pg-unfolding");
     cancelAnimationFrame(frame);frame=0;launch=null;
     stage.remove();stage.width=stage.height=1;
     release();
@@ -418,11 +436,24 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
     else unmount();
     if(navigate){
       if(inside){
-        if(rect(lamp).height>innerHeight)lamp.scrollIntoView({block:"start",behavior:"instant"});
-        else toMiddle(lamp);
+        if(!returning){
+          if(rect(lamp).height>innerHeight)lamp.scrollIntoView({block:"start",behavior:"instant"});
+          else toMiddle(lamp);
+        }
         focus(button);
-      }else{toMiddle(sky);focus(ring);}
+      }else{
+        // Complete this layout while scroll anchoring is still off.
+        rect(ring);
+        focus(ring);
+      }
     }
+    if(returning)requestAnimationFrame(()=>{
+      if(launch?.back)return;
+      root.classList.remove("pg-unfolding");
+      // A hidden control can reject focus. Retry after layout only if
+      // focus fell to the document and the reader has not moved on.
+      if(navigate&&!launch&&!folded&&document.activeElement===document.body)focus(ring);
+    });
   }
 
   const end=3.58;
@@ -444,10 +475,10 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
       lamp.style.overflow="hidden";
       lamp.style.height=mix(f.low,f.high,zoom)+"px";
       body.style.opacity=within(zoom,.25,1);
-      toMiddle(lamp);
+      if(!f.back)toMiddle(lamp);
     }else{
       if(folded){release();unmount();}
-      if(t>1.93||f.back)scroll(mix(f.bank,f.bead,travel));
+      if(!f.back&&t>1.93)scroll(mix(f.bank,f.bead,travel));
     }
     const w=document.documentElement.clientWidth,h=innerHeight;
     const d=Math.min(devicePixelRatio||1,2,Math.sqrt(2250000/(w*h)));
@@ -493,11 +524,10 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
     if(back){
       snap();turn%=tau;
       const high=rect(lamp).height;
-      unmount(true);toMiddle(lamp);
+      unmount(true);
       const point=rect(led),low=rect(lamp).height,bead=scrollY;
-      const bank=scrollY+rect(sky).top+(rect(sky).height-innerHeight)/2;
       mount();button.style.visibility="hidden";
-      launch={back,high,low,point,bank,bead,map:plan(),pal:palette(),t:end};
+      launch={back,high,low,point,bead,map:plan(),pal:palette(),t:end};
     }else{
       turn=start;lap=0;
       const bead=scrollY+rect(lamp).top+(rect(lamp).height-innerHeight)/2;
@@ -522,6 +552,12 @@ export function glass({lamp,strip,ring,sky,reduce,plan,cancel}){
   }
   function unfold(){
     if(!folded||launch)return;
+    // Return the real crossing beside the lamp. Its original slot can be
+    // several screens away. Pass focus before removing the glass controls.
+    document.documentElement.classList.add("pg-unfolding");
+    strip.classList.add("pg-returned");
+    if(lamp.nextElementSibling!==strip)lamp.after(strip);
+    focus(ring);
     fly(true);
   }
   function pull(){
