@@ -47,16 +47,16 @@ function lot(n,seed,district){
     ["buoy","trestle","chimes","saw"],
     ["shard","orrery","spire"]
   ][zone];
-  const known={1:"inn",2:"slate",3:"staves",4:"arcade",42:"tea",200:"glass",404:"plank",418:"pot"};
+  const known={1:"inn",2:"slate",3:"staves",4:"arcade",42:"tea",100:"arch",101:"china",1337:"asphalt",200:"glass",404:"plank",418:"pot"};
   const street=local.filter((_,i)=>i%2===n%2);
   const kind=known[n]||street[Math.floor(randomLot()*street.length)];
-  const height=({1:.637,2:.565,3:.714,4:.596})[n]??(.54+.186*randomLot());
+  const height=({1:.637,2:.565,3:.714,4:.596,100:.671,101:.604,1337:.65})[n]??(.54+.186*randomLot());
   return {n,kind,zone,seed,height,breadth:.39+.102*randomLot(),tone:randomLot()};
 }
 function layout(w,h,r){
   const near=lot(r.n,r.seed,r.district),far=lot(r.n+1,r.farSeed);
-  const x=round(w*(r.wide? .355:r.n===1? .421:near.breadth));
-  const X=round(w*(r.wide? .835:.665+far.tone*.098));
+  const x=round(w*(r.n===101? .372:r.n===100? .42:r.wide? .355:r.n===1? .421:near.breadth));
+  const X=round(w*(r.n===101? .786:r.n===100? .69:r.wide? .835:.665+far.tone*.098));
   const y=round(h*near.height),Y=round(h*(far.height-.067));
   const m=max(75,x*.30),b=x-65-max(0,x-270)*.17;
   const sag=round(12+((X-x)/w-.17)*55);
@@ -73,6 +73,16 @@ function backdrop(layer,L,r,scale){
   const {g,grad,halo,box,at,pop,star,oval,dot,shape,line}=tools(layer.getContext("2d"));
   g.scale(scale,scale);
   const ri=random(r.seed^353),band=L.near.zone;
+  if(r.n===1337){
+    // The back of a building goes right on past the top of the frame.
+    box(0,0,w,h,"#484351");
+    for(let j=0;j<h/22;j++)for(let k=-1;k<w/66;k++){
+      const x=k*66+(j%2)*33;
+      box(x,j*22,63,19,["#745556","#6e5457","#775858","#6d5155"][Math.floor(ri()*4)]);
+    }
+    box(0,0,w,h,grad(0,0,0,h,"#b0b9cb30","#171c34b0"));
+    return;
+  }
   const R=r.n===1?min(85,w*.105):42+ri()*41;
   const mx=w*(r.n===1? .595:.228+ri()*.538),my=r.n===1?h*.257:R+16+ri()*.144*h;
   const skies=[
@@ -90,13 +100,15 @@ function backdrop(layer,L,r,scale){
     dot(x,y,.3+ri()*.95,i%4?"#ffefcc99":"#fff8bba1");
     if(i%16===2){halo(x,y,11,"#fccea94f");star(x,y,1+ri()*3.7,paper);}
   }
-  halo(mx,my,R*2.86,"#ffab5470");halo(mx,my,R*1.55,"#ffc4518c");
-  for(const q of [1.054,1.12,1.27]){
-    g.beginPath();g.arc(mx,my,R*q,0,tau);g.strokeStyle="#fff8db35";g.lineWidth=1;g.stroke();
-  }
-  dot(mx,my,R,grad(mx,my-R,mx,my+R,"#fffee1","#ffea96","#ffad61"),paper,2);
-  for(const [x,y,d] of [[-41,-21,14],[-36,-44,5],[39,32,18],[12,49,9],[49,-14,5],[-8,-52,7],[-52,7,6],[-21,-12,3]]){
-    dot(mx+x*R/77,my+y*R/77,d*R/77,"#df762629");
+  if(r.n!==100&&r.n!==101){
+    halo(mx,my,R*2.86,"#ffab5470");halo(mx,my,R*1.55,"#ffc4518c");
+    for(const q of [1.054,1.12,1.27]){
+      g.beginPath();g.arc(mx,my,R*q,0,tau);g.strokeStyle="#fff8db35";g.lineWidth=1;g.stroke();
+    }
+    dot(mx,my,R,grad(mx,my-R,mx,my+R,"#fffee1","#ffea96","#ffad61"),paper,2);
+    for(const [x,y,d] of [[-41,-21,14],[-36,-44,5],[39,32,18],[12,49,9],[49,-14,5],[-8,-52,7],[-52,7,6],[-21,-12,3]]){
+      dot(mx+x*R/77,my+y*R/77,d*R/77,"#df762629");
+    }
   }
   for(let i=0;i<19;i++){
     const x=ri()*w,y=ri()*h*.36+h*.12;
@@ -193,7 +205,7 @@ function backdrop(layer,L,r,scale){
       oval(x,y,ri()*95+24,ri()*16+4,i%4?"#fffada19":"#f8c3a827");
     }
   }
-  if(!ocean||r.wide){
+  if((!ocean||r.wide)&&r.n!==101){
     box(0,river,w,h-river,grad(0,river,0,h,"#626487","#222e51","#101831"));
     for(let i=0;i<350;i++){
       const x=w*ri(),y=river+(h-river)*ri();
@@ -748,8 +760,11 @@ function brush(t){
   }
   // Draw in local coordinates, 360 across. Mirror the same cut on
   // the opposite bank so the eave always faces the wire.
-  function elevation(lot,x,y,width,height,far,lamp){
+  function elevation(lot,x,y,width,height,far,lamp,guest=false){
     const {kind,tone,seed}=lot;
+    if(kind==="asphalt"){
+      at(x,y,far?-1:1,0,far?.71:1);flat(width,guest);pop();return;
+    }
     if(kind==="inn"){face(-30,y+32,width+30,height,1,seed,lamp);return;}
     const rand=random(seed^1530),copper="#c57247",trim="#ffd889",steel="#618397";
     const coat=grad(0,0,0,247,"#83434a","#3a2336",ink);
@@ -920,6 +935,8 @@ function brush(t){
   function perch(L,r,sec){
     const {m,y,h,near}=L;
     const {kind,zone,seed}=near;
+    if(kind==="asphalt"||kind==="china")return y-3;
+    if(kind==="arch")return y-2;
     at(0,y);
     if(kind==="inn"){
       const t=-h*.54;
@@ -1025,7 +1042,375 @@ function brush(t){
     for(let i=0;i<7;i++)halo(-i*33,-4+sin(i+sec)*8,36,"#c9efff85");
     pop();
   }
-  function wire(L,dip,wave,pulses,birds,t,up){
+  // A pair of shutters, one pane for the whole street.
+  function signal(L,f){
+    const {x,X,y,Y,h,near}=L;
+    const u=near.n===101?X-30:(x+X)*.5;
+    const v=near.n===101?h*.47:min(y,Y)-93;
+    const foot=near.n===101?h*.726+(u-(x+X)*.5)*Math.tan(f.turn*.66):
+      near.n===1337?h:water(h,f.wide);
+    const t=f.greeting;
+    const blink=f.paused?Number(t<1.55):max(jump((t-.14)/.46),jump((t-.86)/.46));
+    at(u,v);
+    const z=1+blink;
+    halo(0,0,z*61,"#ffb04ce0");
+    if(!f.paused&&blink)for(let j of [0,1]){
+      const p=sat((t-.14-.72*j)/.52);
+      dot(0,0,29+p*58,"#ffffff00",`rgba(255,244,188,${jump(p)})`,3);
+    }
+    const depth=foot-v;
+    box(-27,-19,54,depth+19,grad(0,0,0,depth,ink,"#212445","#34385a"));
+    box(-26,33,4,depth-33,"#58577a");
+    for(let j=52;j<depth-5;j+=33){
+      box(-17,j,34,2,"#151632");
+      for(let k=-1;k<=1;k++)box(k*12-3,j-10,6,9,"#151934");
+    }
+    if((near.zone<4||f.wide)&&near.n!==101){
+      line(`M-35 ${depth}h70`,"#faad77",2);
+      for(let j=0;j<6;j++)box(-15+8*sin(j*3),depth+5+j*5,26-j*2,2,"#ffbb6066");
+    }
+    shape("M-37-15L-6-48H6L37-15Z","#343359",ink,3);
+    line("M-31-18L0-48L31-18","#ed9369",4);
+    line("M-24 31H24M-20 37H20","#c47063",3);
+    box(-19,-20,38,46,ink);
+    box(-16,-17,32,40,blink>.1?paper:gold);
+    if(!f.paused){
+      // Shut once per beat, then shine through the open shutters.
+      const shut=t<1.35?jump((t% .72)/.21):0;
+      for(let dir of [-1,1])box(16*dir,-17,-16*dir*shut,40,"#365472");
+    }
+    line("M0-19V24M-17-3H17",ink,3);
+    halo(0,0,45*z,"#ffca674c");
+    if(blink>0)star(0,-2,blink*29,paper);
+    pop();
+  }
+  function flat(w,guest){
+    box(0,0,w,350,"#343645");
+    box(0,0,w,35,"#77747c");box(0,33,w,4,ink);
+    box(0,1,w,2,"#b6b4ae");
+    const ri=random(1337);
+    for(let i=0;i<320;i++)box(ri()*w,ri()*31,ri()*4,1.6,i%2?"#544f62":"#a39ca0");
+    const x=guest?w*.14:w*.34;
+    at(x,0,min(.96,w/226));
+    box(-46,-6,91,9,"#464555");
+    shape("M-36-61H36V-4H-36Z","#757780",ink,3);
+    box(-31,-55,51,46,"#a4a3a2");
+    for(let i=0;i<5;i++)box(-26,-49+i*8,40,4,"#343749");
+    box(-41,-65,81,9,ink);box(-39,-64,77,4,"#bdbdb9");pop();
+    at(w*.64,17,w/342,0,.7);
+    shape("M-89-2Q-70-12-25-10L-2-14Q41-13 63-8Q108-3 72 4L30 9Q6 16-18 9Q-93 8-89-2","#505666");
+    line("M-48 3H-20M-32-1H-9M31-4H50","#a7adba",2);
+    pop();
+  }
+  // Cut on the same curve as the wire. The weft follows the load, even
+  // halfway through a jump. Stop drawing the cloth at the moving spindle.
+  function runner(u,v,begin,end,depth){
+    if(end<=begin)return;
+    const span=u(end)-u(begin),n=max(2,Math.ceil(span/9));
+    let edge="";
+    for(let j=0;j<=n;j++){
+      const q=lerp(begin,end,j/n);
+      edge+=(j?"L":"M")+u(q)+" "+v(q);
+    }
+    at(0,depth/2);
+    line(edge,"#241127",depth+6);
+    line(edge,"#ee9946",depth+2);
+    line(edge,"#8c1732",depth);
+    line(edge,"#d0273b",depth*.69);
+    line(edge,"#a71632",depth*.46);
+    for(const side of [-1,1]){
+      at(0,side*depth*.37);line(edge,"#ffc15a",1.6);pop();
+    }
+    for(let x=u(begin)+15;x<u(end)-8;x+=31){
+      const a=(x-u(begin))/span;
+      const q=lerp(begin,end,a);
+      at(x,v(q),depth/28,Math.atan2(v(q+.005)-v(q-.005),u(q+.005)-u(q-.005)));
+      shape("M-9 0L0-6L9 0L0 6Z","#f5ab56");dot(0,0,2.4,"#911531");pop();
+    }
+    pop();
+  }
+  function spool(x,y,r,angle){
+    at(x,y,r/24);
+    shape("M-22-14Q-28-42 0-47L22-45Q40-38 34-11L17 7Z",
+      grad(0,-38,0,9,"#fa5538","#b20c28","#3e112d"),ink,3);
+    line("M8-45Q29-36 22-14",gold,4);
+    dot(-3,-16,24,"#871831",ink,3);
+    at(-3,-16,1,angle);
+    line("M20-5C11-33-32-16-17 8S25 10 11-7Q1-18-7-7Q-14 2-4 6","#ffbb62",3.1);
+    dot(0,0,4,gold,ink,2);pop();pop();
+  }
+  function braid(L,xx,yy,f,r){
+    const shift=f.surprise?.ahead;
+    if(!r.next.carpet&&!shift)return;
+    const p=shift?go(f.surprise.age,.06,1.16):1;
+    const start=shift===-1?p:1-p;
+    const a=xx(start),b=yy(start);
+    runner(xx,yy,start,1,24);
+    if(start<.99){
+      for(let j=0;j<11;j++){
+        const x=L.X+j*2.5;
+        line(`M${x} ${L.Y+3}q-4 14 2 ${26+3*sin(j*2)}`,j%2?gold:"#ff8346",2.4);
+      }
+      box(L.X-4,L.Y-1,34,16,"#9b2031");
+      for(let j of [3,24])dot(L.X+j,L.Y+5,4,gold,ink,1.7);
+    }
+    if(start>.01&&start<.99){
+      spool(a,b+6,23-start*6,-15*start);
+    }else if(start<=.01){
+      for(let j=0;j<11;j++){
+        line(`M${a-j*2} ${b+8}q-4 8 1 ${25+5*sin(j*2)}`,j%2?gold:"#ff9959",2);
+      }
+      box(a-25,b,25,18,"#af1437");box(a-27,b,4,18,gold);
+    }
+  }
+  function treads(x,y,width,count){
+    const ri=random(475);
+    at(x,y,width/250,0,1);
+    for(let i=0;i<min(12,count);i++){
+      const px=32+((i*67+84)%180);
+      at(px,4*ri(),.87+ri()*.2,-.1+.24*ri(),.77);
+      g.globalAlpha*=.51+ri()*.44;
+      for(const s of [-1,1]){
+        at(6*s,s*9,.94,s*.13);
+        shape("M-12-5Q9-9 14-4Q18 2 10 5Q-5 8-12 5ZM-19-5H-14V5H-19Q-23 1-19-5","#fce7c4");
+        line("M-6-5l3 5-3 5M0-6l3 6-3 5M6-5l3 5-3 5","#884653",1.5);pop();
+      }
+      for(let j=0;j<24;j++)dot(ri()*69-35,ri()*27-15,ri()*1.6,"#fff3cf");
+      pop();
+    }
+    pop();
+  }
+  function lip(L,r,f){
+    const {b,y,x}=L,{sec,surprise}=f;
+    const age=surprise?.behind?surprise.age:r.arrival==="stamped"?sec:4;
+    const tight=r.behind.carpet;
+    const flat=tight?go(age,.16,.64):1-go(age,0,.6);
+    const lift=(1-flat)*(1.1+sin(sec*5)*.1);
+    // Fold the far edge up to show the backing and a loose fringe.
+    at(0,y+1);
+    box(0,0,x-7,53,"#231a32");
+    box(0,1,x-11,47,grad(0,1,0,48,"#9e5749","#492430"));
+    box(0,47,x-10,2,"#df9b5a");
+    const end=b+31;
+    runner(u=>-21+u*(end+21),()=>3,0,1,43);
+    for(let i=0;i<13;i++){
+      const a=end-4+2*sin(i*2);
+      line(`M${a} ${i*3.1+6}l${14+5*sin(i+sec)*lift} ${3+8*lift}`,i%2?gold:"#ff9340",2.6);
+    }
+    if(lift>0){
+      at(end-7,46,.92,0,lift);
+      shape("M-48 0Q-23-4-31-24Q-35-44-6-50L23-48Q-3-34 8-20Q17-6-4 0Z",
+        grad(0,-47,0,0,"#ff9653","#c61939","#68132b"),ink,2);
+      line("M-39-2Q-18-9-24-23Q-30-43 7-48M-2-4Q7-9 1-20Q-11-36 15-46",gold,3);
+      pop();
+    }
+    treads(0,25,end-14,max(0,r.behind.pinned-(tight&&age<.53?1:0)));
+    if(!tight)for(const u of [b-56,b-33]){
+      at(u,34,1,.55);
+      line("M-6 0H9",ink,5);line("M-6 0H9",paper,2);
+      oval(-6,0,4.5,7,gold,ink,1.7);dot(-7,-2,2,paper);pop();
+    }
+    if(tight)for(let i=0;i<2;i++){
+      const a=age-.34-i*.19,u=b-40+i*48;
+      if(a<0)continue;
+      const j=jump(a/.35);
+      at(u,12,1+.17*j);
+      dot(0,0,7,ink);dot(0,-1,5.8,"#d98638");dot(-1,-3,4,gold);dot(-2,-4,2,paper);
+      if(j)shine(0,-2,j*.87);pop();
+    }
+    pop();
+  }
+  function rollIn({b,y},s){
+    // The address says we rode a carpet, never which gap. It follows
+    // the boots into frame, separate from any real carpet on this lip.
+    if(s>=1.68)return;
+    const lead=go(s,0,.84),tail=go(s,.36,1.13);
+    const u=q=>lerp(-52,b+58,q),v=q=>y+6+76*(1-q)**2;
+    runner(u,v,tail,lead,31);
+    const toss=ramp(s,1.13,1.68);
+    const px=lerp(u(tail),-48,toss),py=v(tail)+5-118*jump(toss);
+    spool(px,py,15+12*tail,tail*15-toss*13);
+    for(let j=0;j<7;j++){
+      const a=j*2.4;
+      line(`M${px+a} ${py-29}q${-18+55*toss} ${-5-j} ${-30+93*toss} ${17*sin(s*21+j*.2)}`,gold,2);
+    }
+  }
+  // The end of the line. The sights point a little higher than the bunting.
+  function arch(width,height,hit){
+    const trim=grad(-116,0,116,0,"#b96939",gold,paper,gold,"#b2693b");
+    at(width/2,0,width/280,0,height/280);
+    const arc="M-126 0V-140A126 112 0 0 1 126-140V0";
+    line(arc,ink,26);line(arc,"#406073",18);line(arc,trim,3);
+    line("M-116-134A116 101 0 0 1 116-134",ink,4);
+    for(let i of [-1,1]){
+      at(126*i,0,i,0,1);
+      for(let dy of [-151,-144,-16])box(-18,dy,36,6,trim);
+      line("M-6-38v-88M6-38v-88",ink,2);
+      shape("M-11-146V-197Q-9-206 0-209Q8-206 11-197V-146Z",ink);
+      dot(0,-209,6,trim,ink);box(-13,-183,26,3,gold);pop();
+    }
+    for(let i=0;i<17;i++){
+      const a=i*Math.PI/16;
+      dot(cos(a)*126,-140-112*sin(a),3,trim,ink,1);
+    }
+    dot(0,-251,19,ink,gold,2);star(0,-251,12,trim);
+    const low=30+hit*14;
+    line(`M-134-174q134 ${low*2} 268 0`,ink,2.5);
+    for(let j=-5;j<=5;j++){
+      const x=22*j;
+      at(x,-174+low*(1-(x/134)**2),1,-j*.08+hit*.12);
+      const c=["#cb4253","#ffc36c","#449193"][(j+6)%3];
+      shape("M-10 0H10L7 10L-3 31Z",c,ink,1.7);
+      line("M-7 3L5 3L2 11","#ffefbd99",2);pop();
+    }
+    pop();
+  }
+  function transit(hit){
+    const alloy=grad(0,-20,0,19,"#93492a","#ffe6aa","#ffbd54","#ad4f29","#6b3132");
+    const rim=grad(-21,0,34,0,"#9d5536","#ffdf7a","#cd642a","#f8c667");
+    for(let x of [-49,40,4]){
+      const foot=`M0-65L${x} 0`;
+      line(foot,ink,12);line(foot,"#ac6743",6);
+      box(x-6,-6,13,6,gold);
+    }
+    at(0,-65);
+    oval(0,0,36,7,rim,ink,3);box(-21,-12,42,11,rim);
+    shape("M-25-10V-37L-17-51H13L24-39V-10Z",rim,ink,3);
+    at(0,-40,1,-.16-.15*hit);
+    shape("M-61-9H-35L51-18V18L-35 9H-61Z",alloy,ink,3);
+    for(const [x,h] of [[-65,13],[-46,11],[32,18],[47,22]]){
+      box(x-1,-h-2,12,2*h+4,ink);box(x+1,-h,8,h*2,rim);
+    }
+    oval(56,0,9,20,"#d28c47",ink,3);
+    oval(57,0,7,16,"#27546d",ink,2);oval(59,-5,3.5,7,"#8ce6dc");
+    star(59,-7,3+6*hit,paper);
+    dot(-9,0,19,rim,ink,3);dot(-9,0,12,dark);dot(-9,0,7,rim);
+    at(-9,0,1,hit*3.5);line("M-5 0H6",ink,2);pop();pop();pop();
+  }
+  function stack(x,y,s,depth,shade=ink){
+    at(x,y,s);
+    shape(`M-20 ${depth}L-14 3H14L21 ${depth}Z`,shade);
+    box(-19,-5,38,8,shade);box(-17,9,34,5,shade);
+    box(-12,4,5,depth-6,"#667da44d");
+    box(-16,-5,31,2,"#ffbc7866");
+    line("M-13 28H15M-14 97H16M-16 142H17","#ce877533",3);pop();
+  }
+  function disc(x,y,R){
+    halo(x,y,R*2.4,"#ffce7380");halo(x,y,R*1.46,"#ffce73aa");
+    dot(x,y,R,grad(x,y-R,x,y+R,"#fffefa","#fff7d5","#c7dce2"),paper,2);
+    dot(x,y,R*.91,"#fff6ca20","#fffbdc77",1.5);
+  }
+  function through(L,f){
+    const t=f.life;
+    const open=f.paused?Number(f.hit>0):go(t,.06,.48)*(1-go(t,2.47,2.93));
+    if(!open)return;
+    const {w,h}=L,rad=h*.427;
+    at(0,0);g.globalAlpha*=open*.96;box(0,0,w,h,"#080c20");pop();
+    at(lerp(w*.76,w/2,open),lerp(h*.27,h*.47,open),open*rad/200);
+    g.globalAlpha*=open;
+    dot(0,0,218,ink,gold,3);
+    dot(0,0,211,grad(0,-200,0,205,paper,"#b6693a","#512940","#fcb95c"));
+    dot(0,0,202,ink);
+    g.save();
+    g.beginPath();g.arc(0,0,194,0,tau);g.clip();
+    box(-201,-201,402,402,grad(0,-181,0,165,"#071430","#126079","#ef9a78","#53496c"));
+    const pan=f.paused?1:go(t,.42,2.13);
+    disc(0,13-65*pan,181-48*pan);
+    const mist=grad(0,7,0,194,"#f8ca9500","#ffcf8bcd");
+    for(let i=14;i>=0;i--){
+      const d=i+1-pan*.46,z=.91/(1+.24*d);
+      const y=-184+185*(1-z)+25*sin(i*16);
+      for(let s of [-1,1]){
+        stack(s*(239*z-9),y+9*s,z*1.6,348/z,i>6?"#975d66":i>3?"#4d3b5b":ink);
+      }
+      if(i===3||i===7)box(-198,7,396,191,mist);
+    }
+    for(let i=0;i<60;i++){
+      at(0,0,1,i*tau/60);
+      line(i%5?"M0-189v6":"M0-190v16",paper,2);pop();
+    }
+    if(f.canted)g.rotate(.09);
+    line("M0-193V-19M0 19V193M-193 0H-19M19 0H193","#191927bb",1.5);
+    dot(0,0,12,"#fff7ba11","#191927bb",1.6);
+    g.restore();pop();
+  }
+
+  // Viewpoint shifts by a boot's width. Distant chimneys barely move.
+  // Only the crockery crosses the field, and it takes the tide with it.
+  function tableware(L,f){
+    const {w,h}=L;
+    const {reveal,turn}=f;
+    const x=w*(.434-.274*go(reveal,0,.39)+.595*go(reveal,.39,1));
+    const y=h*(.242+.021*jump(reveal)+.012*reveal);
+    const R=min(h*.148,w*.093)*(1+.24*reveal);
+    f.plateX=x-R*(.75+sin(turn));f.plateY=y+R*.61;
+    if(reveal<1)disc(x,y,R);
+    if(!reveal)return;
+    const hem=y-R+4;
+    at(0,0);
+    g.globalAlpha*=go(reveal,.06,.56);
+    line(`M-15 ${hem-24}Q${x*.74} ${hem-18} ${x} ${hem}Q${x+(w-x)*.65} ${hem+9} ${w+15} ${hem-13}`,ink,4);
+    line(`M-15 ${hem-26}Q${x*.74} ${hem-20} ${x} ${hem-2}Q${x+(w-x)*.65} ${hem+7} ${w+15} ${hem-15}`,"#d9b280",1.5);
+    // A very small sock, on the same line.
+    at(x-R*1.72,hem-10,.91,-.16+turn*.85);
+    shape("M-17 0H12V31Q8 44 26 45Q38 57 24 68H-8Q-22 66-17 42Z","#d04535",ink,3);
+    line("M-14 10H9M-14 16H9M25 48L18 65",paper,4);
+    box(-5,-10,8,18,gold);pop();
+    at(x,hem,R/100,turn);
+    g.translate(0,96);
+    const c="#235381";
+    dot(0,0,101,grad(0,-96,0,98,"#fffdf1","#f4f4d9","#86b9c6"),ink,4);
+    dot(0,0,94,"#fff4dd88",c,3);
+    dot(0,0,87,"#fff7ea","#76959e",1.6);
+    dot(0,0,69,grad(29,-69,0,65,"#83afb7","#fffceb","#fbf0d0"),c,3);
+    dot(0,0,60,"#fcfae4","#649caf",2);
+    // A small two-funnel tug fired into the glaze.
+    at(0,0,.61);
+    shape("M-41 2H40L24 21H-22Z",c);
+    box(-19,-14,35,19,c);box(-26,-18,43,5,c);
+    box(-10,-35,8,21,c);box(4,-35,8,21,c);
+    line("M-14-7H8","#fff5d7",5);
+    for(let v of [25,33])line(`M-32 ${v}q8-6 16 0t16 0t16 0t16 0`,c,3);
+    pop();
+    line("M-49-67Q-31-85-6-84","#ffffffbe",6);pop();
+    at(x,hem,1,-.13);
+    shape("M-7-19H6L4 18H-7L-3 1Z","#ea9f4b",ink,2.4);
+    dot(0,-1,3,ink);pop();pop();
+  }
+  function tide(L,f){
+    const {w,h,x,X}=L;
+    const c=(x+X)*.5;
+    const y=h*.726,a=f.turn*.66;
+    const ri=random(101);
+    at(c,y,1,a);
+    box(-w,0,2*w,h,grad(0,0,0,h*.4,"#4a7694","#132747","#091631"));
+    line(`M${-w} 0H${w}`,"#f0bca3",2);
+    for(let i=0;i<170;i++){
+      const k=ri()*.56*w-w*.28;
+      box(k,ri()*.4*h,3+ri()*23,ri()*2,abs(k)<ri()*86?"#ffce80a1":"#c1dae45c");
+    }
+    const s=sin(a)*4.1;
+    at(s*48,53,.95);
+    const side=s<0?-1:1;
+    if(abs(s)>.05){
+      at(0,0,side,0,1);
+      const q=min(1,abs(s)*1.45);
+      line(`M31 4q${59*q} ${-36*q} ${43*q} ${22*q}h${14*q}`,ink,6);
+      at(76*q+30*(1-q),24*q,.38*q,-.28);boot(0,0,1,0,1);pop();
+      line("M66 27l-19 6M63 33l-9 3",paper,2);pop();
+    }
+    shape("M-54-6Q5 0 57-10L43 13H-33Z","#782638",ink,4);
+    line("M-49-4Q-5 1 54-8",gold,3);
+    box(-17,-25,38,20,ink);box(-23,-28,48,6,"#fdf2bc");
+    for(let i=-12;i<17;i+=10)box(i,-19,6,8,gold);
+    for(let j of [-34,-22]){
+      box(j,-39,9,31,ink);box(j,-38,9,8,"#e54837");
+      for(let k=0;k<4;k++)dot(j+5-3*k*k,-47-k*5,5+k,"#ffd8cb4a");
+    }
+    line("M-65 13h112m-98 7h35m-62 4h18","#98dfe5",2);
+    pop();pop();
+  }
+  function wire(L,dip,wave,pulses,birds,t,up,f,r){
     const {x,y,X,Y}=L;
     const span=X-x,xx=q=>x+q*span;
     const yy=q=>lerp(y,Y,q)+(L.sag+wave*sin(q*tau*1.5))*jump(q)+
@@ -1033,6 +1418,7 @@ function brush(t){
     let d=`M${x} ${y}`;
     for(let i=1;i<=54;i++)d+=`L${xx(i/54)} ${yy(i/54)}`;
     line(d,ink,6);line(d,"#d48e51",2);
+    if(r.wide)braid(L,xx,yy,f,r);
     for(let i=0;i<=1;i++){
       at(i?X:x,i?Y:y);
       box(-6,-8,12,30,ink);box(-3,-6,5,23,"#956252");
@@ -1288,13 +1674,31 @@ function brush(t){
       }
       halo(1,-11,32,"#ffcb5cb2");star(1,-11,7+4*sin(sec*7),paper);pop();
     }
-    if(k>1){
+    if(k>1&&r.n!==1337){
       const fog=k>3?"#d0c5ff66":"#e3e0f646";
       box(0,h*.48,w,h*.52,grad(0,h*.48,0,h,"#d9d8fc00",fog));
     }
     if(drop&&!local)catchRoof(distantX,distantY,k<4||r.wide?water(h,r.wide):h,age);
-    if(r.nextKey)elevation(L.far,w,Y-10+shake,w-right,h,true,r.lamp);
-    elevation(L.near,0,y+(r.n===404?hit*10:0),left,h,false,r.lamp);
+    if(r.n===101){
+      if(f.company)signal(L,f);
+      tide(L,f);
+      for(const side of [-1,1]){
+        const u=w*(.434+side*.151-.074*f.reveal);
+        stack(u,h*.114,1.36, (h*.726-h*.114+(u-(x+X)*.5)*Math.tan(f.turn*.66))/1.36);
+      }
+    }
+    if(f.company&&r.n!==101)signal(L,f);
+    if(r.n===100){
+      const mid=(X+w)/2,base=Y-9;
+      for(const s of [-1,1])stack(mid+s*(w-X)*.38,h*.113,.76,(base-h*.113)/.76);
+      disc(mid,h*.26,(w-X)*.255);
+      if(r.nextDent)dent(mid+24,h*.26+24);
+    }
+    if(r.n===99){
+      at(X,Y-8);arch(w-X,Y*.77,0);pop();
+    }
+    if(r.next)elevation(L.far,w,Y-10+shake,w-right,h,true,r.lamp);
+    elevation(L.near,0,y+(r.n===404?hit*10:0),left,h,false,r.lamp,r.things.length>0);
     if(r.n===1){
       ladder(b,y+29,h+320);
       for(let i=0;i<2;i++){
@@ -1303,6 +1707,11 @@ function brush(t){
         line("M-9 2h3M1 2h4",blue,1);pop();
       }
     }
+    if(r.n===100){
+      at(0,y);arch(x,y*.91,hit);pop();
+    }
+    if(r.n===101)tableware(L,f);
+    if(r.behind?.wide)lip(L,r,f);
     const floor=perch(L,r,sec);
     // The guest gets the plinth. Make room for the other thing on the
     // coping, so the arrival doesn't make the resident vanish.
@@ -1310,19 +1719,19 @@ function brush(t){
     const shelf=m+.45*(b-m),small=min(.55,(b-m)/267);
     const second=spare&&spare.id===event?.previous;
     const aside=second?go(t,0,.52):1;
-    if(spare&&spare.id!==caught?.id){
+    if(spare&&!(r.n===101&&spare.its_own)&&spare.id!==caught?.id){
       const base=y+6,scale=lerp(1,small,aside);
       at(lerp(m,shelf,aside),lerp(floor,base,aside)-38*jump(aside),scale,.26*jump(aside));
       oval(0,0,58,8,"#130f24b3");
-      thing(spare.key,0,true,0,spare.id);
+      if(r.n===100&&spare.its_own)transit(0);else thing(spare.key,0,true,0,spare.id);
       if(spare.dented)dent(19,-29);
       pop();
     }
     r.floor=floor;
     // Small distant pedestal. Never put the resident back on a bare roof.
     const ft=X+(w-X)*(.49+.235*makeRoom);
-    if(far==="lift")snatch(event.former,ft,Y-10,.78,t,-1);
-    if(r.nextKey&&!drop?.in_view){
+    if(far==="lift"&&visible(event.former))snatch(event.former,ft,Y-10,.78,t,-1);
+    if(r.n!==100&&r.nextKey&&!drop?.in_view){
       if(far==="lift"||far==="drop"){
         const lift=far==="lift";
         const p=sat(t/.66);
@@ -1332,17 +1741,17 @@ function brush(t){
       }
       const aside=lerp(.78,min(.69,(w-X)/236),makeRoom);
       at(ft,Y-10-35*bump,aside*(1-go(flight,.71,1)*.15),-.32*bump);
-      const puff=r.nextKey==="bellows";
-      if(puff){
+      if(r.nextKey==="bellows"){
         const weight=go(flight,.85,.97);
         at(0,0,-1,0,1);thing("bellows",max(echo,weight),true,0,r.farSeed);pop();
         for(const age of f.smoke)breath(-54,-19,age,-1,false);
-      }else thing(r.nextKey,r.nextKey==="piano"?max(echo,go(flight,.78,.98)):echo,false,["dish","serving-dish"].includes(r.nextKey)?go(flight,.78,1):0,r.farSeed);
+      }else if(r.n===99)transit(echo);
+      else thing(r.nextKey,r.nextKey==="piano"?max(echo,go(flight,.78,.98)):echo,false,["dish","serving-dish"].includes(r.nextKey)?go(flight,.78,1):0,r.farSeed);
       if(r.nextDent&&(far!=="dent"||t>=.2))dent(19,-29);
       pop();
       if(far==="lift"||far==="drop")pop();
       if(far==="dent")clang(ft+14,Y-33,t-.2,.68);
-      if(flight<.35&&(!far||t>.7)){
+      if(r.n!==1337&&flight<.35&&(!far||t>.7)){
         const hl=["water-tower","piano"].includes(r.nextKey)?139:83;
         halo(ft+26,Y-hl,22,"#ffeea974");star(ft+26,Y-hl,6+3*sin(sec*4),paper);
       }
@@ -1371,12 +1780,16 @@ function brush(t){
       const landing=beside?X+(w-X)*.26:ft;
       delivery(L,drop,travel,age,local?landing:distantX,local?Y-10+shake:distantY,local?size:.5,drop.in_view?echo:0);
     }
-    if(r.nextKey)pennant(w-15,Y-10+shake,4*sin(sec*3)+12*bump);
+    if(r.nextKey&&![100,1336,1337].includes(r.n))pennant(w-15,Y-10+shake,4*sin(sec*3)+12*bump);
     if(snag){
       const side=event.previous!==snag.id;
       snatch(snag,side?shelf:m,side?y+6:event.floor??floor,side?small:event.wasBare? .95:1,t);
     }
-    if(item){
+    if(r.n===101&&r.things.some(a=>a.its_own&&a.dented)){
+      if(ding?.id===101)clang(f.plateX,f.plateY,t-.2,1);
+      if(ding?.id!==101||t>.2)dent(f.plateX,f.plateY);
+    }
+    if(item&&!(r.n===101&&item.its_own)){
       const held=(r.arrival==="put"||r.arrival==="swapped")&&item.id!=="bare"&&!item.its_own;
       const p=held?go(sec,0,.74):1;
       const silver=["dish","serving-dish"].includes(item.key);
@@ -1389,9 +1802,9 @@ function brush(t){
       at(lerp(b,m,p),lerp(y-60,floor,p)-jump(p)*96,z, .65*jump(p)+.21*ring);
       if(caught?.id===item.id&&t<1.87)g.globalAlpha=0;
       else if(snag&&snag.id===event.previous&&!caught)g.globalAlpha*=go(t,.26,.66);
-      thing(item.key,hit,true,raised,item.id);
+      if(r.n===100&&item.its_own)transit(hit);else thing(item.key,hit,true,raised,item.id);
       if(item.key==="bellows")breath(70,-16,life*.89,1,r.hand?.tags?.includes("cold"));
-      if(item.dented&&(!struck||t>=.2))dent(19,silver?-31-108*raised:-29);
+      if(item.dented&&(!struck||t>=.2))dent(19,r.n===100&&item.its_own?-108:silver?-31-108*raised:-29);
       // A carried object strikes with its own material.
       if(hit>.12 && r.hand){
         const kind=r.hand.tags?.[0];
@@ -1415,7 +1828,7 @@ function brush(t){
         if(q)shine(m,floor-62,1.7*q);
       }
     }
-    if(r.nextKey)wire(L,dip,wave+shake*1.4+impulse*sin(t*28)*20,pulses,r.birds,sec,min(1,rise*2+echo*.6+bump*2+impulse));
+    if(r.next)wire(L,dip,wave+shake*1.4+impulse*sin(t*28)*20,pulses,r.birds,sec,min(1,rise*2+echo*.6+bump*2+impulse),f,r);
     if(r.ice>0){
       if(r.wide){
         for(let i=0;i<27;i++){
@@ -1432,6 +1845,8 @@ function brush(t){
     if(stop)skipStone(L,skid);
     // A held stride loads the middle of the wire. The boots leave
     // separately, keep their own angular momentum and don't land in unison.
+    const rolled=r.arrival==="rolled";
+    if(rolled&&!step&&!f.sprint&&!f.kick)rollIn(L,sec);
     const impact=r.arrival==="landed"||r.arrival==="short"||r.arrival==="cross"||r.arrival==="fell";
     for(let i=0;i<2;i++){
       const side=i*2-1;
@@ -1440,6 +1855,18 @@ function brush(t){
         const t=go(sec-i*.14,.17,1.46);
         px+=side*6*sin(t*tau*2);
         py+=340*(1-t)-25*abs(sin(3*Math.PI*t));angle=side*.21*sin(t*15);
+      }else if(r.arrival==="stamped"&&sec<1.12){
+        const t=sec-i*.19;
+        const p=jump(t/.34),press=jump((t-.34)/.27);
+        py-=p*62-press*6;angle=p*-.28+press*.17;squash-=press*.28;
+      }else if(rolled&&sec<1.68){
+        const run=go(sec,.06+(1-i)*.09,.89+(1-i)*.09);
+        const hop=jump((sec-1.01-i*.09)/.4);
+        const lift=abs(sin(2*Math.PI*run));
+        px=lerp(-84,px,run);
+        py+=76*(1-run)**2-lift*34-hop*43;
+        angle=lift*(i?.31:-.32)+side*hop*.26;
+        squash-=.22*jump((sec-.89)/.27);
       }else if(impact&&sec<1.75){
         const travel=r.arrival==="fell"?1.02:.63;
         const a=sat((sec-.19*i)/travel);
@@ -1459,6 +1886,10 @@ function brush(t){
         py-=abs(angle)*(i?24:32)+jump((t-1.36)/.45)*20;
         if(!i)py-=23*lurch;
       }else if(hit>0)py-=hit*(i?10:5);
+      if(r.n===101&&f.reveal){
+        const shift=ramp(f.reveal,i?.39:0,i?1:.56);
+        px-=38*shift;py-=jump(shift)*25;
+      }
       if(step>0||flight>0){
         const p=step;
         const centre=lerp(x,X,.5), base=lerp(y,Y,.5)+L.sag+dip;
@@ -1477,7 +1908,15 @@ function brush(t){
       }
       const speed=abs(f.sprint),dir=f.sprint<0?-1:1;
       const stride=go(speed,.14,1),flurry=sin(stride*15+i*Math.PI);
-      if(speed&&dir===1&&r.wide){
+      if(speed&&dir===1&&r.next?.carpet&&!r.hand?.tags?.includes("heavy")){
+        // The take-off ends on the wire. Only the landing knows whether
+        // a carpet was actually used or someone beat us to it.
+        const q=go(speed,.1,1),p=.72*q;
+        const bound=abs(sin(q*9+i*Math.PI*.5));
+        px=lerp(b+side*24,lerp(x,X,p),q)+side*19*q;
+        py=lerp(y,lerp(y,Y,p)+L.sag*jump(p),q)-jump(q)*bound*42-q**6*52;
+        angle=.45*sin(q*9+i*Math.PI)*jump(q)-.2*q;
+      }else if(speed&&dir===1&&r.wide){
         // Wait for the landing page to say if the run cleared the gap.
         const p=go(speed,.25,.99),spring=jump(speed/.43);
         px=lerp(px,x-(i?16:74),p)-8*spring;
@@ -1542,12 +1981,38 @@ function brush(t){
     }
     if(f.kick>=.20)volley(L,r.hand.key,f.kick);
     if(reveal>0)shine(b,y-74,2.6*reveal);
+    if(r.n===100&&item?.its_own&&!step&&!f.sprint&&!f.kick)through(L,{...f,canted:item.dented||r.hand?.tags?.includes("heavy")});
     pop();
   }
   return Object.assign(paint,{thing,dent});
 }
 
 const skin=`
+#roof :is(.r-wave,.r-tilt,.r-stamp){
+ position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;min-height:38px;
+ margin:0;padding:.45em .8em;border:1px solid #ffca78;border-radius:4px;
+ background:#7c1d37;color:#ffefbc;box-shadow:0 2px 0 1px #180f24;
+ cursor:pointer;font:bold clamp(.74rem,2.1vw,.85rem)/1.15 var(--mono);touch-action:manipulation}
+#roof :is(.r-tilt,.r-stamp){bottom:2.6%;left:50%;transform:translateX(-50%)}
+#roof .r-tilt{background:#23486a;border-color:#ceeeff;color:#fff5da}
+#roof .r-wave{right:2%;top:3%;background:#211f3a;gap:.46em;color:#ffe7a6}
+#roof .r-sky100 .r-wave{right:40%}
+#roof .r-sky101 .r-wave{right:auto;left:2%}
+#roof .r-sky101 .r-tilt{left:38%}
+#roof .r-sky101 .r-moon{top:8%;left:32.5%;width:22%;bottom:59%;padding:0;border-radius:50%}
+#roof .r-sky101 .r-moon.r-pegged{left:61%;width:25%;top:6%;bottom:56%}
+#roof .r-moon span{display:none}
+#roof .r-wave::before{content:"";width:.83em;height:1.13em;
+ background:linear-gradient(transparent 38%,#513344 38% 50%,transparent 50%),
+ linear-gradient(to right,#ffe7a6 43%,#513344 43% 57%,#ffe7a6 57%);
+ box-shadow:0 0 8px #ffad53;border-radius:.4em .4em 0 0}
+#roof .r-wave[aria-disabled]{background:#40374d;cursor:default}
+#roof .r-wave[aria-disabled]::before{background:#413156;outline:1px solid #faae62;box-shadow:none}
+#roof :is(.r-tilt,.r-stamp,.r-wave):is(:hover,:focus-visible){
+ outline:2px solid white;outline-offset:2px;background:#452440}
+#roof :is(.r-wave,.r-tilt,.r-stamp)[hidden]{display:none}
+.y2k #roof :is(.r-wave,.r-tilt,.r-stamp){filter:grayscale(1) sepia(1) saturate(2.4) hue-rotate(84deg)}
+
 #roof.r-window{position:relative;isolation:isolate;margin:0 0 .9rem;border-radius:5px;
  box-shadow:0 1px 0 #081128,0 4px 13px #10122524;background:#101830;color:#feebc5;
  overflow:hidden;overflow-anchor:none}
@@ -1703,16 +2168,19 @@ function difference(old,fresh,selected){
   const gone=t=>!after(t.id)&&(t.its_own||!fresh.more&&!t.hung);
   const left=old.here.find(t=>t.id===selected&&gone(t))||old.here.find(gone);
   const a=old.next,b=fresh.next;
+  const roll=(a,b)=>Number(!!b?.carpet)-Number(!!a?.carpet);
+  const ahead=roll(a,b),behind=roll(old.back,fresh.back);
   const change=a&&b&&(a.key!==b.key||a.id!=null&&b.id!=null&&a.id!==b.id);
   // If the neighbour's own thing has gone, what is revealed underneath
   // might already have been there. Show it uncovered, never a second toss.
-  const far=change?(b.bare||a.id===b.number?"lift":"drop"):b?.dented&&!a?.dented?"dent":null;
-  return {arrived,dented,left,far,former:a,wasBare:old.bare};
+  const far=change?(b.bare||!visible(b)||a.id===b.number?"lift":"drop"):b?.dented&&!a?.dented?"dent":null;
+  return {arrived,dented,left,far,ahead,behind,former:a,wasBare:old.bare};
 }
 
 function signature(d){
   const item=o=>o&&[o.id,o.key,!!o.dented];
-  return JSON.stringify([d.here.map(item),item(d.next),d.stripped?.key,!!d.bare,!!d.more,item(d.hand),d.just]);
+  const cloth=s=>s&&[s.carpet,s.pinned];
+  return JSON.stringify([cloth(d.back),cloth(d.next),d.here.map(item),item(d.next),d.stripped?.key,!!d.bare,!!d.more,item(d.hand),d.just]);
 }
 
 function read(host,data){
@@ -1748,6 +2216,9 @@ function read(host,data){
   return {people,carrier,exit,elsewhere:other?Number(other.pathname.split("/").pop()):null};
 }
 
+// Roof 1337 has no native thing. Its empty glimpse can supply an
+// unused trace key, but only an actual object has an ID here.
+const visible=next=>next?.empty||next?.number===1337&&next.id==null?null:next?.key;
 function street(el){
   let data=JSON.parse(el.dataset.roof);
   const host=el.closest(".prose")||el.parentElement;
@@ -1759,7 +2230,7 @@ function street(el){
     n,seed:data.seed,district:data.district,wide:data.next?.wide===true,
     thrown:data.just==="threw"?data.thrown:null,
     hand:data.hand,bare:data.bare,things:people,index:0,
-    nextDent:data.next?.dented,nextKey:data.next?.key,farSeed:data.next?.seed??0,
+    nextDent:data.next?.dented,nextKey:visible(data.next),next:data.next,behind:data.back,farSeed:data.next?.seed??0,
     lamp:data.lamp,ice:0,birds:[],arrival:data.just||(n===1?"climb":"cross"),
     returning:data.just==="landed"&&Number(/\/roof\/(\d+)/.exec(document.referrer)?.[1])>n,
     lost:data.lost?.on===n?null:data.lost?.key
@@ -1773,7 +2244,8 @@ function street(el){
   const back=document.createElement("canvas");
   const paint=brush(tools(g));
   const scene=document.createElement("div");
-  scene.setAttribute("aria-hidden","true");
+  canvas.setAttribute("aria-hidden","true");
+  if(n===100||n===101)scene.className="r-sky"+n;
   const said=document.createElement("span");
   said.className="r-said";said.setAttribute("role","status");
   // The two targets over the picture are mouse and touch aliases.
@@ -1781,7 +2253,7 @@ function street(el){
   function target(where,submit=false){
     const a=document.createElement(submit?"button":"a");
     if(submit)a.type="button";
-    a.tabIndex=-1;a.className="r-press "+where;
+    a.setAttribute("aria-hidden","true");a.tabIndex=-1;a.className="r-press "+where;
     a.append(document.createElement("span"));
     return a;
   }
@@ -1800,6 +2272,68 @@ function street(el){
     node.type="button";node.className=name;node.textContent=label;
     return node;
   }
+  // A direct tap on the disc must never start a crossing underneath it.
+  const moon=target("r-moon",true);
+  moon.onclick=e=>{
+    if(tilt.hidden)play(e,people.findIndex(o=>o.its_own));
+    else tilt.click();
+  };
+  const stamp=control("r-stamp","Stamp");
+  const tilt=control("r-tilt","Tilt");
+  const waveTo=control("r-wave","Wave");
+  const answer=document.createElement("span");
+  answer.className="r-notice";answer.setAttribute("role","status");
+  waveTo.hidden=tilt.hidden=stamp.hidden=true;
+  let company=false,waved=-10,rest,opened=-10,lean=0,tipped=-10,was=0;
+  const angle=t=>lerp(was,lean,go(t-tipped,0,.61));
+  function sidestep(){
+    opened=now();
+    lean=.28;
+    was=0;tipped=opened+.92;
+    tilt.hidden=false;
+    tilt.setAttribute("aria-pressed","false");
+    moon.classList.add("r-pegged");
+  }
+  tilt.onclick=()=>{
+    if(walk||dash||sending)return;
+    was=angle(now());tipped=now();lean=-lean;
+    tilt.setAttribute("aria-pressed",String(lean<0));
+    wake();
+  };
+  function companyOf(others){
+    company=others;
+    if(!others){
+      if(document.activeElement===waveTo){
+        el.tabIndex=-1;el.focus({preventScroll:true});
+      }
+      waved=-10;answer.textContent="";
+    }
+    waveTo.hidden=!others;
+    wake();
+  }
+  waveTo.onclick=()=>{
+    if(!company||waveTo.hasAttribute("aria-disabled"))return;
+    waveTo.setAttribute("aria-disabled","true");
+    document.dispatchEvent(new Event("live:wave"));
+    answer.textContent="You wave.";
+    clearTimeout(rest);
+    rest=setTimeout(()=>{
+      waveTo.removeAttribute("aria-disabled");
+      if(answer.textContent==="You wave.")answer.textContent="";
+    },3100);
+  };
+  document.addEventListener("live:waved",()=>{
+    if(!company||now()-waved<1.55)return;
+    waved=now();
+    answer.textContent="A window blinks twice.";
+    wake();
+    // Reduced motion gets one still gleam, then a single redraw.
+    setTimeout(()=>{
+      if(now()-waved<1.55)return;
+      if(answer.textContent==="A window blinks twice.")answer.textContent="";
+      if(reduce.matches)wake();
+    },1650);
+  });
   function arrange(){
     if(n!==1||!rail.isConnected)return;
     // Read the grid that CSS already laid out. Fill only the unused hooks.
@@ -1878,7 +2412,8 @@ function street(el){
     far=target("r-away",!!carrier);
     if(exit&&!carrier)far.href=exit.href;
     far.hidden=!exit;far.firstChild.textContent="Cross →";
-    scene.replaceChildren(canvas,button,far);
+    scene.replaceChildren(canvas,button,far,stamp,tilt,waveTo);
+    if(n===101)scene.append(moon);
     hung.length=0;rail.replaceChildren();
     bar.replaceChildren();
     if(n===1)hooks();
@@ -1921,6 +2456,9 @@ function street(el){
       const url=new URL(f.action);
       return f.method==="post"&&url.origin===location.origin;
     });
+    const pin=original("stamp");
+    stamp.hidden=!pin;
+    stamp.onclick=pin?()=>{if(!walk&&!dash&&!sending)pin.click();}:null;
     legs("runback",-1,"← Run back");
     if(n===1&&data.hand){
       const source=original("put");
@@ -2075,7 +2613,9 @@ function street(el){
       }
       if(age>=2||quiet)surprise=null;
     }
-    paint(L,r,{surprise,kick,sprint:dash?dash.dir*progress:0,sec,life,blast,dip:load*dip,wave,back,echo,hit,flight,charge,step,pulses,smoke,paused:quiet});
+    const reveal=opened<0?0:quiet?1:go(t-opened,.04,1.15);
+    const turn=quiet?lean:angle(t)+.12*jump((t-tipped)/1.4)*sin(13*(t-tipped))*reveal;
+    paint(L,r,{company,wide:r.wide,greeting:t-waved,reveal,turn,surprise,kick,sprint:dash?dash.dir*progress:0,sec,life,blast,dip:load*dip,wave,back,echo,hit,flight,charge,step,pulses,smoke,paused:quiet});
     // Idle after a few seconds. No perpetual animation or sound loop.
     if(!quiet&&active&&!document.hidden&&(t<until||w||dash))schedule();
   }
@@ -2112,6 +2652,7 @@ function street(el){
   }
   function knock(i){
     const changed=r.index!==i;
+    if(n===101&&people[i].its_own)sidestep();
     choose(i);
     if(reduce.matches)staticPose=changed||!staticPose;
     else{
@@ -2127,9 +2668,11 @@ function street(el){
       void rail.offsetWidth;
       rail.classList.add("r-knock");
     }
+    if(n===100)until=max(until,now()+3.12);
     surprise=null;played=now();sound.hit(r.things[i].key,false);
     wake();
   }
+  let revealTimer;
   function play(e,i){
     const a=r.things[i];
     if(!plain(e)||!a||!a.does)return;
@@ -2137,6 +2680,11 @@ function street(el){
     if(walk||dash||sending)return;
     sound.arm();
     knock(i);
+    clearTimeout(revealTimer);
+    if(n===101&&a.its_own&&!reduce.matches){
+      said.style.visibility="hidden";
+      revealTimer=setTimeout(()=>{said.style.visibility="";},860);
+    }else said.style.visibility="";
     said.textContent=a.does;
     const bounds=el.getBoundingClientRect();
     if(bounds.bottom<32||bounds.top>innerHeight)el.scrollIntoView({block:"center"});
@@ -2221,19 +2769,20 @@ function street(el){
     if(!e.defaultPrevented&&(walk||dash))reset();
   });
   window.addEventListener("pagehide",()=>{
-    away=true;reading?.abort();waiting=null;dirty=false;
+    companyOf(false);away=true;reading?.abort();waiting=null;dirty=false;
     walk=null;dash=null;cancelAnimationFrame(frame);frame=0;
   });
   window.addEventListener("pageshow",e=>{if(e.persisted){away=false;sending=false;reset();if(Date.now()>wetUntil)r.ice=0;}});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)wake();});
   document.addEventListener("live:here",e=>{
+    companyOf(e.detail?.n>0);
     const ys=e.detail?.ys;
-    if(!Array.isArray(ys))return;
+    if(!Array.isArray(ys)||!company){r.birds=[];return;}
     const flock=ys.filter(y=>Number.isFinite(y)&&y>=0&&y<=1).slice(0,10).sort((a,b)=>a-b);
     r.birds=flock.map((y,i)=>lerp(y,(i+.5)/flock.length,min(1,.16*flock.length)));
     wake();
   });
-  document.addEventListener("live:disconnect",()=>{r.birds=[];wake();});
+  document.addEventListener("live:disconnect",()=>{r.birds=[];companyOf(false);});
   document.addEventListener("live:ice",e=>ice(e.detail?.ages));
   reduce.addEventListener("change",()=>{
     if(reduce.matches)surprise=null;
@@ -2267,18 +2816,19 @@ function street(el){
     const was=inside?focused.getBoundingClientRect().top:0;
 
     // Match the compact HTML snapshot without copying any action URLs.
-    const {here,bare,more,just,hand,next,stripped}=q;
+    const {here,bare,more,just,hand,next,back,stripped}=q;
     data={...data,here:here.map(({id,from,key,verb,dented,its_own,hung,does})=>
       ({id,from,key,verb,dented,its_own,hung,does})),bare,more,just,lost:q.lost,thrown:null,
       hand:hand&&{id:hand.id,key:hand.key,tags:hand.tags},
-      next:next&&{number:next.number,id:next.id,dented:next.dented,key:next.key,seed:next.seed,wide:next.wide},
+      back:back&&{number:back.number,wide:back.wide,carpet:back.carpet,pinned:back.pinned},
+      next:next&&{number:next.number,id:next.id,dented:next.dented,key:next.key,seed:next.seed,wide:next.wide,empty:next.empty,carpet:next.carpet,pinned:next.pinned},
       stripped:stripped&&{key:stripped.key,verb:stripped.verb,does:stripped.does}};
     el.dataset.roof=JSON.stringify(data);
     while(el.nextSibling)el.nextSibling.remove();
     host.append(words);
     ({carrier,exit,people,elsewhere}=fresh);
     Object.assign(r,{things:people,arrival:"",hand,bare,lost:null,thrown:null,
-      nextKey:next?.key,nextDent:next?.dented});
+      nextKey:visible(next),next:data.next,behind:data.back,nextDent:next?.dented});
     zero=now()-6;played=-99;pulse=[];staticPose=false;
     said.textContent="";
     rig(pick);
@@ -2295,7 +2845,8 @@ function street(el){
     // Announce the new close-up in the words of the page. A ping
     // alone says nothing about who came or what they did.
     notice.textContent=chosen?.revealed||(change.left?q.stripped?.revealed||q.here[0]?.revealed||"":
-      change.far?next.distant:"");
+      change.far?next.distant:change.ahead||change.behind?
+        (change.ahead?next.carpet:back.carpet)?"The carpet lies flat.":"The carpet curls back.":"");
     surprise=null;
     if(!reduce.matches&&active&&!document.hidden){
       surprise={...change,previous:current,floor:r.floor,start:now()};
@@ -2340,7 +2891,7 @@ function street(el){
   el.replaceChildren(scene);
   if(n===1)el.append(rail);
   if(bar.querySelector("button:not([hidden])"))el.append(bar);
-  el.append(said,notice);
+  el.append(said,notice,answer);
   el.classList.add("r-window");arrange();
   const ages=document.querySelector(".fog[data-ages]")?.dataset.ages;
   if(ages)ice(ages.split(",").map(Number));
