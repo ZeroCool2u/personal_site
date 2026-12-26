@@ -39,8 +39,9 @@ pub struct Said {
     pub meaning: String,
     /// The recording's file, under `/llm/audio/`.
     pub media: String,
-    /// How likely the model thought it, from 0 to 1.
-    pub chance: f64,
+    /// Its share of the model's preference across every recording, from 0 to 1. It is not
+    /// the chance that the answer is right.
+    pub share: f64,
 }
 
 std::thread_local! {
@@ -102,7 +103,7 @@ pub fn ask(question: &str, lamp: Option<bool>, ice_g: f64, soap: bool, clock: f3
             // Soap needs fog to sit on; the model is told what there actually is.
             soap: state.effective_soap().as_str(),
             clock: state.clock.as_str(),
-            ranked: ranked.into_iter().map(|r| Said { channel: r.channel, meaning: r.meaning, media: r.media, chance: r.prob }).collect(),
+            ranked: ranked.into_iter().map(|r| Said { channel: r.channel, meaning: r.meaning, media: r.media, share: r.prob }).collect(),
         })
     })
 }
@@ -178,9 +179,9 @@ mod tests {
         assert!(!ask("Hello!", None, 0.0, false, 1.0).unwrap().defaulted);
         assert_eq!(reply.ranked.iter().map(|r| r.channel).collect::<Vec<_>>(), [112, 34, 109, 5, 63]);
         assert_eq!(reply.ranked[0].meaning, "We are still here.");
-        assert!(reply.ranked[0].media.starts_with("theboard_") && reply.ranked[0].chance > 0.5);
-        let sum: f64 = reply.ranked.iter().map(|r| r.chance).sum();
-        assert!(sum <= 1.0 + 1e-9, "five of 121 chances cannot come to more than all of them");
+        assert!(reply.ranked[0].media.starts_with("theboard_") && reply.ranked[0].share > 0.5);
+        let sum: f64 = reply.ranked.iter().map(|r| r.share).sum();
+        assert!(sum <= 1.0 + 1e-9, "five of 121 shares cannot come to more than all of them");
         assert_eq!(ask("   ", None, 0.0, false, 1.0).unwrap(), reply, "blank is nothing typed");
     }
 

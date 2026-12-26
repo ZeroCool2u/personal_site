@@ -819,7 +819,9 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
     let asked: String = reply.question.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let first = &reply.ranked[0];
     let recording = |media: &str| format!("{}/llm/audio/{media}", v.ctx.origin);
-    let percent = |chance: f64| format!("{:.1}%", chance * 100.0);
+    // A share of the model's preference across every recording. It is not the chance that
+    // the answer is right.
+    let percent = |share: f64| format!("{:.1}%", share * 100.0);
     let doc = Doc::new("The Relay", "/relay")
         .para(if reply.defaulted {
             format!("You sent no question, so the Relay was asked what an empty box asks when Send is pressed: {asked}")
@@ -828,10 +830,10 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
         })
         .para(format!("The Relay answered: {}", first.meaning))
         .para(format!(
-            "That is channel {} of {}, and the model put a {} chance on it. Before it answered it was told that the lamp is {}, that {}, that there is {}, and that the processor is {}.",
+            "That is channel {} of {}, and it took {} of the model's preference across all of them. Before it answered it was told that the lamp is {}, that {}, that there is {}, and that the processor is {}.",
             first.channel,
             site_core::relay::LINES,
-            percent(first.chance),
+            percent(first.share),
             reply.lamp,
             match reply.fog {
                 "clear" => "the air is clear",
@@ -850,7 +852,7 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
             reply
                 .ranked
                 .iter()
-                .map(|r| Link::new(r.meaning.clone(), recording(&r.media), format!("channel {}, {}", r.channel, percent(r.chance))))
+                .map(|r| Link::new(r.meaning.clone(), recording(&r.media), format!("channel {}, {}", r.channel, percent(r.share))))
                 .collect(),
         )
         .para("It is the same model a browser runs on this site, so it answers in one of its recorded lines and nothing else. Your question was answered and not kept.")
@@ -860,9 +862,9 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
         out["relay"] = serde_json::json!({
             "question": asked,
             "given": !reply.defaulted,
-            "answer": { "channel": first.channel, "meaning": first.meaning, "recording": recording(&first.media), "chance": first.chance },
+            "answer": { "channel": first.channel, "meaning": first.meaning, "recording": recording(&first.media), "share": first.share },
             "next": reply.ranked.iter().skip(1).map(|r| serde_json::json!({
-                "channel": r.channel, "meaning": r.meaning, "recording": recording(&r.media), "chance": r.chance,
+                "channel": r.channel, "meaning": r.meaning, "recording": recording(&r.media), "share": r.share,
             })).collect::<Vec<_>>(),
             "told": { "lamp": reply.lamp, "fog": reply.fog, "soap": reply.soap, "clock": reply.clock },
         });

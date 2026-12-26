@@ -15,4 +15,4 @@ order = 3
 
 {{live:fog}}
 
-[THEO] It is unfinished. Sentences in its free voice can be odd, and it gives very short questions the same answer more often than it should.
+[THEO] This is as far as a model this small goes. Sentences in its free voice can still be odd. It answers each question on its own, without remembering what it said a moment ago, and it knows 512 words.
