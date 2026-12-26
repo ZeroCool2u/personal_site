@@ -78,7 +78,7 @@ impl Room {
     /// which, so that a thing a stranger throws lands in front of whoever is standing there,
     /// and not only for whoever next loads the page.
     fn tell_roofs(&self, list: &str) {
-        let ns: Vec<u64> = list.split(',').filter_map(|n| n.parse().ok()).take(4).collect();
+        let ns: Vec<u64> = list.split(',').filter_map(|n| n.parse().ok()).take(site_core::roof::TOLD).collect();
         if ns.is_empty() {
             return;
         }

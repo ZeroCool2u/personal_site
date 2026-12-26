@@ -131,15 +131,21 @@ async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Res
     if n < roof::TOP {
         steps.push(query!(&db, &lying("1"), there, stale)?);
     }
-    // And the carpets: one across the gap ahead, one across the gap just crossed.
-    steps.push(query!(&db, "SELECT gap, down, times FROM roof_carpets WHERE gap IN (?1, ?2)", here, number(n.saturating_sub(1)))?);
+    // And the carpets, where there is a wide gap for one: across the gap ahead, and across
+    // the gap just crossed.
+    let carpeted = roof::wide(n) || (n > 1 && roof::wide(n - 1));
+    if carpeted {
+        steps.push(query!(&db, "SELECT gap, down, times FROM roof_carpets WHERE gap IN (?1, ?2)", here, number(n.saturating_sub(1)))?);
+    }
     let answers = db.batch(steps).await?;
-    let (carpets, lines) = answers.split_last().ok_or_else(|| Error::RustError("the record gave no answer".into()))?;
+    let (lines, laid) = match answers.split_last() {
+        Some((carpets, lines)) if carpeted => (lines, carpets.results::<Laid>()?),
+        _ => (answers.as_slice(), Vec::new()),
+    };
     let mut rows = Vec::new();
     for answer in lines {
         rows.extend(answer.results::<Raw>()?.into_iter().map(Row::from));
     }
-    let laid = carpets.results::<Laid>()?;
     let across = |gap: u64| {
         laid.iter().find(|l| gap > 0 && whole(l.gap) == gap).map_or_else(roof::Carpet::default, |l| roof::Carpet {
             down: l.down > 0.0,
@@ -529,40 +535,54 @@ impl Done {
     }
 }
 
-/// Where a run from roof `n` comes to, given what is carried, with the carpets it rides
-/// over taken up as it goes. A carpet carries one runner: each is removed by the run that
-/// uses it, and if somebody else has just used one, this run stops at that lip like any
-/// other. Says whether any carpet was ridden, and which gaps lost theirs.
-async fn ride(env: &Env, n: u64, grams: f64, carrying: Option<&roof::Thing>, back: bool) -> Result<(Outcome, Vec<u64>)> {
-    let (first, wanted) = roof::run_over(n, grams, carrying, back, &[]);
-    // Only a dry run on, that has met a wide gap, has any use for a carpet.
-    if !matches!(first, Outcome::Stops(_)) || !wanted.is_empty() {
-        return Ok((first, Vec::new()));
+/// Roll up the carpets a dry run from roof `n` rides over, in one transaction, and say which.
+/// A carpet carries one runner: each is taken up by the run that uses it, and a runner who
+/// finds that somebody else has just used one stops at that lip like any other. Only carpets
+/// the run can reach are touched: one that lies past a gap with no carpet stays down.
+///
+/// When something is carried, the stride was read from what is in hand. So every statement
+/// names that ticket, that roof and that thing, and if the hand has lost it in between, no
+/// carpet moves.
+async fn ride(env: &Env, n: u64, grams: f64, held: Option<(&str, &Row)>, back: bool) -> Result<Vec<u64>> {
+    let lips = roof::lips(n, grams, held.map(|(_, row)| row.thing()), back);
+    if lips.is_empty() {
+        return Ok(Vec::new());
     }
     let db = db(env).await?;
-    let far = n.saturating_add(roof::reach(grams)).min(roof::TOP);
-    let pinned: Vec<u64> =
-        query!(&db, "SELECT gap FROM roof_carpets WHERE gap >= ?1 AND gap < ?2 AND down = 1 ORDER BY gap", number(n), number(far))?
-            .all()
-            .await?
-            .results::<Gap>()?
-            .into_iter()
-            .map(|g| whole(g.gap))
-            .collect();
-    let (_, would_ride) = roof::run_over(n, grams, carrying, back, &pinned);
-    let mut ridden = Vec::new();
-    for gap in would_ride {
-        // The carpet rolls up; the line stays, and with it how many times one has been pinned here.
-        let taken = query!(&db, "UPDATE roof_carpets SET down = 0 WHERE gap = ?1 AND down = 1 RETURNING gap", number(gap))?
-            .all()
-            .await?
-            .results::<Gap>()?;
-        if taken.is_empty() {
-            break;
-        }
-        ridden.push(gap);
+    let mut steps: Vec<D1PreparedStatement> = Vec::new();
+    if held.is_some() {
+        steps.extend(let_go(&db, now_ms())?);
     }
-    Ok((roof::run_over(n, grams, carrying, back, &ridden).0, ridden))
+    let before = steps.len();
+    // Furthest first. Each statement asks whether every nearer carpet is down, and when it
+    // asks, the nearer ones have not been rolled up yet. The gaps are numbers worked out here,
+    // never anything a visitor sent.
+    for (i, lip) in lips.iter().enumerate().rev() {
+        let nearer = lips[..i].iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
+        let reachable = if i == 0 {
+            String::new()
+        } else {
+            format!(" AND (SELECT count(*) FROM roof_carpets WHERE gap IN ({nearer}) AND down = 1) = {i}")
+        };
+        let roll = format!("UPDATE roof_carpets SET down = 0 WHERE gap = {lip} AND down = 1{reachable}");
+        steps.push(match held {
+            Some((ticket, row)) => query!(
+                &db,
+                &format!("{roll} AND EXISTS (SELECT 1 FROM roof_things WHERE hand = ?1 AND roof = ?2 AND origin = ?3) RETURNING gap"),
+                ticket,
+                number(n),
+                number(row.origin)
+            )?,
+            None => db.prepare(format!("{roll} RETURNING gap")),
+        });
+    }
+    let answers = db.batch(steps).await?;
+    let mut ridden = Vec::new();
+    for answer in answers.iter().skip(before) {
+        ridden.extend(answer.results::<Gap>()?.into_iter().map(|g| whole(g.gap)));
+    }
+    ridden.sort_unstable();
+    Ok(ridden)
 }
 
 /// A run, on or back. What is carried decides it, so that is read first; then whatever is
@@ -574,7 +594,8 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
         None => None,
     };
     let carrying = held.as_ref().map(Row::thing);
-    let (outcome, ridden) = ride(env, n, grams, carrying, back).await?;
+    let ridden = ride(env, n, grams, ticket.zip(held.as_ref()), back).await?;
+    let outcome = roof::run_over(n, grams, carrying, back, &ridden).0;
     // The gaps whose carpets rolled up, and the roofs either side of each.
     let rolled: Vec<u64> = ridden.iter().flat_map(|gap| [*gap, gap + 1]).collect();
     // What the page says on arriving: nowhere, over a carpet (which the runner should know
@@ -590,11 +611,12 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
         Outcome::Lands(to) | Outcome::Falls(to) => (to, false),
     };
     // Empty boots, or boots that find what they held has left their hand between the look
-    // and the leap: the page they land on says what became of it.
+    // and the leap: the page they land on says what became of it. A carpet that rolled up
+    // is said either way, because it did.
     let unburdened = |keep: bool| Done {
         roof: to,
         hand: ticket.map(str::to_string),
-        just: Some(arrival(to, stopped)).filter(|j| keep || *j == Just::Balked),
+        just: Some(arrival(to, stopped)).filter(|j| keep || matches!(j, Just::Balked | Just::Rolled)),
         changed: !ridden.is_empty(),
         also: rolled.clone(),
     };
@@ -808,7 +830,15 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
     if pointless {
         return go(v, n, ticket, None);
     }
-    if !room_for(env, what, max).await {
+    // Empty boots on a run change nothing, unless the run meets a wide gap dry, where it may
+    // roll up a carpet. A step that only reads is not held to the limit on steps that write.
+    let only_reads = ticket.is_none()
+        && match step {
+            Step::Run => roof::lips(n, v.ctx.fog.grams(), None, false).is_empty(),
+            Step::RunBack => true,
+            _ => false,
+        };
+    if !only_reads && !room_for(env, what, max).await {
         return go(v, n, ticket, Some(Just::Busy));
     }
     match carry_out(v, env, n, step, ticket, thing).await {
@@ -827,7 +857,7 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
                 touched.extend(done.also.iter().copied());
                 touched.sort_unstable();
                 touched.dedup();
-                touched.truncate(4);
+                touched.truncate(roof::TOLD);
                 crate::room::roofs_changed(env, &touched).await;
             }
             go(v, done.roof, done.hand.as_deref(), done.just)

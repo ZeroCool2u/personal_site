@@ -608,25 +608,41 @@ pub fn run(from: u64, grams: f64, carrying: Option<&Thing>, back: bool) -> Outco
     run_over(from, grams, carrying, back, &[]).0
 }
 
+/// How far a run goes in one stride: its whole reach with empty boots, half carrying. `None`
+/// carrying something heavy, which goes nowhere.
+fn stride(grams: f64, carrying: Option<&Thing>) -> Option<u64> {
+    match carrying {
+        Some(thing) if thing.is("heavy") => None,
+        Some(_) => Some(reach(grams) / 2),
+        None => Some(reach(grams)),
+    }
+}
+
+/// The wide gaps a dry run on from `from` meets within its stride, nearest first: the ones a
+/// carpet could carry it over. None when the run has no use for a carpet: with ice in the
+/// pot, on the way back, or carrying something heavy.
+#[must_use]
+pub fn lips(from: u64, grams: f64, carrying: Option<&Thing>, back: bool) -> Vec<u64> {
+    match stride(grams, carrying) {
+        Some(stride) if !back && !clears_wide(grams) => (from..from.saturating_add(stride).min(TOP)).filter(|n| wide(*n)).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The same run, given the wide gaps that have a carpet across them. It says which of those
 /// carpets the run rode over: each carries one runner and rolls up behind them. A run with
 /// ice in the pot clears a wide gap by itself and leaves the carpet for somebody who needs it.
 #[must_use]
 pub fn run_over(from: u64, grams: f64, carrying: Option<&Thing>, back: bool, carpets: &[u64]) -> (Outcome, Vec<u64>) {
-    let stride = match carrying {
-        Some(thing) if thing.is("heavy") => return (Outcome::Falls(fall_to(from)), Vec::new()),
-        Some(_) => reach(grams) / 2,
-        None => reach(grams),
+    let Some(stride) = stride(grams, carrying) else {
+        return (Outcome::Falls(fall_to(from)), Vec::new());
     };
     if back {
         return (Outcome::Lands(back_to(from)), Vec::new());
     }
     let far = from.saturating_add(stride).min(TOP);
-    if clears_wide(grams) {
-        return (Outcome::Lands(far), Vec::new());
-    }
     let mut ridden = Vec::new();
-    for lip in (from..far).filter(|n| wide(*n)) {
+    for lip in lips(from, grams, carrying, back) {
         if carpets.contains(&lip) {
             ridden.push(lip);
         } else {
@@ -748,14 +764,17 @@ pub struct Lying {
 pub enum Glimpse {
     /// A thing, by the roof it began on.
     Thing(u64),
+    /// Its own thing is gone and nobody has left another.
     Bare,
+    /// Nothing began there and nobody has left anything.
+    Empty,
 }
 
 impl Glimpse {
     fn id(self) -> Option<u64> {
         match self {
             Self::Thing(id) => Some(id),
-            Self::Bare => None,
+            Self::Bare | Self::Empty => None,
         }
     }
 }
@@ -890,6 +909,10 @@ pub struct Carpets {
 /// A far lip where a carpet has been pinned this many times is worn white with it.
 pub const WORN: u32 = 5;
 
+/// The most roofs one step can change what lies or is pinned on: a dry stride of six that
+/// rolls up a carpet at every gap touches seven, and a throw touches two.
+pub const TOLD: usize = 8;
+
 /// The most prints a lip ever shows. The record keeps counting; what leaves it stops here,
 /// so a lip says that people have been kind there and never how busy the place is.
 pub const PRINTS: u32 = 12;
@@ -982,7 +1005,8 @@ impl View {
             if own_on(there).0 {
                 Glimpse::Thing(there)
             } else {
-                strangers_on(there).first().map_or(Glimpse::Bare, |r| Glimpse::Thing(r.origin))
+                let unoccupied = if empty(there) { Glimpse::Empty } else { Glimpse::Bare };
+                strangers_on(there).first().map_or(unoccupied, |r| Glimpse::Thing(r.origin))
             }
         });
         View {
@@ -1015,7 +1039,15 @@ impl View {
         // Lying on another roof: its own line says so, or it has no line and that is the
         // roof it began on.
         let lies_on = |id: u64, roof: u64| {
-            self.lies.iter().any(|(origin, on, _)| *origin == id && *on == roof) || (id == roof && !self.lined.contains(&id))
+            !empty(id)
+                && (self.lies.iter().any(|(origin, on, _)| *origin == id && *on == roof) || (id == roof && !self.lined.contains(&id)))
+        };
+        // A carpet is ridden on a dry run, which goes no further than a dry stride. If the gap
+        // just crossed is wide, a carpet was once pinned across it; if not, a wide gap lies
+        // within a stride behind.
+        let rode = || {
+            let n = self.number;
+            if n > 1 && wide(n - 1) { self.carpets.behind.times > 0 } else { (n.saturating_sub(reach(0.0))..n).any(wide) }
         };
         self.just = just.filter(|j| match *j {
             Just::Took => self.hand.is_some(),
@@ -1023,7 +1055,8 @@ impl View {
             // What is put down on roof 1 hangs, and what hangs is not taken: nothing is swapped there.
             Just::Swapped(old) => self.hand.is_some() && self.number != 1 && lying(old),
             Just::Put(id) => lying(id),
-            Just::Landed | Just::Rolled | Just::Gone | Just::Busy => true,
+            Just::Landed | Just::Gone | Just::Busy => true,
+            Just::Rolled => rode(),
             Just::Stamped => self.carpets.behind.down,
             Just::Balked | Just::Short => wide(self.number),
             // It came down exactly where a thing of its kind comes down when thrown from here.
@@ -1096,7 +1129,7 @@ impl View {
     fn glimpse(&self) -> Option<String> {
         Some(match self.next? {
             Glimpse::Thing(id) => self.thing(id).distant.to_string(),
-            Glimpse::Bare if empty(self.number + 1) => landmark(self.number + 1).map_or("", |l| l.distant).to_string(),
+            Glimpse::Empty => landmark(self.number + 1).map_or("", |l| l.distant).to_string(),
             Glimpse::Bare => bare(self.number + 1).map_or_else(|| say("bare_next", self.number, &[]), |b| b.distant.to_string()),
         })
     }
@@ -1279,7 +1312,7 @@ pub fn doc(view: &View) -> Doc {
                 t if t < WORN => format!("{} {}", say("loose", n, &[]), say("trodden", n, &[])),
                 _ => format!("{} {}", say("loose", n, &[]), say("worn", n, &[])),
             };
-            doc = doc.para(loose).acts(vec![Act::new("Stamp", format!("/roof/{n}/stamp"), Vec::new())]);
+            doc = doc.para(loose).acts(vec![Act::new("Stamp", format!("/roof/{n}/stamp"), view.fields(None))]);
         }
     }
     // Empty boots go by links. Boots that carry something take a step, which is what brings
@@ -1346,11 +1379,12 @@ pub fn drawing(view: &View, lamp: &str) -> String {
     let stripped = view.bare.then(|| bare(n)).flatten().map(|b| json!({ "key": b.key, "verb": b.verb, "does": b.does }));
     let next = view.next.map(|glimpse| {
         let key = match glimpse {
-            Glimpse::Thing(id) => Some(view.thing(id).key),
+                        Glimpse::Thing(id) => Some(view.thing(id).key),
             Glimpse::Bare => bare(n + 1).map(|b| b.key),
+            Glimpse::Empty => None,
         };
         json!({ "number": n + 1, "seed": seed(n + 1), "key": key, "wide": wide(n), "carpet": view.carpets.ahead.down, "pinned": view.carpets.ahead.times,
-            "id": glimpse.id(), "dented": view.next_dented() })
+            "id": glimpse.id(), "dented": view.next_dented(), "empty": glimpse == Glimpse::Empty })
     });
     let lost = match view.just {
         Some(Just::Fell(from, id)) => json!({ "on": from, "key": view.thing(id).key }),
@@ -1416,12 +1450,13 @@ pub fn json(view: &View) -> Value {
     let next = view.next.map(|glimpse| {
         let there = n + 1;
         let (key, its_own) = match glimpse {
-            Glimpse::Thing(id) => (Some(view.thing(id).key), id == there),
+                        Glimpse::Thing(id) => (Some(view.thing(id).key), id == there),
             Glimpse::Bare => (bare(there).map(|b| b.key), false),
+            Glimpse::Empty => (None, false),
         };
         json!({ "number": there, "seed": seed(there), "district": district(there).name, "key": key, "its_own": its_own,
                 "id": glimpse.id(), "dented": view.next_dented(),
-                "bare": glimpse == Glimpse::Bare, "distant": view.glimpse(), "wide": wide(n), "carpet": view.carpets.ahead.down, "pinned": view.carpets.ahead.times, "href": format!("/roof/{there}"), "cross": carry("cross") })
+                "bare": glimpse == Glimpse::Bare, "empty": glimpse == Glimpse::Empty, "distant": view.glimpse(), "wide": wide(n), "carpet": view.carpets.ahead.down, "pinned": view.carpets.ahead.times, "href": format!("/roof/{there}"), "cross": carry("cross") })
     });
     let stripped = view
         .bare
@@ -1432,7 +1467,8 @@ pub fn json(view: &View) -> Value {
         "number": n,
         "seed": seed(n),
         "district": district(n).name,
-        "landmark": landmark(n).map(|l| l.title),
+                "landmark": landmark(n).map(|l| l.title),
+        "empty": empty(n),
         "scene": scene(n),
         "here": here,
         "more": view.more,
@@ -1441,7 +1477,7 @@ pub fn json(view: &View) -> Value {
         "hand": view.hand.as_ref().map(|(id, _)| thing_json(*id)),
         "next": next,
         "back": (n > 1).then(|| json!({ "number": n - 1, "wide": wide(n - 1), "carpet": view.carpets.behind.down, "pinned": view.carpets.behind.times, "href": format!("/roof/{}", n - 1), "cross": carry("back") })),
-        "stamp": (n > 1 && wide(n - 1) && !view.carpets.behind.down).then(|| json!({ "method": "POST", "url": format!("/roof/{n}/stamp"), "body": "" })),
+        "stamp": (n > 1 && wide(n - 1) && !view.carpets.behind.down).then(|| step("stamp", None)),
         "elsewhere": view.elsewhere.filter(|_| view.hand.is_none()).map(|there| json!({ "number": there, "href": format!("/roof/{there}?hand={}", view.ticket.as_deref().unwrap_or_default()) })),
         "down": "/",
         "put": view.hand.as_ref().map(|_| step("put", None)),
@@ -1564,8 +1600,14 @@ mod tests {
         assert_eq!(seed(47), seed(47));
         assert_ne!(seed(47), seed(48));
         assert_eq!(kind(47), kind(47));
-        assert!((1..5000).all(|n| kind(n).key != kind(n + 1).key), "two roofs side by side never begin with the same thing");
-        assert!((1..5000).all(|n| fixed(n) || fixed(n + 1) || scene(n) != scene(n + 1)), "nor look the same on arriving");
+        assert!(
+            (1..5000).all(|n| empty(n) || empty(n + 1) || kind(n).key != kind(n + 1).key),
+            "two roofs side by side never begin with the same thing"
+        );
+        assert!(
+            (1..5000).all(|n| landmark(n).is_some() || landmark(n + 1).is_some() || scene(n) != scene(n + 1)),
+            "nor look the same on arriving"
+        );
         let seen: std::collections::HashSet<&str> = (1..5000).map(|n| kind(n).key).collect();
         assert!(seen.len() >= things().len(), "every kind of thing turns up somewhere: {} of {}", seen.len(), things().len());
         assert_eq!(district(1).first, 1);
@@ -1901,6 +1943,21 @@ mod tests {
         assert_eq!(json(&far)["stamp"]["url"], format!("/roof/{}/stamp", lip + 1));
         far.settle(Some(Just::Stamped));
         assert!(far.just.is_none(), "nothing is pinned yet, whatever the address says");
+        // Nor can an address claim a ride over a carpet nobody ever pinned, or where no wide gap lies behind.
+        far.settle(Some(Just::Rolled));
+        assert!(far.just.is_none(), "no carpet was ever pinned across the gap just crossed");
+        let mut ladder = View::from_rows(1, None, &[], NOW, 0.0);
+        ladder.settle(Some(Just::Rolled));
+        assert!(ladder.just.is_none(), "there is no gap behind the first roof");
+        let mut beyond = View::from_rows(lip + 3, None, &[], NOW, 0.0);
+        beyond.settle(Some(Just::Rolled));
+        assert_eq!(beyond.just, Some(Just::Rolled), "a run that rode a carpet can come down past it");
+        // The step carries the ticket of whoever takes it, so stamping drops nothing from a hand.
+        let carrying = [row(lip, lip + 1, Some(MINE), 5)];
+        let with = View::from_rows(lip + 1, Some(MINE), &carrying, NOW, 0.0);
+        assert!(json(&with)["stamp"]["body"].as_str().is_some_and(|b| b.contains(MINE)), "{}", json(&with)["stamp"]);
+        assert_eq!(lips(lip, 0.0, None, false), vec![lip]);
+        assert!(lips(lip, 1.0, None, false).is_empty() && lips(lip, 0.0, None, true).is_empty());
         far.carpets.behind = Carpet { down: true, times: 1 };
         far.settle(Some(Just::Stamped));
         assert_eq!(far.just, Some(Just::Stamped));
@@ -1938,10 +1995,26 @@ mod tests {
         // What a stranger leaves there lies there like anywhere else.
         let left = View::from_rows(l.roof, None, &[row(12, l.roof, None, 5)], NOW, 0.0);
         assert_eq!(left.here.len(), 1);
-        // From the roof before, what is seen of it is what its author wrote.
-        let before = View::from_rows(l.roof - 1, None, &[], NOW, 0.0);
-        assert_eq!(before.next, Some(Glimpse::Bare));
+        // From the roof before, what is seen of it is what its author wrote, and a program
+        // and the drawing are told it is not a stripped roof.
+        let mut before = View::from_rows(l.roof - 1, None, &[], NOW, 0.0);
+        assert_eq!(before.next, Some(Glimpse::Empty));
         assert!(l.distant.is_empty() || text(&before).contains(l.distant), "{}", text(&before));
+        let next = &json(&before)["next"];
+        assert!(next["key"].is_null() && next["bare"] == false && next["empty"] == true, "{next}");
+        assert_eq!(json(&v)["empty"], true);
+        // An address cannot conjure a thing from a roof where nothing began.
+        for claim in [Just::Threw(l.roof, l.roof), Just::Fell(l.roof, l.roof)] {
+            let mut from = View::from_rows(l.roof - 4, None, &[], NOW, 0.0);
+            from.settle(Some(claim));
+            assert!(from.just.is_none(), "{claim:?}");
+            before.settle(Some(claim));
+            assert!(before.just.is_none(), "{claim:?}");
+        }
+        let held = [row(12, 2, Some(MINE), 5)];
+        let mut elsewhere = View::from_rows(2, Some(MINE), &held, NOW, 0.0);
+        elsewhere.settle(Some(Just::TookLeaving(l.roof, l.roof)));
+        assert!(elsewhere.just.is_none(), "nothing was left on a roof where nothing began");
     }
 
     #[test]
