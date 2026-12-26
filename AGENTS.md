@@ -65,7 +65,7 @@ These are the owner's assignments, not suggestions.
 | `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, the record of cold spells, the route, presence and planes, the clock. Plain Rust, fully tested. |
 | `crates/site` | The Worker: routing, D1, headers, and the room (one Durable Object holding every open window's WebSocket). |
 | `crates/fog` | The dry-ice fog: a heavy-gas simulation for the browser. Its look belongs to its author. |
-| `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `sound.js`, `fog.js`, `soap.js` are their designer's and go in unchanged. |
+| `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `spells.js`, `sound.js`, `fog.js`, `soap.js`, `receipt.js` are their designer's and go in unchanged. |
 | `llm/` | The Relay: a small language model and its receiver. See above before touching it. `llm/relay_core/` is its authors' Rust engine, with its own manifest; the site depends on it by path so that a program can ask the same model (`POST /relay`), and edits nothing in it. |
 | `scripts/build-rust.sh` | Builds everything and stages the browser files under `public/` (those copies are not in git). |
 
@@ -165,8 +165,8 @@ co-author trailers. One change per commit where that is practical.
 - The site is a draft and its author has not accepted it.
 - Nothing has been checked in Safari on an iPhone.
 - The log is empty; its entries are the author's to write.
-- The record of cold spells on `/fog` and the page at `/route` are plain lists in the
-  site's own type. How they should look is their designer's to decide.
+- The page at `/route` is a plain list in the site's own type. How it should look is its
+  designer's to decide.
 - The Relay's model, voice and engine are still being worked on by their authors.
 - Speech has been checked with recorded clips and a simulated microphone, never with a
   real one, and its accuracy was measured on clean recordings only.
