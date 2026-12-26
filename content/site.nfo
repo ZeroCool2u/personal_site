@@ -1,0 +1,35 @@
+ ┌──────────────────────────────────────────────────────────────┐
+ │  theolinnemann.com                                    v2.0   │
+ │  "my corner of our internet"                                 │
+ └──────────────────────────────────────────────────────────────┘
+
+ ── RELEASE iNFO ─────────────────────────────────────────────────
+
+   Supplier ........: me
+   Packager ........: several language models, supervised
+   Platform ........: Rust {rustc} on a Cloudflare Worker
+   JavaScript ......: {js_bytes} bytes on every page, none anyone else's
+   Speech ..........: {speech}
+   Pages ...........: {pages}, and a duck
+   Size ............: {sqlite_bytes} bytes, as one SQLite file
+   Built ...........: {built}
+
+ ── INSTALL NOTES ────────────────────────────────────────────────
+
+   1. curl {origin}/theo.sqlite -o theo.sqlite
+   2. There is no step 2. It's a website.
+
+ ── CHANGELOG ────────────────────────────────────────────────────
+
+   v1.0  An eighteen-room hotel. Rejected by owner.
+   v2.0  Normal website.
+
+ ── KNOWN iSSUES ─────────────────────────────────────────────────
+
+   - Passages waiting for the owner's say-so: {waiting}.
+   - The teapot is not a teapot.
+   - The duck is not on any page.
+
+ ── GREETZ ───────────────────────────────────────────────────────
+
+   Everyone who put a hit counter on a page in 2001 and meant it.

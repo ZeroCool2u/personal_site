@@ -1,0 +1,88 @@
+key	text
+took	You pick up {name}.
+took	You lift {name}.
+took	You take {name} along.
+swapped	You set {old} down here and pick up {name}.
+swapped	Down goes {old}; up comes {name}.
+swapped	You leave {old} behind and take {name}.
+put	You set {the} down. It stays here.
+put	Down goes {the}, right where you stand.
+put	You leave {the} resting here.
+carrying	Carrying {name}.
+carrying	You are carrying {name}.
+carrying	You still have {name} with you.
+left	Lying out of place here: {name} from roof {from}.
+left	Somebody has left {name} from roof {from} on this roof.
+left	Resting oddly here: {name}, brought from roof {from}.
+hung	Hanging from a hook: {name}, carried back from roof {from}.
+hung	On one of the iron hooks: {name} from roof {from}.
+hung	Hung neatly along the coping: {name}, down from roof {from}.
+more	Something else is tucked underneath.
+more	There is more beneath the top of the pile.
+more	Another edge pokes out from underneath.
+landed	Both boots come down on roof {n}.
+landed	You touch down cleanly on roof {n}.
+landed	You land on roof {n} with a short skid.
+fell	Both boots drop out from under you. Far along the skyline, on roof {n}, something of yours catches the light.
+fell	Your boots lose their footing and come down hard. Up ahead on roof {n}, something of yours glints in the dark.
+fell	Both boots slip clear off the edge and the skyline tilts back. Far along the ridge on roof {n}, something of yours sits catching the moon.
+slipped	Both boots skid to a stop before leaving the edge; {the} lies beside you where it dropped.
+slipped	Your boots catch on the coping and never clear the roof. Beside them sits {the}, right where it fell.
+slipped	A short stumble leaves both boots right where they started, with {the} resting on the tar beside them.
+dented	That left a dent in it.
+dented	A fresh dent stays where it landed.
+dented	It wears a new dent now.
+gone	Nothing is left where it sat. Somebody was quicker.
+gone	It is already gone from here.
+gone	Nothing there when you go to take it.
+empty	You climb up carrying nothing.
+empty	You step onto the roof with nothing riding along.
+empty	Your boots arrive empty.
+elsewhere	You arrive carrying nothing. What you had with you is still on roof {n}.
+elsewhere	Nothing came along to this roof. What you were carrying waits on roof {n}.
+elsewhere	Your boots arrive empty; what you were carrying is still on roof {n}.
+fixed	It does not budge.
+fixed	Bolted down tight; it stays put.
+fixed	It stays fast where it sits.
+busy	The wire needs a moment to settle.
+busy	Not just now.
+busy	Give the skyline a quiet minute.
+stayed	Over on roof {n}, {old} stays where it was.
+stayed	Elsewhere on the skyline, {old} stays behind on roof {n}.
+stayed	On roof {n}, {old} settles where you left it.
+balked	Both boots dig in and stop short at the edge.
+balked	You pull up right at the lip, heels scraping the coping.
+balked	Your boots brake hard on the parapet and stay where they are.
+wide	The next roof is a long way off.
+wide	A broad empty stretch of night separates this coping from the next.
+wide	The gap ahead opens wide before the next chimney rises.
+short	Both boots pull up short on roof {n}, heels right at the lip.
+short	You skid to an early stop on roof {n}, facing an open drop.
+short	Your boots brake short on roof {n} and hold at the coping.
+edge	Both boots come down on roof {n}, at the first coping of {district}.
+edge	You touch down cleanly on roof {n}: {district}.
+edge	You land on roof {n} with a short skid, right at the edge of {district}.
+threw	You send {the} arcing across the gap; it comes down on roof {n}.
+threw	Off goes {the} into the dark, landing with a clatter on roof {n}.
+threw	You heave {the} clear of the coping. It settles on roof {n}.
+carpet	A narrow crimson hotel runner lies pinned flat across the drop, its gold fringe trembling in the draft.
+carpet	Across the gap stretches a slim crimson carpet tacked neatly into the far bricks.
+carpet	A strip of crimson carpet spans the open air, held taut between the two copings.
+loose	A narrow crimson carpet trails back across the gap behind you, its gold tassel curling loose at the coping.
+loose	Behind your heels, a strip of crimson hotel carpet hangs unpinned over the gap, its corner already rolling back.
+loose	A crimson runner stretches back across the drop behind you, twitching at the lip with two loose brass tacks gleaming beside it.
+laid	Behind you, the crimson carpet lies tacked flat across the gap, its gold fringe still in the breeze.
+laid	A narrow crimson runner rests pinned taut across the drop behind your heels.
+laid	Two bright brass tacks hold the crimson carpet fast along the back coping, bridging the gap behind you.
+stamped	Both heels come down hard; two brass tacks bite into the mortar and pin the crimson carpet flat across the gap.
+stamped	Two brass tacks snap flush under your boots, stretching the crimson runner taut over the drop behind you.
+stamped	Your heels drive the brass tacks home, holding the crimson carpet steady across the open air.
+rolled	Both boots touch down on roof {n} as the crimson carpet rolls itself briskly back across the gap, gold fringe brushing your heels.
+rolled	You land cleanly on roof {n} while the crimson runner snaps loose behind you and curls away across the drop.
+rolled	Your boots come down on roof {n}; behind them, the crimson carpet spools itself neatly shut, dusting the coping with gold fringe.
+trodden	Two chalky white sole prints linger on the wet brick where heels pressed the tacks down before.
+trodden	A faint pair of chalky boot-prints marks the back coping right beside the loose tacks.
+trodden	Pale chalk sole prints dot the edge of the tar, overlapped where boots stopped at the lip.
+worn	The back coping is dusted solid white with layered chalky sole prints.
+worn	Overlapping white boot-prints pale the whole brick lip beside the curling fringe.
+worn	A thick drift of chalky sole prints coats the stone edge where boot after boot has come down.

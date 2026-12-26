@@ -1,0 +1,28 @@
+# Headers for the files served straight from storage. Pages are rendered by the Worker,
+# which sets its own.
+
+# The Relay's files: the weights are plain bytes, and none of this belongs in a search index.
+/llm/*
+  X-Robots-Tag: noindex
+  X-Content-Type-Options: nosniff
+
+/llm/receiver/*.tlm2
+  Content-Type: application/octet-stream
+
+/llm/receiver/*.tlm3
+  Content-Type: application/octet-stream
+
+/llm/receiver/*.wasm
+  Content-Type: application/wasm
+
+# An on-demand speech model, if one is staged. Its files carry their checksum in their
+# names, so a browser that has one never needs to ask again.
+/llm/speech/*.wasm
+  Cache-Control: public, max-age=31536000, immutable
+
+/llm/speech/*.mst1
+  Content-Type: application/octet-stream
+  Cache-Control: public, max-age=31536000, immutable
+
+/llm/speech/LICENSE
+  Content-Type: text/plain; charset=utf-8

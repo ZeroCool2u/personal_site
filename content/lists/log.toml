@@ -1,0 +1,32 @@
+id = "log"
+title = "Log"
+blurb = "One entry at a time."
+dated = true
+
+# The log. Newest first. The latest three entries show on the home page under "Lately",
+# every entry goes in the feed, and the Log page joins the menu once there is one entry.
+# It is empty on purpose: every line here should be yours.
+#
+# An entry is a date and a note. Everything else is optional.
+#
+#   [[items]]
+#   date = "2027-01-03"
+#   note = "What happened, in a line."
+#
+# A link:
+#   url = "https://example.org/thing"
+#
+# Pictures, in order. Put the files in public/static/log/. Every picture needs alt text.
+# The note is the caption.
+#   images = [
+#     { src = "/static/log/2027-01-03-a.jpg", alt = "What the first picture shows" },
+#     { src = "/static/log/2027-01-03-b.jpg", alt = "What the second picture shows" },
+#   ]
+#
+# A series: entries that share a name also get a page of their own, oldest first, so a
+# story told over several entries can be read in the order it happened.
+#   series = "A name for the run"
+#
+# A correction: printed above the entry, which stays as it was underneath.
+#   correction = "What was wrong, and what is right."
+#   corrected = "2027-01-05"

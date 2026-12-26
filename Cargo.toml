@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/fog", "crates/press", "crates/site"]
+default-members = ["crates/core", "crates/fog", "crates/press"]
+# The Relay's engine is its authors' crate, delivered whole. It is depended on, not adopted:
+# it keeps its own manifest and lints, and nothing in this workspace edits it.
+exclude = ["llm/relay_core"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+# Clippy runs in pedantic mode across the workspace. Where a lint is switched off, the
+# place that does it says why.
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+panic = "abort"

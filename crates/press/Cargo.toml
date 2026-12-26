@@ -1,0 +1,24 @@
+[package]
+name = "press"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The printing press: reads content/, checks it, and renders every room into every format."
+
+[[bin]]
+name = "press"
+path = "src/main.rs"
+required-features = ["export"]
+
+[features]
+export = ["dep:rusqlite"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "1.2"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+rusqlite = { version = "0.44", features = ["bundled"], optional = true }
+
+[lints]
+workspace = true
