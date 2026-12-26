@@ -22,8 +22,8 @@ cp "$root/target/wasm32-unknown-unknown/release/fog.wasm" "$root/public/static/f
 cp "$root/crates/fog/web/fog.js" "$root/crates/fog/web/soap.js" "$root/crates/fog/web/receipt.js" "$root/public/static/fog/"
 # The live connection behind each page (who else is here, paper planes).
 mkdir -p "$root/public/static/live"
-cp "$root/crates/site/web/live.js" "$root/crates/site/web/look.js" "$root/public/static/live/"
-export SITE_LIVE_V="$(cat "$root/public/static/live/live.js" "$root/public/static/live/look.js" | cksum | cut -d' ' -f1)"
+cp "$root/crates/site/web/live.js" "$root/crates/site/web/look.js" "$root/crates/site/web/spells.js" "$root/public/static/live/"
+export SITE_LIVE_V="$(cat "$root/public/static/live/live.js" "$root/public/static/live/look.js" "$root/public/static/live/spells.js" | cksum | cut -d' ' -f1)"
 # The Relay: the small model and its receiver, delivered whole by their authors in llm/.
 # The files are checked against their manifest and copied unchanged. The recordings are
 # not in git; they are taken from LLM_AUDIO_DIR (or llm/audio) if it is there.

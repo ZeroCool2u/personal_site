@@ -839,3 +839,12 @@ document.addEventListener("live:ice",({detail})=>{
     if(id===snowfall)module.receiveIce(ages,at);
   }).catch(e=>console.warn("Couldn’t update the ice",e));
 });
+
+// The history belongs to /fog even when the pot is dry. A first pellet can
+// arrive before the chart has loaded, or before the list even exists.
+if(document.getElementById("spells") || (location.pathname==="/fog" &&
+    [...document.querySelectorAll("main h2")].some(h=>h.textContent==="Cold spells"))){
+  const chart=import(new URL("spells.js"+new URL(import.meta.url).search,import.meta.url))
+    .catch(()=>null); // Leave the numbered list alone if the drawing is unavailable.
+  document.addEventListener("live:ice",()=>chart.then(m=>m?.onIce()));
+}
