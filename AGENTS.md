@@ -141,10 +141,18 @@ If you change behaviour, keep the claim true or change the claim in the same com
   happened and never why. A test holds the roof's own sentences to that.
 - **A thing on the roofs is the thing itself.** Each is known by the roof it began on and is
   in exactly one place: lying on a roof, or in one hand. Every step that moves one
-  (`crates/site/src/roofs.rs`) is a single transaction, written so that two readers reaching
-  for the same thing cannot both get it and a thing put down is never in two places. Keep it
-  so: no step may read, decide and then write in separate calls. Nothing moves by itself and
-  nothing is tidied away. A landmark's thing is part of its roof.
+  (`crates/site/src/roofs.rs`) is one transaction, and begins by letting go of whatever
+  stopped carriers still hold. A step that has to read before it can decide (a run, a blow)
+  then names what it decided on in every statement it writes: the ticket, the very roof, the
+  very thing. If any of that changed in between, the statement does nothing and the reader
+  is told their hands are empty. Keep it so. Two readers reaching for one thing cannot both
+  get it, a thing put down is never in two places, and the record's own index refuses a
+  ticket that would hold two. Nothing moves by itself and nothing is tidied away. A
+  landmark's thing is part of its roof.
+- **A thing lying off its own roof says which roof it began on**, and on roof 1 it hangs.
+  That number is how far somebody carried it, and it is the only thing the roofs say about
+  anybody. The hourly limit on steps counts only steps that changed something, so a request
+  that changes nothing cannot shut the roofs for everybody else.
 - **The roofs keep things, not people.** The record has a line per displaced thing: its roof,
   the ticket of the hand it is in, when it last moved, whether it is dented. A ticket is a
   random number that rides in the address. Never store who took what, an address, or a count

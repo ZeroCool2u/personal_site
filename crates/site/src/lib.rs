@@ -84,7 +84,7 @@ fn allowed(path: &str) -> &'static str {
 /// when the page links to itself in another format, so that changing format does not lose the
 /// place. Drafts of entries are never kept.
 fn kept(query: &HashMap<String, String>, plugs: site_core::hops::Plugs) -> String {
-    ["q", "ticket", "before", "h", "theme", "page", "speed", "hand"]
+    ["q", "ticket", "before", "h", "theme", "page", "speed"]
         .iter()
         .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
         .chain(plugs.word().map(|w| format!("without={w}")))
@@ -827,8 +827,12 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     if cpu.tripped() {
         let [what, then] = clock::shutdown(cpu);
         let mut doc = Doc::new("Thermal shutdown", v.path.clone()).para(what).para(then);
-        let kept: Vec<String> =
-            ["h", "theme"].iter().filter_map(|k| v.query.get(*k).map(|x| format!("{k}={}", site_core::doc::encode(x)))).collect();
+        // On a roof, the way back keeps the ticket for what the reader carries.
+        let kept: Vec<String> = ["h", "theme", "hand"]
+            .iter()
+            .filter(|k| **k != "hand" || v.query.get("hand").is_some_and(|h| site_core::roof::ticket(h).is_some()))
+            .filter_map(|k| v.query.get(*k).map(|x| format!("{k}={}", site_core::doc::encode(x))))
+            .collect();
         // Where dry ice would help, the page that says so hands it over: a pellet, and back
         // to this page at the speed that was asked for.
         if cpu.needed_g.is_some() {

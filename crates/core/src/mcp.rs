@@ -263,12 +263,12 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "roof_step",
         title: "Do something on a roof",
-        description: "Changes something. Does one of the things a roof offers: take a thing, put down what you carry, cross to the next roof or back to the last, run, or hit a thing. Answers with the roof you are on afterwards, and its links carry your hand if you are holding something.",
+        description: "Changes something. Does one of the things a roof offers: take a thing, put down what you carry, cross to the next roof or back to the last, run on or back, or hit a thing. Answers with the roof you are on afterwards, and its links carry your hand if you are holding something.",
         read_only: false,
         schema: || {
             json!({ "type": "object", "properties": {
                 "roof": { "type": "integer", "minimum": 1, "description": "The number of the roof you are standing on." },
-                "step": { "type": "string", "enum": ["take", "put", "cross", "back", "run", "hit"], "description": "Which of the roof's buttons to press." },
+                "step": { "type": "string", "enum": ["take", "put", "cross", "back", "run", "runback", "hit"], "description": "Which of the roof's buttons to press." },
                 "thing": { "type": "integer", "minimum": 1, "description": "For take and hit: the thing's number, as the roof's own button gives it." },
                 "hand": { "type": "string", "description": "The hand= value from the address a roof gave you, if you have one." },
             }, "required": ["roof", "step"], "additionalProperties": false })
@@ -280,8 +280,8 @@ pub static TOOLS: &[Tool] = &[
                 .filter(|n| (1..=crate::roof::TOP).contains(n))
                 .ok_or_else(|| "roof must be a whole number from 1 up".to_string())?;
             let step = arg(a, "step");
-            if !["take", "put", "cross", "back", "run", "hit"].contains(&step) {
-                return Err("step must be one of take, put, cross, back, run, hit".to_string());
+            if !["take", "put", "cross", "back", "run", "runback", "hit"].contains(&step) {
+                return Err("step must be one of take, put, cross, back, run, runback, hit".to_string());
             }
             let mut fields = Vec::new();
             if let Some(thing) = a.get("thing").and_then(Value::as_u64) {

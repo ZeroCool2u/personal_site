@@ -1,37 +1,46 @@
 key	text
 took	You pick up {name}.
 took	You lift {name}.
-took	You tuck {name} under your arm.
+took	You take {name} along.
 swapped	You set {old} down here and pick up {name}.
 swapped	Down goes {old}; up comes {name}.
 swapped	You leave {old} behind and take {name}.
 put	You set {the} down. It stays here.
 put	Down goes {the}, right where you stand.
 put	You leave {the} resting here.
-carrying	In your hand: {name}.
+carrying	Carrying {name}.
 carrying	You are carrying {name}.
 carrying	You still have {name} with you.
-left	Lying out of place here: {name}.
-left	Somebody has left {name} on this roof.
-left	Resting oddly here: {name}.
+left	Lying out of place here: {name} from roof {from}.
+left	Somebody has left {name} from roof {from} on this roof.
+left	Resting oddly here: {name}, brought from roof {from}.
+hung	Hanging from a hook: {name}, carried back from roof {from}.
+hung	On one of the iron hooks: {name} from roof {from}.
+hung	Hung neatly along the coping: {name}, down from roof {from}.
 more	Something else is tucked underneath.
 more	There is more beneath the top of the pile.
 more	Another edge pokes out from underneath.
 landed	Both boots come down on roof {n}.
 landed	You touch down cleanly on roof {n}.
 landed	You land on roof {n} with a short skid.
-fell	The wire snaps slack at roof {n}. Far along the skyline, on roof {n}, something of yours catches the light.
-fell	The wire lets go at roof {n}. Up ahead on roof {n}, something of yours glints in the dark.
-fell	Your boots miss the wire at roof {n}. Far along the ridge on roof {n}, something of yours sits catching the moon.
+fell	Both boots drop out from under you. Far along the skyline, on roof {n}, something of yours catches the light.
+fell	Your boots lose their footing and come down hard. Up ahead on roof {n}, something of yours glints in the dark.
+fell	Both boots slip clear off the edge and the skyline tilts back. Far along the ridge on roof {n}, something of yours sits catching the moon.
+slipped	Both boots skid to a stop before leaving the edge; {the} lies beside you where it dropped.
+slipped	Your boots catch on the coping and never clear the roof. Beside them sits {the}, right where it fell.
+slipped	A short stumble leaves both boots right where they started, with {the} resting on the tar beside them.
 dented	That left a dent in it.
 dented	A fresh dent stays where it landed.
 dented	It wears a new dent now.
-gone	Your hand closes on thin air. Somebody was quicker.
+gone	Nothing is left where it sat. Somebody was quicker.
 gone	It is already gone from here.
-gone	Nothing there when you reach for it.
-empty	Both hands are empty when you climb up.
-empty	You step onto the roof with nothing in your hands.
-empty	Your hands come up empty.
+gone	Nothing there when you go to take it.
+empty	You climb up carrying nothing.
+empty	You step onto the roof with nothing riding along.
+empty	Your boots arrive empty.
+elsewhere	You arrive carrying nothing. What you had with you is still on roof {n}.
+elsewhere	Nothing came along to this roof. What you were carrying waits on roof {n}.
+elsewhere	Your boots arrive empty; what you were carrying is still on roof {n}.
 fixed	It does not budge.
 fixed	Bolted down tight; it stays put.
 fixed	It stays fast where it sits.
