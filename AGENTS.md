@@ -151,7 +151,8 @@ If you change behaviour, keep the claim true or change the claim in the same com
   landmark's thing is part of its roof.
 - **A thing lying off its own roof says which roof it began on**, and on roof 1 it hangs.
   That number is how far somebody carried it, and it is the only thing the roofs say about
-  anybody. The hourly limit on steps counts only steps that changed something, so a request
+  anybody. What hangs on roof 1 stays: to hang a thing is to give it to the roof, so nobody
+  can undo a stranger's walk, and the hooks are a record in the order things came. The hourly limit on steps counts only steps that changed something, so a request
   that changes nothing cannot shut the roofs for everybody else.
 - **The roofs keep things, not people.** The record has a line per displaced thing: its roof,
   the ticket of the hand it is in, when it last moved, whether it is dented. A ticket is a

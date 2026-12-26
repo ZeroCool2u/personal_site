@@ -18,14 +18,18 @@
 //!   thing; arrive anywhere else (by a link, or by typing an address) and it has not come.
 //!   When its carrier has not taken a step for half an hour it lies on that roof, as if put
 //!   down.
-//! - Walking always holds. Running, on or back, reaches further the more dry ice the site
-//!   holds; carrying anything halves the reach; and carrying something heavy, the wire lets
-//!   go. A fall lands on the first roof of the district, and the thing stays on the roof that
-//!   was run from.
+//! - Walking always holds. Running on reaches further the more dry ice the site holds, and
+//!   carrying anything halves the reach. About one gap in five is a wide one: in dry air a
+//!   run stops at its near lip, and it takes a walk, or ice in the pot, to cross it. Running back comes down at the start of the stage (a
+//!   district; far out, a thousand roofs), so home is a few strides away however far out it
+//!   began. Carrying something heavy, the wire lets go either way: a fall lands at the start
+//!   of the stage, and the thing stays on the roof that was run from. Heavy things are walked.
 //! - A thing struck with something heavy is dented, for everybody, from then on.
 //! - A landmark roof's thing is part of the roof and cannot be carried off.
 //! - A thing lying on a roof it did not begin on says which roof it began on. On roof 1,
-//!   where the ladder is, such things hang: what is there is what somebody carried back.
+//!   where the ladder is, such things hang, and what hangs there stays: to hang a thing is to
+//!   give it to the roof. So what is there is what somebody carried back, in the order they
+//!   came, and nobody can undo a stranger's walk.
 //! - Nothing moves by itself.
 //!
 //! The words are not in this file. The things, the places and the roof's own sentences are
@@ -226,6 +230,7 @@ fn says() -> &'static HashMap<&'static str, Vec<&'static str>> {
 /// The plain version of each of the roof's sentences, used where its author wrote none.
 const PLAIN: &[(&str, &str)] = &[
     ("took", "You pick up {name}."),
+    ("stayed", "What you were carrying before stays on roof {n}."),
     ("swapped", "You put {old} down and pick up {name}."),
     ("put", "You put {the} down. It stays here."),
     ("carrying", "You are carrying {name}."),
@@ -236,6 +241,8 @@ const PLAIN: &[(&str, &str)] = &[
     ("fell", "You come down hard on this roof, carrying nothing. Far along, on roof {n}, something of yours catches the light."),
     ("slipped", "You come down where you started, and so does {the}, a little way off."),
     ("dented", "It has a dent in it now."),
+    ("balked", "You pull up at the edge."),
+    ("wide", "The next roof is a long way off."),
     ("gone", "It is not here any more. Somebody was quicker."),
     ("empty", "You arrive carrying nothing."),
     ("elsewhere", "You arrive carrying nothing. What you were carrying is still on roof {n}."),
@@ -336,48 +343,83 @@ fn in_turn(m: u64, len: usize, salt: u64) -> usize {
     this[place]
 }
 
-/// Every other place of a list: the even ones for an even roof, the odd ones for an odd one.
-/// Two roofs side by side draw from different halves, and so never draw the same.
-fn half_of(len: usize, n: u64) -> (usize, usize) {
-    let odd = usize::from(n % 2 == 1 && len > 1);
-    (odd, ((len + 1 - odd) / 2).max(1))
+/// The first street, as its designer storyboarded it: what the three roofs after the ladder
+/// begin with. They are ordinary things and can be carried off like any other.
+const FIRST_STREET: &[(u64, &str)] = &[(2, "dish"), (3, "water_valve"), (4, "piano")];
+
+/// The thing a roof begins with if it is not left to the draw: a landmark's own, or one of
+/// the first street's.
+fn appointed(id: u64) -> Option<&'static Thing> {
+    if let Some(l) = landmark(id) {
+        return Some(&l.thing);
+    }
+    let (_, key) = FIRST_STREET.iter().find(|(roof, _)| *roof == id)?;
+    things().iter().find(|t| t.key == *key)
 }
 
-/// The kind of the thing that began on roof `id`. A landmark's is its own. Elsewhere it is
-/// drawn from the kinds the roof's district has: usually one first found there, sometimes
-/// one from nearer the ladder, and always one of the district's own on its first roof. An
-/// even roof draws from the even places of its list and an odd roof from the odd places,
-/// which keeps two roofs side by side from beginning with the same kind; and each half is
-/// gone through in turn, so that a walk along a district meets all of its kinds before it
-/// meets one twice.
+/// The roofs with an appointed thing, in no particular order.
+fn appointed_roofs() -> impl Iterator<Item = u64> {
+    landmarks().iter().map(|l| l.roof).chain(FIRST_STREET.iter().map(|(roof, _)| *roof))
+}
+
+/// The `turn`-th of a district's own kinds. They come up in turn, every one before any comes
+/// up again; and the first time round passes over the kinds the district's appointed roofs
+/// already show, so that a walk does not meet the first street's things again at once.
+fn own_in_turn(own: &[usize], district: usize, turn: u64, salt: u64) -> usize {
+    let all = things();
+    let (from, to) = (districts()[district].first, districts().get(district + 1).map_or(TOP, |d| d.first));
+    let shown: Vec<&str> = appointed_roofs().filter(|r| (from..to).contains(r)).filter_map(appointed).map(|t| t.key).collect();
+    let mut fresh: Vec<usize> = own.iter().copied().filter(|i| !shown.contains(&all[*i].key)).collect();
+    for i in (1..fresh.len()).rev() {
+        fresh.swap(i, pick(u64::try_from(i).unwrap_or(0), salt ^ 0x0066_7265_7368, i + 1));
+    }
+    let first_after = own[in_turn(0, own.len(), salt)];
+    // The last of the first time round is not the first of the next.
+    if fresh.len() >= 2 && fresh[fresh.len() - 1] == first_after {
+        let last = fresh.len() - 1;
+        fresh.swap(last, last - 1);
+    }
+    let passed = u64::try_from(fresh.len()).unwrap_or(0);
+    if turn < passed { fresh[usize::try_from(turn).unwrap_or(0)] } else { own[in_turn(turn - passed, own.len(), salt)] }
+}
+
+/// The kind of the thing that began on roof `id`. A landmark's is its own, and the first
+/// street's are appointed. Elsewhere it is drawn from the kinds the roof's district has: two
+/// roofs in three get one first found there, the third gets one from nearer the ladder, and
+/// a district's first roof always gets one of its own. Each list is gone through in turn, so
+/// that a walk along a district meets all of its kinds before it meets one twice, and two
+/// roofs side by side never begin with the same kind.
 #[must_use]
 pub fn kind(id: u64) -> &'static Thing {
-    if let Some(l) = landmark(id) {
-        return &l.thing;
+    if let Some(thing) = appointed(id) {
+        return thing;
     }
     let all = things();
     let h = habitats();
     let d = district_index(id);
     let (own, older) = (&h.own[d], &h.older[d]);
     let first = districts()[d].first;
-    let (pool, salt): (&[usize], u64) = if own.is_empty() && older.is_empty() {
-        (&h.whole, 0x7468_696E_6773)
-    } else if !own.is_empty() && (older.is_empty() || id == first || pick(id, 0x686F_6D65, 3) != 0) {
-        (own, 0x006F_776E)
-    } else {
-        (older, 0x006F_6C64_6572)
+    let salt = 0x7468_696E_6773 ^ u64::try_from(d).unwrap_or(0) << 8;
+    // How many roofs the district has left to the draw before this one. An appointed roof
+    // takes no turn.
+    let turn = (id - first) - u64::try_from(appointed_roofs().filter(|r| (first..id).contains(r)).count()).unwrap_or(0);
+    let draw = |turn: u64| -> usize {
+        if own.is_empty() && older.is_empty() {
+            h.whole[in_turn(turn, h.whole.len(), salt)]
+        } else if older.is_empty() {
+            own_in_turn(own, d, turn, salt)
+        } else if own.is_empty() {
+            older[in_turn(turn, older.len(), salt)]
+        } else if turn % 3 != 2 {
+            own_in_turn(own, d, turn - turn / 3, salt)
+        } else {
+            older[in_turn(turn / 3, older.len(), salt ^ 0x006F_6C64_6572)]
+        }
     };
-    let (odd, half) = half_of(pool.len(), id);
-    // How many roofs of this roof's parity the district has had before it.
-    let turn = (id - first) / 2;
-    let place = |turn: u64| {
-        pool[(2 * in_turn(turn, half, salt ^ u64::try_from(d).unwrap_or(0) << 8 ^ u64::try_from(odd).unwrap_or(0)) + odd)
-            .min(pool.len() - 1)]
-    };
-    // A landmark next door may be built around a kind that ordinary roofs have too.
-    let beside = |key: &str| [id.checked_sub(1), id.checked_add(1)].into_iter().flatten().filter_map(landmark).any(|l| l.thing.key == key);
-    let chosen = (0..u64::try_from(half).unwrap_or(1)).map(|skip| place(turn + skip)).find(|i| !beside(all[*i].key));
-    &all[chosen.unwrap_or(place(turn))]
+    // Should the draw come up with what an appointed roof next door shows, it draws again.
+    let beside = |key: &str| [id.checked_sub(1), id.checked_add(1)].into_iter().flatten().filter_map(appointed).any(|t| t.key == key);
+    let chosen = (0..4).map(|again| draw(turn + again)).find(|i| !beside(all[*i].key));
+    &all[chosen.unwrap_or_else(|| draw(turn))]
 }
 
 /// A landmark's thing is part of the roof.
@@ -392,17 +434,15 @@ pub fn district(n: u64) -> &'static District {
 }
 
 /// What a roof looks like on arriving: a landmark's own scene, or one of its district's
-/// sentences, always the same one, never the one the roof before it has, and gone through
-/// in turn like the kinds.
+/// sentences, always the same one, gone through in turn like the kinds, so that no roof
+/// looks like the one before it.
 #[must_use]
 pub fn scene(n: u64) -> &'static str {
     if let Some(l) = landmark(n).filter(|l| !l.scene.is_empty()) {
         return l.scene;
     }
     let d = district(n);
-    let (odd, half) = half_of(d.scenes.len(), n);
-    let turn = (n - d.first) / 2;
-    d.scenes[(2 * in_turn(turn, half, 0x0073_6365_6E65 ^ d.first << 8 ^ u64::try_from(odd).unwrap_or(0)) + odd).min(d.scenes.len() - 1)]
+    d.scenes[in_turn(n - d.first, d.scenes.len(), 0x0073_6365_6E65 ^ d.first << 8).min(d.scenes.len() - 1)]
 }
 
 /// What a stripped roof `n` has to poke, if anything has been written for stripped roofs.
@@ -430,16 +470,58 @@ pub enum Outcome {
     Falls(u64),
 }
 
-/// Run from `from`, on or back. Empty boots always hold and reach furthest. Carrying halves
-/// the reach. Carrying something heavy, the wire lets go.
+/// The roofs are in stages: each district is one, and past the last district's first roof a
+/// stage is a thousand roofs. This is the first roof of the stage roof `n` is in.
+#[must_use]
+pub fn stage_start(n: u64) -> u64 {
+    let last = districts().last().map_or(1, |d| d.first);
+    if n >= last + STAGE { n - (n - last) % STAGE } else { district(n).first }
+}
+
+/// How long a stage is beyond the last district's first roof.
+pub const STAGE: u64 = 1000;
+
+/// Where a run back from roof `n` comes down: the first roof of its stage, or of the stage
+/// before if it is on that roof already. So the way home is a few strides however far out
+/// it began, and a district is something a reader has crossed and not only a name.
+#[must_use]
+pub fn back_to(n: u64) -> u64 {
+    let start = stage_start(n);
+    if start < n { start } else { stage_start(n.saturating_sub(1).max(1)) }
+}
+
+/// Whether the gap from roof `n` to the next is a wide one: about one in five is, always the
+/// same ones, and none on the first street.
+#[must_use]
+pub fn wide(n: u64) -> bool {
+    (5..TOP).contains(&n) && mix(n ^ 0x0077_6964_6500) % 5 == 0
+}
+
+/// Whether the pot holds enough dry ice to carry a run over a wide gap: as much as lengthens
+/// the stride at all.
+#[must_use]
+pub fn clears_wide(grams: f64) -> bool {
+    reach(grams) > 6
+}
+
+/// Run from `from`, on or back. Empty boots always hold. On, they reach six roofs in dry air
+/// and further with ice, and half as far carrying; and in dry air a run stops at the near
+/// lip of a wide gap, which only a walk or ice will cross. Back, they come down at the start
+/// of the stage, and nothing stops them. Carrying something heavy, the wire lets go either
+/// way: the reader lands at the start of the stage and the thing stays where it was.
 #[must_use]
 pub fn run(from: u64, grams: f64, carrying: Option<&Thing>, back: bool) -> Outcome {
     let stride = match carrying {
-        Some(thing) if thing.is("heavy") => return Outcome::Falls(district(from).first),
+        Some(thing) if thing.is("heavy") => return Outcome::Falls(stage_start(from)),
         Some(_) => reach(grams) / 2,
         None => reach(grams),
     };
-    Outcome::Lands(if back { from.saturating_sub(stride).max(1) } else { from.saturating_add(stride).min(TOP) })
+    if back {
+        return Outcome::Lands(back_to(from));
+    }
+    let far = from.saturating_add(stride).min(TOP);
+    let lip = if clears_wide(grams) { None } else { (from..far).find(|n| wide(*n)) };
+    Outcome::Lands(lip.unwrap_or(far))
 }
 
 /// A ticket for the one thing a reader holds: sixteen hex digits. It rides in the address,
@@ -544,6 +626,9 @@ pub enum Glimpse {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Just {
     Took,
+    /// Took something while what was carried before stayed behind: that thing, and the roof
+    /// it is lying on.
+    TookLeaving(u64, u64),
     /// Put down the thing with this id to take another.
     Swapped(u64),
     Put(u64),
@@ -551,6 +636,8 @@ pub enum Just {
     /// Fell from this roof, leaving the thing with this id on it.
     Fell(u64, u64),
     Dented,
+    /// Ran, and went nowhere: the gap ahead is a wide one.
+    Balked,
     /// Reached for something that was no longer there.
     Gone,
     /// Tried to take what is part of the roof.
@@ -564,6 +651,7 @@ impl Just {
     #[must_use]
     pub fn word(self) -> String {
         match self {
+            Just::TookLeaving(old, roof) => format!("took-{old}-{roof}"),
             Just::Swapped(id) => format!("swapped-{id}"),
             Just::Put(id) => format!("put-{id}"),
             Just::Fell(from, id) => format!("fell-{from}-{id}"),
@@ -576,12 +664,16 @@ impl Just {
         let mut parts = raw.split('-');
         let number = |p: Option<&str>| p.and_then(|n| n.parse::<u64>().ok()).filter(|n| (1..=TOP).contains(n));
         let just = match parts.next()? {
-            "took" => Just::Took,
+            "took" => match number(parts.next()) {
+                Some(old) => Just::TookLeaving(old, number(parts.next())?),
+                None => return (raw == "took").then_some(Just::Took),
+            },
             "swapped" => Just::Swapped(number(parts.next())?),
             "put" => Just::Put(number(parts.next())?),
             "landed" => Just::Landed,
             "fell" => Just::Fell(number(parts.next())?, number(parts.next())?),
             "dented" => Just::Dented,
+            "balked" => Just::Balked,
             "gone" => Just::Gone,
             "fixed" => Just::Fixed,
             "busy" => Just::Busy,
@@ -594,12 +686,13 @@ impl Just {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Just::Took => "took",
+            Just::Took | Just::TookLeaving(..) => "took",
             Just::Swapped(_) => "swapped",
             Just::Put(_) => "put",
             Just::Landed => "landed",
             Just::Fell(..) => "fell",
             Just::Dented => "dented",
+            Just::Balked => "balked",
             Just::Gone => "gone",
             Just::Fixed => "fixed",
             Just::Busy => "busy",
@@ -648,6 +741,12 @@ pub struct View {
     pub grams: f64,
     pub just: Option<Just>,
     pub did: Option<Did>,
+    /// Every thing the record's lines show to be lying, and the roof it lies on: what an
+    /// address's claim about another roof is checked against.
+    lies: Vec<(u64, u64)>,
+    /// Every thing the record has a line for among those read. One that was asked after and
+    /// has no line is lying on its own roof.
+    lined: Vec<u64>,
 }
 
 impl View {
@@ -677,7 +776,8 @@ impl View {
         if own_here {
             here.push(Lying { id: number, its_own: true, dented: own_dented, fixed: fixed(number) });
         }
-        here.extend(strangers.iter().take(HEAP).map(|r| Lying { id: r.origin, its_own: false, dented: r.dented, fixed: false }));
+        // What hangs on roof 1 has been given to the roof, and stays.
+        here.extend(strangers.iter().take(HEAP).map(|r| Lying { id: r.origin, its_own: false, dented: r.dented, fixed: number == 1 }));
         let ticketed = ticket.and_then(|t| rows.iter().find(|r| r.held(now) && r.hand.as_deref() == Some(t)));
         let held = ticketed.filter(|r| r.roof == number);
         let next = (number < TOP).then(|| {
@@ -702,19 +802,29 @@ impl View {
             grams,
             just: None,
             did: None,
+            lies: rows.iter().filter(|r| !r.held(now)).map(|r| (r.origin, r.roof)).collect(),
+            lined: rows.iter().map(|r| r.origin).collect(),
         }
     }
 
     /// Take the word an address gives for what just happened, if the roof bears it out. An
     /// address can be typed or passed on, and the page says nothing that is not so.
     pub fn settle(&mut self, just: Option<Just>) {
-        let lying = |id: u64| self.here.iter().any(|l| l.id == id);
+        // Lying here, and not part of the roof: something a reader could have put down.
+        let lying = |id: u64| self.here.iter().any(|l| l.id == id && (!l.fixed || !l.its_own));
+        // Lying on another roof: its own line says so, or it has no line and that is the
+        // roof it began on.
+        let lies_on = |id: u64, roof: u64| {
+            self.lies.iter().any(|(origin, on)| *origin == id && *on == roof) || (id == roof && !self.lined.contains(&id))
+        };
         self.just = just.filter(|j| match *j {
             Just::Took => self.hand.is_some(),
+            Just::TookLeaving(old, roof) => self.hand.is_some() && roof != self.number && lies_on(old, roof),
             Just::Swapped(old) => self.hand.is_some() && lying(old),
             Just::Put(id) => lying(id),
             Just::Landed | Just::Gone | Just::Busy => true,
-            Just::Fell(from, id) => from >= self.number && district(from).first == self.number && !fixed(id) && kind(id).is("heavy"),
+            Just::Balked => wide(self.number),
+            Just::Fell(from, id) => stage_start(from) == self.number && kind(id).is("heavy") && lies_on(id, from),
             Just::Dented => self.here.iter().any(|l| l.dented),
             Just::Fixed => self.here.iter().any(|l| l.fixed),
         });
@@ -790,6 +900,11 @@ impl View {
         let held = self.carried().map(|t| t.name);
         let sentence = match self.just {
             Some(Just::Took) => say("took", n, &[("name", held?), ("the", &the(held?))]),
+            Some(Just::TookLeaving(old, roof)) => format!(
+                "{} {}",
+                say("took", n, &[("name", held?), ("the", &the(held?))]),
+                say("stayed", n, &[("n", &roof.to_string()), ("old", &the(kind(old).name)), ("name", kind(old).name)])
+            ),
             Some(Just::Swapped(old)) => say("swapped", n, &[("name", held?), ("the", &the(held?)), ("old", &the(kind(old).name))]),
             Some(Just::Put(id)) => say("put", n, &[("name", kind(id).name), ("the", &the(kind(id).name))]),
             Some(Just::Landed) => say("landed", n, &[("n", &here)]),
@@ -800,6 +915,7 @@ impl View {
                 say("fell", n, &[("n", &from.to_string()), ("name", kind(id).name), ("the", &the(kind(id).name))])
             }
             Some(Just::Dented) => say("dented", n, &[]),
+            Some(Just::Balked) => say("balked", n, &[]),
             Some(Just::Gone) => say("gone", n, &[]),
             Some(Just::Fixed) => say("fixed", n, &[]),
             Some(Just::Busy) => say("busy", n, &[]),
@@ -851,6 +967,33 @@ pub fn title(n: u64) -> String {
     }
 }
 
+/// One thing lying on a roof, as the page shows it: what it looks like, what poking it came
+/// to if it was just poked, its verb, and what can be done with it.
+fn shown(mut doc: Doc, view: &View, lying: Lying) -> Doc {
+    let n = view.number;
+    let thing = kind(lying.id);
+    let carried = view.carried();
+    doc = doc.para(close_up(lying, n));
+    if view.did == Some(Did::Thing(lying.id)) {
+        doc = doc.para(outcome_of(thing, carried));
+    }
+    if !thing.verb.is_empty() {
+        doc = doc.links(vec![Link::new(format!("{} {}", capital(thing.verb), the(thing.name)), view.at(&format!("do={}", lying.id)), "")]);
+    }
+    let mut acts = Vec::new();
+    if !lying.fixed {
+        acts.push(Act::new(format!("Take {}", the(thing.name)), format!("/roof/{n}/take"), view.fields(Some(lying.id))));
+    }
+    if let Some(held) = carried.filter(|c| c.is("heavy") && !lying.dented) {
+        acts.push(Act::new(
+            format!("Hit {} with {}", the(thing.name), the(held.name)),
+            format!("/roof/{n}/hit"),
+            view.fields(Some(lying.id)),
+        ));
+    }
+    if acts.is_empty() { doc } else { doc.acts(acts) }
+}
+
 /// The roof, in every rendering. Nothing here explains anything.
 #[must_use]
 pub fn doc(view: &View) -> Doc {
@@ -862,39 +1005,13 @@ pub fn doc(view: &View) -> Doc {
         doc = doc.para(sentence);
     }
     let carried = view.carried();
-    let did_thing = match view.did {
-        Some(Did::Thing(id)) => Some(id),
-        _ => None,
-    };
-    for lying in &view.here {
-        let thing = kind(lying.id);
-        doc = doc.para(close_up(*lying, n));
-        if did_thing == Some(lying.id) {
-            doc = doc.para(outcome_of(thing, carried));
-        }
-        if !thing.verb.is_empty() {
-            doc = doc.links(vec![Link::new(
-                format!("{} {}", capital(thing.verb), the(thing.name)),
-                view.at(&format!("do={}", lying.id)),
-                "",
-            )]);
-        }
-        let mut acts = Vec::new();
-        if !lying.fixed {
-            acts.push(Act::new(format!("Take {}", the(thing.name)), format!("/roof/{n}/take"), view.fields(Some(lying.id))));
-        }
-        if let Some(held) = carried.filter(|c| c.is("heavy") && !lying.dented) {
-            acts.push(Act::new(
-                format!("Hit {} with {}", the(thing.name), the(held.name)),
-                format!("/roof/{n}/hit"),
-                view.fields(Some(lying.id)),
-            ));
-        }
-        if !acts.is_empty() {
-            doc = doc.acts(acts);
-        }
+    // What hangs on the hooks of roof 1 comes last: the roof and the way on come first, as
+    // they do for somebody who has only just climbed up.
+    let hung = |l: &Lying| n == 1 && !l.its_own;
+    for lying in view.here.iter().filter(|l| !hung(l)) {
+        doc = shown(doc, view, *lying);
     }
-    if view.more {
+    if view.more && n != 1 {
         doc = doc.para(say("more", n, &[]));
     }
     if view.bare {
@@ -922,7 +1039,7 @@ pub fn doc(view: &View) -> Doc {
     // the thing along; the words on the page are the same either way.
     let (mut ways, mut steps) = (Vec::new(), Vec::new());
     if let Some(glimpse) = view.glimpse() {
-        doc = doc.para(glimpse);
+        doc = doc.para(if wide(n) { format!("{glimpse} {}", say("wide", n, &[])) } else { glimpse });
         let label = format!("Cross to roof {}", n + 1);
         match view.carry("cross", label.clone()) {
             Some(step) => steps.push(step),
@@ -947,7 +1064,13 @@ pub fn doc(view: &View) -> Doc {
         steps.push(Act::new("Run back", format!("/roof/{n}/runback"), view.fields(None)));
     }
     doc = doc.links(ways);
-    if steps.is_empty() { doc } else { doc.acts(steps) }
+    if !steps.is_empty() {
+        doc = doc.acts(steps);
+    }
+    for lying in view.here.iter().filter(|l| hung(l)) {
+        doc = shown(doc, view, *lying);
+    }
+    if view.more && n == 1 { doc.para(say("more", n, &[])) } else { doc }
 }
 
 fn form(fields: &[(String, String)]) -> String {
@@ -965,7 +1088,7 @@ pub fn drawing(view: &View, lamp: &str) -> String {
         .map(|l| {
             let t = kind(l.id);
             json!({ "id": l.id, "from": l.id, "key": t.key, "verb": t.verb, "dented": l.dented,
-                "its_own": l.its_own, "does": outcome_of(t, carried) })
+                "its_own": l.its_own, "hung": n == 1 && !l.its_own, "does": outcome_of(t, carried) })
         })
         .collect();
     let stripped = view.bare.then(|| bare(n)).flatten().map(|b| json!({ "key": b.key, "verb": b.verb, "does": b.does }));
@@ -974,13 +1097,14 @@ pub fn drawing(view: &View, lamp: &str) -> String {
             Glimpse::Thing(id) => Some(kind(id).key),
             Glimpse::Bare => bare(n + 1).map(|b| b.key),
         };
-        json!({ "number": n + 1, "seed": seed(n + 1), "key": key })
+        json!({ "number": n + 1, "seed": seed(n + 1), "key": key, "wide": wide(n) })
     });
     let lost = match view.just {
         Some(Just::Fell(from, id)) => json!({ "on": from, "key": kind(id).key }),
         _ => Value::Null,
     };
     let scene = json!({
+        "back": (n > 1).then(|| json!({ "number": n - 1, "wide": wide(n - 1) })),
         "number": n, "seed": seed(n), "district": district_index(n) + 1, "bare": view.bare, "here": here, "stripped": stripped,
         "hand": carried.map(|t| json!({ "key": t.key, "tags": t.tags })), "next": next,
         "lamp": lamp, "just": view.just.map(Just::name), "lost": lost,
@@ -1008,6 +1132,7 @@ pub fn json(view: &View) -> Value {
             v["its_own"] = json!(l.its_own);
             v["dented"] = json!(l.dented);
             v["fixed"] = json!(l.fixed);
+            v["hung"] = json!(n == 1 && !l.its_own);
             v["do"] = json!(view.at(&format!("do={}", l.id)));
             v["take"] = if l.fixed { Value::Null } else { step("take", Some(l.id)) };
             v["hit"] = if view.carried().is_some_and(|c| c.is("heavy")) && !l.dented { step("hit", Some(l.id)) } else { Value::Null };
@@ -1027,7 +1152,7 @@ pub fn json(view: &View) -> Value {
             Glimpse::Bare => (bare(there).map(|b| b.key), false),
         };
         json!({ "number": there, "seed": seed(there), "district": district(there).name, "key": key, "its_own": its_own,
-                "bare": glimpse == Glimpse::Bare, "distant": view.glimpse(), "href": format!("/roof/{there}"), "cross": carry("cross") })
+                "bare": glimpse == Glimpse::Bare, "distant": view.glimpse(), "wide": wide(n), "href": format!("/roof/{there}"), "cross": carry("cross") })
     });
     let stripped = view
         .bare
@@ -1046,7 +1171,7 @@ pub fn json(view: &View) -> Value {
         "stripped": stripped,
         "hand": view.hand.as_ref().map(|(id, _)| thing_json(*id)),
         "next": next,
-        "back": (n > 1).then(|| json!({ "number": n - 1, "href": format!("/roof/{}", n - 1), "cross": carry("back") })),
+        "back": (n > 1).then(|| json!({ "number": n - 1, "wide": wide(n - 1), "href": format!("/roof/{}", n - 1), "cross": carry("back") })),
         "elsewhere": view.elsewhere.filter(|_| view.hand.is_none()).map(|there| json!({ "number": there, "href": format!("/roof/{there}?hand={}", view.ticket.as_deref().unwrap_or_default()) })),
         "down": "/",
         "put": view.hand.as_ref().map(|_| step("put", None)),
@@ -1244,9 +1369,17 @@ mod tests {
         let far = ordinary(false);
         let v = View::from_rows(1, None, &[row(far, 1, None, 60_000)], NOW, 0.0);
         let hung = say("hung", 1 ^ far, &[("name", kind(far).name), ("the", &the(kind(far).name)), ("from", &far.to_string())]);
-        assert!(text(&v).contains(&hung) && !hung.contains('{'), "{}", text(&v));
-        assert!(text(&v).contains(&format!("Take {}", the(kind(far).name))), "and anybody may take it: {}", text(&v));
+        let page = text(&v);
+        assert!(page.contains(&hung) && !hung.contains('{'), "{page}");
         assert_eq!(json(&v)["here"][1]["from"], far);
+        // To hang a thing is to give it to the roof: it keeps its verb and cannot be taken.
+        assert!(v.here[1].fixed && json(&v)["here"][1]["take"].is_null() && json(&v)["here"][1]["hung"] == true);
+        assert!(!page.contains("Take ") && page.contains(&format!("{} {}", capital(kind(far).verb), the(kind(far).name))), "{page}");
+        // The roof and the way on come first, as they do for somebody who has only just climbed up.
+        assert!(page.find("Cross to roof 2").expect("a way on") < page.find(&hung).expect("the hook"), "{page}");
+        // On any other roof a left thing is there for the taking.
+        let elsewhere = View::from_rows(far + 5, None, &[row(far, far + 5, None, 60_000)], NOW, 0.0);
+        assert!(!elsewhere.here[1].fixed && text(&elsewhere).contains(&format!("Take {}", the(kind(far).name))));
     }
 
     #[test]
@@ -1313,16 +1446,51 @@ mod tests {
         assert_eq!((reach(0.0), reach(11.0), reach(12.0), reach(45.0), reach(400.0)), (6, 6, 9, 12, 16));
         let light = things().iter().find(|t| !t.is("heavy")).expect("something light");
         let heavy = things().iter().find(|t| t.is("heavy")).expect("something heavy");
-        assert_eq!(run(47, 0.0, None, false), Outcome::Lands(53));
+        // With ice, a run goes its whole stride whatever the gaps are.
         assert_eq!(run(47, 12.0, None, false), Outcome::Lands(56));
         assert_eq!(run(47, 12.0, Some(light), false), Outcome::Lands(51), "carrying halves the reach");
         assert_eq!(run(47, 400.0, Some(heavy), false), Outcome::Falls(district(47).first), "the wire lets go, whatever the pot holds");
-        assert_eq!(run(TOP - 2, 0.0, None, false), Outcome::Lands(TOP));
-        // The way back is the same run the other way.
-        assert_eq!(run(47, 0.0, None, true), Outcome::Lands(41));
-        assert_eq!(run(47, 12.0, Some(light), true), Outcome::Lands(43));
-        assert_eq!(run(47, 0.0, Some(heavy), true), Outcome::Falls(district(47).first));
+        assert_eq!(run(TOP - 2, 12.0, None, false), Outcome::Lands(TOP));
+        // In dry air it goes six roofs, or as far as the near lip of the first wide gap.
+        let clear = (100..2000).find(|n| (*n..n + 6).all(|g| !wide(g))).expect("six ordinary gaps in a row");
+        assert_eq!(run(clear, 0.0, None, false), Outcome::Lands(clear + 6));
+        let lip = (100..2000).find(|n| wide(*n)).expect("a wide gap");
+        assert_eq!(run(lip, 0.0, None, false), Outcome::Lands(lip), "a dry run from the lip goes nowhere");
+        assert_eq!(run(lip, 12.0, None, false), Outcome::Lands(lip + 9), "ice carries it over");
+        let before = (lip.saturating_sub(5)..lip).rev().take_while(|n| !wide(*n)).last().unwrap_or(lip);
+        assert_eq!(run(before, 0.0, None, false), Outcome::Lands(lip), "a dry run towards it stops at the lip");
+        assert_eq!(run(lip, 0.0, Some(heavy), false), Outcome::Falls(stage_start(lip)), "something heavy falls all the same");
+        assert!((1..5).all(|n| !wide(n)), "the first street has no wide gap");
+        let share = (5..10_005).filter(|n| wide(*n)).count();
+        assert!((1700..2300).contains(&share), "about one gap in five is wide: {share} of 10,000");
+        // The way back goes by stages, whatever the pot holds and whatever light thing is carried.
+        let second = districts()[1].first;
+        assert_eq!(run(second + 31, 0.0, None, true), Outcome::Lands(second));
+        assert_eq!(run(second + 31, 400.0, Some(light), true), Outcome::Lands(second));
+        assert_eq!(
+            run(second, 0.0, Some(light), true),
+            Outcome::Lands(1),
+            "from the first roof of a stage, to the first of the one before"
+        );
+        assert_eq!(run(second + 31, 0.0, Some(heavy), true), Outcome::Falls(second), "but something heavy is walked");
         assert_eq!(run(4, 0.0, None, true), Outcome::Lands(1));
+        assert_eq!(back_to(1), 1);
+        // Past the last district's first roof a stage is a thousand roofs.
+        let last = districts().last().expect("a district").first;
+        assert_eq!((stage_start(last + 999), stage_start(last + 1000), stage_start(last + 4300)), (last, last + 1000, last + 4000));
+        assert_eq!(
+            (back_to(last + 4300), back_to(last + 4000), back_to(last + 1000), back_to(last)),
+            (last + 4000, last + 3000, last, districts()[districts().len() - 2].first)
+        );
+        assert_eq!(run(last + 4300, 0.0, Some(heavy), false), Outcome::Falls(last + 4000));
+        // However far out, home is a walk of strides and not of roofs.
+        let mut at = last + 20_000;
+        let mut strides = 0;
+        while at > 1 {
+            at = back_to(at);
+            strides += 1;
+        }
+        assert_eq!(strides, 20 + districts().len() - 1);
     }
 
     #[test]
@@ -1361,6 +1529,8 @@ mod tests {
         assert!(!t.contains('{'), "every name is filled in: {t}");
         for just in [
             Just::Took,
+            Just::Balked,
+            Just::TookLeaving(7, 9),
             Just::Swapped(7),
             Just::Put(7),
             Just::Landed,
@@ -1391,11 +1561,45 @@ mod tests {
         assert!(says_nothing(light, &[], None, Just::Put(12)), "thing 12 is not lying here");
         assert!(says_nothing(light, &[], None, Just::Dented), "nothing here is dented");
         assert!(says_nothing(light, &[], None, Just::Fixed), "nothing here is fixed");
-        assert!(says_nothing(47, &[], None, Just::Fell(2, heavy)), "a fall lands on the first roof of the district it began in");
-        assert!(says_nothing(first, &[], None, Just::Fell(heavy, light)), "and only something heavy falls");
+        assert!(
+            says_nothing(47, &[row(heavy, 2, None, 5)], None, Just::Fell(2, heavy)),
+            "a fall lands at the start of the stage it began in"
+        );
+        assert!(says_nothing(first, &[row(light, heavy, None, 5)], None, Just::Fell(heavy, light)), "and only something heavy falls");
+        assert!(says_nothing(first, &[], None, Just::Fell(heavy + 3, heavy)), "and the thing must be lying where the address says it fell");
+        // A thing dropped on the roof it began on has no line, and is lying there all the same.
+        let mut home = View::from_rows(first, None, &[], NOW, 0.0);
+        home.settle(Some(Just::Fell(heavy, heavy)));
+        assert_eq!(home.just, Some(Just::Fell(heavy, heavy)));
+        assert!(
+            says_nothing(first, &[row(heavy, heavy, Some(MINE), 5)], None, Just::Fell(heavy, heavy)),
+            "unless somebody has picked it up since"
+        );
+        assert!(
+            says_nothing(first, &[row(heavy, heavy + 3, Some(MINE), 5)], None, Just::Fell(heavy + 3, heavy)),
+            "lying, not in somebody's hand"
+        );
+        assert!(says_nothing(first, &[], None, Just::Fell(first, heavy)), "a fall on the spot leaves the thing on the spot");
         if let Some(l) = landmarks().first() {
-            assert!(says_nothing(district(l.roof).first, &[], None, Just::Fell(l.roof, l.roof)), "a landmark's thing never left its roof");
+            assert!(says_nothing(l.roof, &[], None, Just::Put(l.roof)), "nobody put a landmark's thing down");
         }
+        // Taking something while the old thing stays on another roof: said only if it is there.
+        let carrying = row(light, light, Some(MINE), 5);
+        assert!(says_nothing(light, std::slice::from_ref(&carrying), Some(MINE), Just::TookLeaving(heavy, 40)));
+        assert!(
+            says_nothing(light, &[carrying.clone(), row(heavy, light, None, 5)], Some(MINE), Just::TookLeaving(heavy, light)),
+            "this roof is not another roof"
+        );
+        let mut left = View::from_rows(light, Some(MINE), &[carrying, row(heavy, 40, None, 5)], NOW, 0.0);
+        left.settle(Some(Just::TookLeaving(heavy, 40)));
+        assert_eq!(left.just, Some(Just::TookLeaving(heavy, 40)));
+        assert!(
+            text(&left).contains(&say("stayed", light, &[("n", "40"), ("old", &the(kind(heavy).name)), ("name", kind(heavy).name)])),
+            "{}",
+            text(&left)
+        );
+        assert_eq!(Just::read("took-12-40"), Some(Just::TookLeaving(12, 40)));
+        assert_eq!(Just::read("took-12"), None);
         // The real thing is borne out.
         let mut fell = View::from_rows(first, None, &[row(heavy, heavy + 3, None, 5)], NOW, 0.0);
         fell.settle(Some(Just::Fell(heavy + 3, heavy)));
@@ -1465,6 +1669,8 @@ mod tests {
         assert_eq!(j["run_back"]["url"], format!("/roof/{}/runback", n + 1));
         assert!(j["run"].get("to").is_none(), "where a run comes down is found out by running");
         assert_eq!(View::from_rows(1, None, &[], NOW, 0.0).runs_to(false), Outcome::Lands(7));
+        assert_eq!(j["next"]["wide"], wide(n + 1));
+        assert_eq!(j["back"]["wide"], wide(n));
         let first = json(&View::from_rows(1, None, &[], NOW, 0.0));
         assert!(first["back"].is_null() && first["run_back"].is_null());
         let top = View::from_rows(TOP, None, &[], NOW, 0.0);

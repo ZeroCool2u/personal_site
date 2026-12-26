@@ -64,24 +64,26 @@ struct Count {
 
 /// The lines of the record that touch roof `n`: its own thing's, the next roof's own thing's,
 /// the one `ticket` is for, the top of what lies here, and the top of what lies on the next.
+/// `also` is one more thing whose line is wanted, because the address makes a claim about it.
 /// It only reads.
-async fn look(env: &Env, n: u64, ticket: Option<&str>) -> Result<(Vec<Row>, u64)> {
+async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Result<(Vec<Row>, u64)> {
     let db = db(env).await?;
     let now = now_ms();
     // A thing whose carrier's last step is this old or older is lying where they stood.
     let stale = number(now.saturating_sub(roof::IDLE_MS));
-    let (here, there) = (number(n), number(n + 1));
-    let own = format!("SELECT {COLUMNS} FROM things WHERE origin IN (?1, ?2)");
+    let (here, there, other) = (number(n), number(n + 1), number(also.unwrap_or(n)));
+    let own = format!("SELECT {COLUMNS} FROM things WHERE origin IN (?1, ?2, ?3)");
     let mut steps: Vec<D1PreparedStatement> = Vec::new();
     match ticket {
-        Some(t) => steps.push(query!(&db, &format!("{own} OR hand = ?3"), here, there, t)?),
-        None => steps.push(query!(&db, &own, here, there)?),
+        Some(t) => steps.push(query!(&db, &format!("{own} OR hand = ?4"), here, there, other, t)?),
+        None => steps.push(query!(&db, &own, here, there, other)?),
     }
-    // The newest left is on top, and things left at the same instant lie in the order of the
-    // roofs they began on. `View::from_rows` orders them the same way.
+    // What lies on a roof is what was put down there and what a stopped carrier still has a
+    // line for. Each is read newest first from the index; `View::from_rows` puts the two in
+    // one order, by when each came to be lying, which is the order a step would leave them in.
     let lying = |most: &str| {
         format!(
-            "SELECT {COLUMNS} FROM things WHERE roof = ?1 AND origin != ?1 AND (hand IS NULL OR at <= ?2) ORDER BY at DESC, origin LIMIT {most}"
+            "SELECT * FROM (SELECT {COLUMNS} FROM things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY at DESC, origin LIMIT {most}) UNION ALL SELECT * FROM (SELECT {COLUMNS} FROM things WHERE roof = ?1 AND origin != ?1 AND hand IS NOT NULL AND at <= ?2 ORDER BY at DESC, origin LIMIT {most})"
         )
     };
     steps.push(query!(&db, &lying("13"), here, stale)?);
@@ -132,9 +134,9 @@ fn fresh_ticket() -> Result<String> {
 
 /// What reaching for a thing came to.
 enum Took {
-    /// It is in the reader's hand under this ticket. What their old ticket held has been
-    /// let go of: on this roof if `put_down` names it, or wherever else it was.
-    Yes { ticket: String, put_down: Option<u64> },
+    /// It is in the reader's hand under this ticket. What their old ticket held has been let
+    /// go of: `let_go` is that thing and the roof it is lying on now, if there was one.
+    Yes { ticket: String, let_go: Option<(u64, u64)> },
     /// It was not lying here to be taken.
     Gone,
 }
@@ -170,29 +172,39 @@ async fn take(env: &Env, n: u64, id: u64, old: Option<&str>) -> Result<Took> {
     let let_go_at = old.map(|_| steps.len());
     if let Some(old) = old {
         // Only if the new ticket now holds something does the old one let go. What it held
-        // stays on the roof it is on, which is this one if the reader carried it here.
+        // stays on the roof it is on, which is this one if the reader carried it here. If
+        // that is its own roof and it is undented it needs no line; otherwise it lies there.
+        let holds = "EXISTS (SELECT 1 FROM things WHERE hand = ?2)";
         steps.push(query!(
             &db,
-            "UPDATE things SET hand = NULL, at = ?1 WHERE hand = ?2 AND EXISTS (SELECT 1 FROM things WHERE hand = ?3) RETURNING origin, roof",
-            at,
+            &format!("DELETE FROM things WHERE hand = ?1 AND roof = origin AND dented = 0 AND {holds} RETURNING origin, roof"),
             old,
             fresh
+        )?);
+        steps.push(query!(
+            &db,
+            &format!("UPDATE things SET hand = NULL, at = ?3 WHERE hand = ?1 AND {holds} RETURNING origin, roof"),
+            old,
+            fresh,
+            at
         )?);
     }
     let holder_at = steps.len();
     steps.push(query!(&db, "SELECT origin, roof FROM things WHERE origin = ?1 AND hand = ?2", thing, fresh)?);
-    // A thing let go of on its own roof, undented, needs no line.
-    steps.push(query!(&db, "DELETE FROM things WHERE roof = origin AND hand IS NULL AND dented = 0 AND at = ?1", at)?);
     let answers = db.batch(steps).await?;
     let got = answers.get(holder_at).map(worker::D1Result::results::<Moved>).transpose()?.is_some_and(|rows| !rows.is_empty());
     if !got {
         return Ok(Took::Gone);
     }
-    let put_down = match let_go_at.and_then(|i| answers.get(i)) {
-        Some(answer) => answer.results::<Moved>()?.first().filter(|m| whole(m.roof) == n).map(|m| whole(m.origin)),
-        None => None,
-    };
-    Ok(Took::Yes { ticket: fresh, put_down })
+    let mut let_go = None;
+    if let Some(i) = let_go_at {
+        for answer in answers.iter().skip(i).take(2) {
+            if let Some(m) = answer.results::<Moved>()?.first() {
+                let_go = Some((whole(m.origin), whole(m.roof)));
+            }
+        }
+    }
+    Ok(Took::Yes { ticket: fresh, let_go })
 }
 
 /// Put down on roof `n` what `ticket` holds there. Says which thing it was, if it held one.
@@ -215,7 +227,8 @@ async fn put(env: &Env, n: u64, ticket: &str, only: Option<u64>) -> Result<Optio
             query!(&db, "UPDATE things SET hand = NULL, at = ?1 WHERE hand = ?2 AND roof = ?3 RETURNING origin, roof", at, ticket, here)?
         }
     });
-    steps.push(query!(&db, "DELETE FROM things WHERE roof = origin AND hand IS NULL AND dented = 0 AND at = ?1", at)?);
+    // If that was the roof's own thing, undented, it needs no line.
+    steps.push(query!(&db, "DELETE FROM things WHERE origin = ?1 AND roof = ?1 AND hand IS NULL AND dented = 0", here)?);
     let answers = db.batch(steps).await?;
     Ok(answers.get(2).map(worker::D1Result::results::<Moved>).transpose()?.and_then(|rows| rows.first().map(|m| whole(m.origin))))
 }
@@ -251,14 +264,14 @@ async fn carry(env: &Env, from: u64, to: u64, ticket: &str, only: Option<u64>) -
 }
 
 /// Dent the thing that began on roof `id`, lying on roof `n`, with the thing `with` that
-/// `ticket` holds there. It dents only if all of that is still so, and only once. The blow
-/// is a step, so the carrier's half hour starts again.
+/// `ticket` holds there. It dents only if all of that is still so, only once, and only what
+/// can be reached: the roof's own thing or the top twelve of what has been left. A blow that
+/// lands is a step, so the carrier's half hour starts again; one that does not changes nothing.
 async fn dent(env: &Env, n: u64, id: u64, ticket: &str, with: u64) -> Result<bool> {
     let db = db(env).await?;
     let now = now_ms();
     let (here, thing, at, held) = (number(n), number(id), number(now), number(with));
     let mut steps: Vec<D1PreparedStatement> = let_go(&db, now)?.into();
-    steps.push(query!(&db, "UPDATE things SET at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4", at, ticket, here, held)?);
     // The blow lands only while that very thing is in that very hand on this very roof.
     let swings = "EXISTS (SELECT 1 FROM things WHERE hand = ?2 AND roof = ?1 AND origin = ?3)";
     steps.push(if id == n {
@@ -268,11 +281,19 @@ async fn dent(env: &Env, n: u64, id: u64, ticket: &str, with: u64) -> Result<boo
         );
         query!(&db, &sql, here, ticket, held, at)?
     } else {
-        let sql = format!("UPDATE things SET dented = 1 WHERE origin = ?4 AND roof = ?1 AND hand IS NULL AND dented = 0 AND {swings} RETURNING origin, roof");
+        let sql = format!(
+            "UPDATE things SET dented = 1 WHERE origin = ?4 AND roof = ?1 AND hand IS NULL AND dented = 0 AND {swings} AND origin IN (SELECT origin FROM things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY at DESC, origin LIMIT 12) RETURNING origin, roof"
+        );
         query!(&db, &sql, here, ticket, held, thing)?
     });
     let answers = db.batch(steps).await?;
-    Ok(answers.get(3).map(worker::D1Result::results::<Moved>).transpose()?.is_some_and(|rows| !rows.is_empty()))
+    let landed = answers.get(2).map(worker::D1Result::results::<Moved>).transpose()?.is_some_and(|rows| !rows.is_empty());
+    if landed {
+        // Nothing depends on this being in the same transaction: it only says the carrier
+        // moved, and it names the same hand, roof and thing.
+        query!(&db, "UPDATE things SET at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4", at, ticket, here, held)?.run().await?;
+    }
+    Ok(landed)
 }
 
 /// The hour's bucket for one kind of step.
@@ -355,7 +376,13 @@ pub fn led_to(answered: &Response, origin: &str) -> Option<site_core::mcp::Op> {
 /// a roof is until somebody touches it.
 async fn page(v: &mut Visit, env: &Env, n: u64) -> Result<Response> {
     let ticket = v.query.get("hand").and_then(|h| roof::ticket(h)).map(str::to_string);
-    let (rows, now) = match look(env, n, ticket.as_deref()).await {
+    let claimed = v.query.get("just").and_then(|j| Just::read(j));
+    // A claim about a thing on another roof is checked against that thing's own line.
+    let also = match claimed {
+        Some(Just::Fell(_, id) | Just::TookLeaving(id, _)) => Some(id),
+        _ => None,
+    };
+    let (rows, now) = match look(env, n, ticket.as_deref(), also).await {
         Ok(found) => found,
         Err(e) => {
             console_error!("the roofs could not be read: {e}");
@@ -363,7 +390,7 @@ async fn page(v: &mut Visit, env: &Env, n: u64) -> Result<Response> {
         }
     };
     let mut seen = View::from_rows(n, ticket.as_deref(), &rows, now, v.ctx.fog.grams());
-    seen.settle(v.query.get("just").and_then(|j| Just::read(j)));
+    seen.settle(claimed);
     seen.did = v.query.get("do").and_then(|d| Did::read(d));
     // The page's own links to itself (its other formats, its other speeds) keep the ticket
     // only while it holds something here. A ticket that holds nothing is not passed on.
@@ -430,24 +457,39 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
         Some(t) => held_by(&db(env).await?, t, now_ms()).await?.filter(|r| r.roof == n),
         None => None,
     };
-    let empty = |roof: u64| Done::nothing(roof, ticket, Some(Just::Landed));
-    let lands = |outcome: Outcome| match outcome {
-        Outcome::Lands(to) | Outcome::Falls(to) => to,
+    // Where empty boots come down. A run that goes nowhere has met a wide gap.
+    let empty = || {
+        let to = match roof::run(n, grams, None, back) {
+            Outcome::Lands(to) | Outcome::Falls(to) => to,
+        };
+        Done::nothing(to, ticket, Some(if to == n { Just::Balked } else { Just::Landed }))
     };
     let (Some(held), Some(t)) = (held, ticket) else {
         // Empty boots always hold.
-        return Ok(empty(lands(roof::run(n, grams, None, back))));
+        return Ok(empty());
+    };
+    // What they held left their hand between the look and the leap. They run as empty boots
+    // do, and the page they land on says what became of it.
+    let unburdened = || {
+        let mut done = empty();
+        done.just = done.just.filter(|j| *j == Just::Balked);
+        done
     };
     match roof::run(n, grams, Some(roof::kind(held.origin)), back) {
+        Outcome::Lands(to) if to == n => Ok(Done::nothing(n, ticket, Some(Just::Balked))),
         Outcome::Lands(to) => {
-            let came = carry(env, n, to, t, Some(held.origin)).await?;
-            Ok(Done { roof: to, hand: Some(t.to_string()), just: Some(Just::Landed), changed: came })
+            if carry(env, n, to, t, Some(held.origin)).await? {
+                Ok(Done { roof: to, hand: Some(t.to_string()), just: Some(Just::Landed), changed: true })
+            } else {
+                Ok(unburdened())
+            }
         }
-        Outcome::Falls(to) => match put(env, n, t, Some(held.origin)).await? {
-            Some(id) => Ok(Done { roof: to, hand: None, just: Some(Just::Fell(n, id)), changed: true }),
-            // It left their hand between the look and the leap. They run as empty boots do.
-            None => Ok(empty(lands(roof::run(n, grams, None, back)))),
-        },
+        Outcome::Falls(to) => Ok(put(env, n, t, Some(held.origin)).await?.map_or_else(unburdened, |id| Done {
+            roof: to,
+            hand: None,
+            just: Some(Just::Fell(n, id)),
+            changed: true,
+        })),
     }
 }
 
@@ -456,13 +498,19 @@ async fn carry_out(v: &Visit, env: &Env, n: u64, step: Step, ticket: Option<&str
     match step {
         Step::Take => {
             let Some(id) = thing else { return Ok(Done::nothing(n, ticket, None)) };
-            // Only the roof's own thing can be part of the roof.
-            if id == n && roof::fixed(id) {
+            // A landmark's own thing is part of its roof, and what hangs on roof 1 has been
+            // given to it.
+            if (id == n && roof::fixed(id)) || (n == 1 && id != n) {
                 return Ok(Done::nothing(n, ticket, Some(Just::Fixed)));
             }
             match take(env, n, id, ticket).await? {
-                Took::Yes { ticket: fresh, put_down } => {
-                    Ok(Done { roof: n, hand: Some(fresh), just: Some(put_down.map_or(Just::Took, Just::Swapped)), changed: true })
+                Took::Yes { ticket: fresh, let_go } => {
+                    let just = match let_go {
+                        Some((old, on)) if on == n => Just::Swapped(old),
+                        Some((old, on)) => Just::TookLeaving(old, on),
+                        None => Just::Took,
+                    };
+                    Ok(Done { roof: n, hand: Some(fresh), just: Some(just), changed: true })
                 }
                 Took::Gone => {
                     // Reaching for the thing already in one's own hand is not losing a race.
@@ -523,6 +571,17 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
         Step::Cross | Step::Back => ("roof-walk", CROSSINGS_PER_HOUR),
         _ => ("roof", STEPS_PER_HOUR),
     };
+    // A step that cannot change anything is answered without asking the database anything.
+    let pointless = match step {
+        Step::Take => thing.is_none(),
+        Step::Put => ticket.is_none(),
+        Step::Hit => ticket.is_none() || thing.is_none(),
+        Step::Cross | Step::Run => n >= roof::TOP,
+        Step::Back | Step::RunBack => n <= 1,
+    };
+    if pointless {
+        return go(v, n, ticket, None);
+    }
     if !room_for(env, what, max).await {
         return go(v, n, ticket, Some(Just::Busy));
     }
