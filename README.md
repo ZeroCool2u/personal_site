@@ -45,8 +45,8 @@ so nothing is stored and an address is a bit.
 ## Layout
 
 - `crates/press` — reads `content/`, checks it (broken links, missing pages, voice rules, the draft rule), renders it, and writes the SQLite file. Runs at build time.
-- `crates/core` — everything about the site that is not I/O: renderers, content negotiation, MCP, the guestbook's rules, the arithmetic of a page that states its own weight. Plain Rust; `cargo test` runs it on a laptop.
-- `crates/site` — the Worker: routing, D1 (hit counts, the guestbook, the dry ice and one line per cold spell), headers, and the room where open windows meet.
+- `crates/core` — everything about the site that is not I/O: renderers, content negotiation, MCP, the guestbook's rules, the arithmetic of a page that states its own weight, and the roofs (`roof.rs` is the one place their rules are written down; the pages themselves explain nothing). Plain Rust; `cargo test` runs it on a laptop.
+- `crates/site` — the Worker: routing, D1 (hit counts, the guestbook, the dry ice, one line per cold spell, and where each thing on the roofs is), headers, and the room where open windows meet.
 - `crates/fog` — the dry-ice fog: a small heavy-gas simulation compiled to WebAssembly for the browser. Anyone can drop a pellet into the site (`POST /fog`); while there is any, fog pours down every page for every visitor.
 - `crates/site/web`, `crates/fog/web` — the modules that run in the browser: presence and paper planes, sound, the fog's renderer and its soap.
 - `llm/` — the Relay: a small language model and its receiver, delivered whole by their authors and checked against their manifest at every build. Its recordings are not in git.
