@@ -343,7 +343,10 @@ async fn race_page(v: &Visit, env: &Env, ctx: &Context) -> Result<Response> {
     use site_core::race::{self, Race};
     let asked = v.query.get("page").map_or("/", String::as_str);
     let Some(page) = world::listed().find(|p| p.path() == asked) else {
-        let pages: Vec<(String, String)> = world::listed().map(|p| (p.title.to_string(), p.path())).collect();
+        // The home page's title is a greeting, which makes a poor name for a runner.
+        let pages: Vec<(String, String)> = world::listed()
+            .map(|p| (if p.id == world::ENTRANCE { "the home page".to_string() } else { p.title.to_string() }, p.path()))
+            .collect();
         return respond_doc(&race::no_such(&pages), 404, v);
     };
     let baud = v.query.get("speed").and_then(|s| site_core::dialup::parse(s)).unwrap_or(race::DEFAULT_BAUD);
