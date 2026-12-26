@@ -559,6 +559,19 @@ async fn ask(env: &Env, method: Method, what: &str) -> Result<Value> {
     stub.fetch_with_request(req).await?.json().await
 }
 
+/// Ask the room who is here, and time the answer.
+pub async fn ping(env: &Env) -> site_core::hops::Hop {
+    use site_core::hops::Hop;
+    if !SITE.presence {
+        return Hop::Silent;
+    }
+    let began = crate::state::now_ms();
+    match ask(env, Method::Get, "/here").await {
+        Ok(_) => Hop::Answered(crate::state::now_ms().saturating_sub(began)),
+        Err(_) => Hop::Silent,
+    }
+}
+
 /// A window opening its connection. Only this site's own pages may, and only for a real page.
 pub async fn connect(req: Request, env: &Env, origin: &str) -> Result<Response> {
     let own = req.headers().get("origin")?.is_none_or(|from| from == origin);

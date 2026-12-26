@@ -98,6 +98,12 @@ pub const PLACES: &[Place] = &[
     },
     Place { title: "Throw a paper plane", path: "/plane", about: "a POST; a plane carries nothing", words: "planes throw catch fly" },
     Place {
+        title: "The route",
+        path: "/route",
+        about: "how the request you just made reached this site: which data centre answered, and how long the database and the room took",
+        words: "hop hops traceroute trace ping latency edge cloudflare data centre center datacenter connection tls http network plug",
+    },
+    Place {
         title: "Ask for a jump",
         path: "/jump",
         about: "a POST from a page whose processor has shut down, asking the open windows for dry ice",

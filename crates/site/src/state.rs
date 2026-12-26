@@ -6,7 +6,7 @@
 use serde::Deserialize;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use worker::{Context, D1Database, D1PreparedStatement, Date, Env, Error, Result, console_warn, query};
 
 static READY: AtomicBool = AtomicBool::new(false);
@@ -33,6 +33,36 @@ async fn db(env: &Env) -> Result<D1Database> {
 
 pub fn now_ms() -> u64 {
     Date::now().as_millis()
+}
+
+/// When this copy of the program first answered anything, and how many requests it has
+/// answered. A copy is started wherever somebody asks for the site and stopped when nobody
+/// does, so both numbers are small and say nothing about anybody.
+static WOKE: AtomicU64 = AtomicU64::new(0);
+static ANSWERED: AtomicU64 = AtomicU64::new(0);
+
+/// Count one request. The first one a copy sees is also the moment it woke.
+pub fn count_request() {
+    let _ = WOKE.compare_exchange(0, now_ms(), Ordering::Relaxed, Ordering::Relaxed);
+    ANSWERED.fetch_add(1, Ordering::Relaxed);
+}
+
+/// How long this copy has been awake, in milliseconds, and how many requests it has answered.
+#[must_use]
+pub fn awake() -> (u64, u64) {
+    (now_ms().saturating_sub(WOKE.load(Ordering::Relaxed)), ANSWERED.load(Ordering::Relaxed))
+}
+
+/// Ask the database one thing that needs nothing looked up, and time the answer. The tables
+/// are made ready first, so that a copy's first request is not timed making them.
+pub async fn ping(env: &Env) -> site_core::hops::Hop {
+    use site_core::hops::Hop;
+    let Ok(db) = db(env).await else { return Hop::Silent };
+    let began = now_ms();
+    match db.prepare("SELECT 1 AS n").first::<N>(None).await {
+        Ok(Some(_)) => Hop::Answered(now_ms().saturating_sub(began)),
+        _ => Hop::Silent,
+    }
 }
 
 #[derive(Deserialize)]

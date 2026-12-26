@@ -14,6 +14,7 @@ pub const BUILT_IN: &[&str] = &[
     "search",
     "guestbook",
     "fog",
+    "route",
     "here",
     "llm",
     "receipt",

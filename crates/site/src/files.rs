@@ -192,6 +192,10 @@ fn llms(origin: &str) -> String {
     o.push_str("## Smaller things\n\n");
     _ = writeln!(o, "- [site.nfo]({origin}/site.nfo): a release card.");
     o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");
+    _ = writeln!(
+        o,
+        "- [The route]({origin}/route.md): how the request you just made reached this site. Three hops: you to the Cloudflare data centre that answered, from there to the database, and from there to the room where open windows meet. The last two are timed as the page is put together, and are numbers at {origin}/route.json under `route`. `?without=database` or `?without=room` leaves that hop unasked for your one request. Nothing is kept."
+    );
     o.push_str("- Every page states its own weight in bytes. The number is exact.\n");
     o
 }

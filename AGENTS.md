@@ -62,7 +62,7 @@ These are the owner's assignments, not suggestions.
 | --- | --- |
 | `content/` | Every word a visitor reads. Pages are Markdown with a few settings on top; `site.toml` holds the switches (`draft`, `guestbook`, `presence`, `sound`). |
 | `crates/press` | Build-time: reads `content/`, checks it (links, voice, the draft rule), renders it, writes the SQLite file. |
-| `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, the record of cold spells, presence and planes, the clock. Plain Rust, fully tested. |
+| `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, the record of cold spells, the route, presence and planes, the clock. Plain Rust, fully tested. |
 | `crates/site` | The Worker: routing, D1, headers, and the room (one Durable Object holding every open window's WebSocket). |
 | `crates/fog` | The dry-ice fog: a heavy-gas simulation for the browser. Its look belongs to its author. |
 | `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `sound.js`, `fog.js`, `soap.js` are their designer's and go in unchanged. |
@@ -114,6 +114,10 @@ If you change behaviour, keep the claim true or change the claim in the same com
   were on the day, and never anything about a visitor: not who dropped a pellet, not who
   read a page, not how many readers there were. The list on `/fog` is bounded; the count of
   spells it states never is.
+- **`/route` shows a connection and keeps nothing.** It reads four things Cloudflare says
+  about the request (data centre, HTTP version, TLS version, cipher) and times two calls.
+  Never add what Cloudflare says about the reader (address, network, city, country), and
+  never store any of it.
 - **A receipt is never signed from memory.** The dry ice is read from the database at the
   moment of signing, and if it cannot be read there is no receipt. The signing key is a
   secret (`RECEIPT_KEY`); the draft's and the real site's are different keys.

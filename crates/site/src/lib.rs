@@ -27,6 +27,15 @@ pub struct Visit {
     pub method: Method,
     /// The Origin header, if the request carried one. Only the guestbook looks at it.
     pub sent_from: Option<String>,
+    /// What Cloudflare says about the connection this request arrived on. Only `/route` shows
+    /// it, to the reader who made it, and nothing keeps it.
+    pub edge: Option<site_core::hops::Edge>,
+}
+
+/// The connection a request arrived on: the data centre that answered and how the request
+/// was carried there. Nothing about who sent it.
+fn edge_of(req: &Request) -> Option<site_core::hops::Edge> {
+    req.cf().map(|cf| site_core::hops::Edge { colo: cf.colo(), http: cf.http_protocol(), tls: cf.tls_version(), cipher: cf.tls_cipher() })
 }
 
 fn origin_of(url: &Url) -> String {
@@ -124,6 +133,7 @@ fn all(v: &Visit) -> Result<Response> {
     }
     others.extend([
         Link::new("Search", "/search?q=", "an empty search lists every page"),
+        Link::new("The route", "/route", "how the request you just made reached this site, measured"),
         Link::new("theo.sqlite", "/theo.sqlite", "the whole site as one SQLite file, to keep"),
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
         Link::new("llms.txt", "/llms.txt", "a short map for programs"),
@@ -264,6 +274,25 @@ async fn fog_page(v: &Visit, env: &Env) -> Result<Response> {
         value["dry_ice"] = fog::json(&v.ctx.fog, &v.ctx.origin);
         value["cold_spells"] = site_core::spells::json(spells.as_ref());
         return respond(value.to_string(), 200, "/fog", v);
+    }
+    respond_doc(&doc, 200, v)
+}
+
+/// How this request reached the site, and what the site reached for to answer it: three
+/// hops, the second and third timed now. A reader may pull the plug on either for this one
+/// request, and then it is simply not asked.
+async fn route_page(v: &Visit, env: &Env) -> Result<Response> {
+    use site_core::hops::{self, Hop};
+    let without = v.query.get("without").map(String::as_str);
+    let database = if without == Some("database") { Hop::Unplugged } else { state::ping(env).await };
+    let room = if without == Some("room") { Hop::Unplugged } else { room::ping(env).await };
+    let (awake_ms, answered) = state::awake();
+    let route = hops::Route { edge: v.edge.clone(), database, room, awake_ms, answered };
+    let doc = hops::doc(&route);
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        value["route"] = hops::json(&route);
+        return respond(value.to_string(), 200, "/route", v);
     }
     respond_doc(&doc, 200, v)
 }
@@ -493,6 +522,7 @@ async fn finish(mut res: Response, v: &Visit) -> Result<Response> {
 
 #[allow(clippy::too_many_lines, reason = "the router: one request walked through the site's rules in the order they apply")]
 async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
+    state::count_request();
     let url = req.url()?;
     let method = req.method();
     let raw_path = url.path().to_string();
@@ -567,6 +597,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         query,
         method: method.clone(),
         sent_from: req.headers().get("origin")?,
+        edge: edge_of(&req),
     };
 
     match method {
@@ -774,6 +805,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/todo" => todo(v),
             "/duck" => duck(v),
             "/fog" => fog_page(v, env).await,
+            "/route" => route_page(v, env).await,
             "/here" => room::here(v, env).await,
             "/plane" | "/plane/catch" | "/jump" => room::needs_post(v),
             "/random" => extras::random_page(v),
@@ -863,6 +895,7 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
                 query,
                 method: if op.post { Method::Post } else { Method::Get },
                 sent_from: None,
+                edge: edge_of(req),
             };
             let fields = op.post.then(|| op.fields.iter().cloned().collect::<HashMap<String, String>>());
             let res = if op.path == "/theo.sqlite" {
