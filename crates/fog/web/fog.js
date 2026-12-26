@@ -116,15 +116,40 @@ function tickets(key,refresh) {
   });
 }
 
+// A brief comparison on a fresh pellet return. Both endpoints and the
+// bench stay live. Intermediate numbers travel only along the diagram,
+// never on the CPU itself. Trips have no running dry temperature.
+function trace(node,strip,step,die,reduce) {
+  node.classList.add("iced");
+  if(!strip)return;
+  strip.classList.add("iced");
+  const dry=parseFloat(step.dry);
+  if(!Number.isFinite(dry))return;
+  const cursor=document.createElement("i"),start=performance.now();
+  cursor.setAttribute("aria-hidden","true");
+  cursor.className="cool-scan";
+  strip.querySelector(".cool-read").append(cursor);
+  function tick(t){
+    const x=(t-start)/1400;
+    if(x>=1||!cursor.isConnected||reduce.matches||strip.hidden||document.hidden){
+      cursor.remove();return;
+    }
+    const value=dry+(die-dry)*ease(x);
+    cursor.textContent=(Math.abs(value)<.05?0:value).toFixed(1)+"°";
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
 // The Worker chose each safe step and its deadline from these same ages.
 // Advance the visible page and its existing clock links, never the address.
-function cooler() {
+function cooler(landed,reduce) {
   const node=document.querySelector(".bench [data-pot]");
   if(!node)return null;
   const pot=JSON.parse(node.dataset.pot),idle=node.matches(".cpu-idle");
   const find=selector=>node.querySelector(selector);
-  const text=(selector,value)=>{
-    const el=find(selector);
+  const text=(selector,value,root=node)=>{
+    const el=root.querySelector(selector);
     if(el.textContent!==value)el.textContent=value;
   };
   const percent=(name,x)=>node.style.setProperty(name,(100*clamp(x)).toFixed(3)+"%");
@@ -134,6 +159,7 @@ function cooler() {
     url.searchParams.set("clock",c);
     link.setAttribute("href",url.pathname+url.search+url.hash);
   }
+  const strip=document.querySelector(".cool-strip");
   const receipt=find(".cpu-receipt");
   let last=pot.steps[0];
   return function(now,mass,count) {
@@ -144,18 +170,40 @@ function cooler() {
     const band=die<0?"cold":die>=80?"hot":die>=60?"warm":"normal";
     if(node.dataset.band!==band)node.dataset.band=band;
     text(idle?"span":".cpu-temp b",die.toFixed(1)+" °C");
-    percent("--fill",mass/(mass+pot.half));
-    if(idle){
-      if(!count)node.removeAttribute("data-pot");
-      return s;
+    const fill=mass/(mass+pot.half);
+    percent("--fill",fill);
+    const strength=clamp(3*fill).toFixed(3);
+    node.style.setProperty("--frost",strength);
+    // As in processor::short, it must clear the unrounded boundary.
+    // The next key may be several steps below the original request.
+    const down=s.short;
+    const gap=down?((Math.floor(Math.max(0,pot.target-mass)*10)+1)/10).toFixed(1)+" g short":"";
+    if(strip){
+      if(!count)strip.hidden=true;
+      strip.style.setProperty("--drop",strength);
+      text(".cool-now",die.toFixed(1)+" °C",strip);
+      text(".cool-rate",s.held,strip);
+      text(".cool-dry",s.dry,strip);
+      const miss=strip.querySelector(".cool-miss");
+      if(down&&(!miss.firstElementChild||s!==last)){
+        miss.replaceChildren("Asked "+pot.asked+" · Holding "+s.held+" · ",document.createElement("b"));
+        miss.hidden=false;
+      }
+      if(down)text(".cool-miss b",gap,strip);
+      if(s!==last)strip.querySelector(".cool-scan")?.remove();
     }
+    if(landed){
+      landed=false;
+      if(count&&!reduce.matches)trace(node,strip,s,die,reduce);
+    }
+    if(!count)node.removeAttribute("data-pot");
+    if(idle)return s;
     if(last!==s) {
       last=s;
       node.dataset.mode="step-down";
       document.body.style.setProperty("--clock",s.c.toFixed(2));
       text(".cpu-rate b",s.speed);
       text(".cpu-rate span",s.ratio);
-      text(".cpu-hint",s.hint);
       percent("--mark",s.need/(s.need+pot.half));
       find(".cpu-sight em").hidden=!s.need;
       retune(find(".cpu-up"),parseFloat(s.next));
@@ -173,15 +221,15 @@ function cooler() {
       // Lamp moves follow the running clock. Both pellet forms retry the original request.
       for(const link of document.querySelectorAll('main a.move[href*="clock="]'))retune(link,s.c);
     }else if(node.dataset.mode!=="step-down"){
-      const mode=die<0?"frosted":s.c>=3?"overclocked":"nominal";
+      const mode=s.need>0?"overclocked":die<0?"frosted":"nominal";
       if(node.dataset.mode!==mode)node.dataset.mode=mode;
     }
-    node.style.setProperty("--frost",clamp(-metal/45).toFixed(3));
+    text(".cpu-hint",down?gap+" for "+pot.asked:s.hint);
     percent("--heat",die<0?die/pot.ice:die/pot.limit);
     text(".cpu-ice b",(mass>0&&mass<.05?"<0.1":mass.toFixed(1))+" g");
     const sec=Math.ceil((s.until-now)/1000);
     text(".cpu-hold",s.until?Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")+" to "+s.down:
-      (s.c<2.5?"Pot at "+(Math.round(metal*10)/10).toFixed(1)+" °C":pot.limit+" °C trip limit"));
+      down?"Holding "+s.held:(s.c<2.5?"Pot at "+(Math.round(metal*10)/10).toFixed(1)+" °C":pot.limit+" °C trip limit"));
     const full=count>=pot.full,button=find(".cpu-feed button");
     if(button.disabled!==full)button.disabled=full;
     text(".cpu-feed button",full?"Pot full":"Add 10 g");
@@ -211,7 +259,9 @@ function start(host) {
   const mark = document.createElement("canvas"), pen = mark.getContext("2d");
   const words=source && source.querySelector("span");
   // Advance only the pellet ages in this response. No polling or visitor tracking.
-  const cool=cooler();
+  const landed=new URLSearchParams(location.search).has("fresh")&&Math.min(...ages)<5000&&
+    performance.getEntriesByType("navigation")[0]?.type==="navigate";
+  const cool=cooler(landed,reduce);
   let timer;
   function report() {
     clearTimeout(timer);

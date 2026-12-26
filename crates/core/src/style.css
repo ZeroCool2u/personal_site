@@ -558,3 +558,82 @@ main>h1:first-child{margin-top:1.12rem}
     @media(max-width:22rem){&::before,&::after{padding-inline:.32rem}}
   }
 }
+
+/* Two faces of the same chip. The small one sits at the pellet button. */
+.bench .cpu-idle[data-pot]{position:relative}
+.cpu-idle i{font-style:normal}
+.cpu-idle .cpu-rime{width:2.3rem;height:100%;inset:0 auto auto -2px}
+.cpu-idle[data-pot] span,.cpu-live[data-pot][data-band=normal] .cpu-temp b{color:#b9f4ff}
+.cpu-live[data-mode=step-down] .cpu-hint{
+ color:#ffcf83;font-weight:700;font-size:.765rem;letter-spacing:-.025em}
+/* The hatched stretch is missing coolant, on the tank's existing scale. */
+.cpu-live[data-mode=step-down] .cpu-sight::after{content:"";position:absolute;
+ inset:0 calc(100% - var(--goal)) 0 var(--fill);border-right:2px solid #ffd078;
+ background:repeating-linear-gradient(-55deg,#ffb64b77 0 2px,#ffb64b15 2px 5px)}
+.cpu-live[data-mode=step-down] .cpu-feed button:enabled{box-shadow:0 0 0 1px #ffdb9c,0 0 12px #ffba562b}
+.cool-strip{flex:1 0 100%;grid-column:1/-1;min-width:0;
+ color:#d2e4e0;background:linear-gradient(112deg,#294340,#172926 45%,#173544);
+ border:1px solid #132627;border-radius:.38rem;
+ box-shadow:inset 0 1px #acdbcf66,inset 0 -1px #06151780;
+ font:.69rem/1.25 var(--mono);font-variant-numeric:tabular-nums}
+.cool-read{display:grid;position:relative;align-items:center;gap:.75rem;
+ grid-template-columns:auto auto auto minmax(0,1fr) auto;padding:.4rem .78rem .45rem .55rem}
+.cool-read .cpu-fan{width:1.95rem;height:1.95rem}
+.cool-read div{white-space:nowrap}
+.cool-read b{display:block;font-size:.975rem;line-height:1.2;letter-spacing:-.03em}
+.cool-rate{color:#edfff2}
+.cool-now,.cool-dry{min-width:8ch}
+.cool-dry{color:#ffcc89}
+.cool-read div:last-of-type{text-align:right}
+.cool-now{color:#acf1ff;text-shadow:0 0 8px #75eaff55}
+.cool-path,.cool-scan{grid-area:1/4;pointer-events:none}
+.cool-path{width:100%;height:1.65rem;background:
+ repeating-linear-gradient(90deg,#83c5bf27 0 1px,transparent 1px 8.33%),
+ repeating-linear-gradient(0deg,#83c5bf1a 0 1px,transparent 1px 25%)}
+.cool-path path{stroke:url(#cpu-drop);transform-origin:0 4px;transform:scaleY(max(.01,var(--drop)));stroke-width:1.7;fill:none;stroke-linecap:round;
+ vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px #84eafa88)}
+.cool-scan{justify-self:center;z-index:1;background:#162e32;color:#d2faff;
+ padding:.12rem .28rem;font:bold .825rem/1 var(--mono);border-radius:3px}
+.cool-miss{text-align:center;color:#e0e8e5;border-top:1px solid #63837b;
+ padding:.3rem .4rem;font-size:.8rem;line-height:1.4}
+.cool-miss b{white-space:nowrap;color:#ffd08a}
+@media(max-width:32rem){
+ .cool-read{gap:.42rem;padding:.4rem .5rem}
+ .cool-read .cpu-fan{width:1.5rem;height:1.5rem}
+ .cool-read b{font-size:.85rem}
+ .cool-miss{font-size:.72rem}
+ .cpu-live[data-mode=step-down] .cpu-hint{font-size:.72rem;min-width:0}
+}
+@media(max-width:26rem){
+ .cpu-idle .cpu-rime{display:none}
+ .cpu-idle:has(i) span{display:block}
+ .cpu-idle:has(i) .cpu-fan{display:block;width:1rem;height:1rem}
+ .cpu-idle:has(i) .cpu-rime{display:block;width:1.7rem}
+}
+@media(max-width:24rem){
+ .cpu-idle i{display:none}
+ .cool-scan{font-size:.7rem;padding-inline:.1rem}
+}
+@media(max-width:23rem){
+ .cool-read{gap:.25rem;padding:.37rem}
+ .cool-read b{font-size:.78rem}
+ .cool-miss{font-size:.7rem}
+ .cool-scan{font-size:.64rem}
+}
+@media(max-width:19rem){
+ .cool-scan,.cool-read .cpu-fan{display:none}
+ .cool-read{grid-template-columns:0 auto auto minmax(0,1fr) auto}
+ .cool-read div:first-of-type{grid-column:2}
+}
+@media(prefers-reduced-motion:no-preference){
+ .iced .cpu-rime{animation:deposit 1.45s ease-out both}
+ .iced .rotor{animation:cooler .68s linear 2}
+ .iced .cool-path path{animation:deposit 1.4s ease-in-out both}
+ .cpu-idle.iced span,.cpu-live.iced .cpu-temp b{animation:glint 1.4s ease-out}
+ .iced .cool-now{animation:glint .6s ease-out 1.15s}
+ .cool-scan{animation:scan 1.4s ease-in-out both}
+}
+@keyframes deposit{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes glint{from{color:white;text-shadow:0 0 .55rem #acf1ff}}
+@keyframes scan{0%,100%{opacity:0}20%,80%{opacity:1}}
+@media(forced-colors:active){.cool-path path{stroke:CanvasText}}

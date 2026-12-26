@@ -134,10 +134,10 @@ pub fn read(clock: f32, grams: f64) -> Reading {
         "tripped"
     } else if effective < requested {
         "step-down"
+    } else if needed_g.is_some_and(|g| g > 0.0) {
+        "overclocked"
     } else if temp_c < 0.0 {
         "frosted"
-    } else if effective >= 3.0 {
-        "overclocked"
     } else {
         "nominal"
     };
@@ -224,7 +224,7 @@ fn plan(r: Reading, pool: &Pool) -> String {
         let need = needed_g(c).unwrap_or_default();
         rows.push(json!({
             "c": c, "rise": rise(c), "until": hold_ms(pool,need), "ratio": ratio(r,c),
-            "speed": speed_label(c), "need": need, "next": label(next(c)),
+            "speed": speed_label(c), "dry": dry_cpu(c), "held": label(c), "short": c < r.requested, "need": need, "next": label(next(c)),
             "hint": hint(c), "down": speed_label(lower(c)),
             "dryTrip": read(next(c), 0.0).tripped(), "alwaysTrip": needed_g(next(c)).is_none()
         }));
@@ -233,7 +233,7 @@ fn plan(r: Reading, pool: &Pool) -> String {
         }
         c = lower(c);
     }
-    let config = json!({"steps":rows,"air":AIR_C,"ice":ICE_C,"half":HALF_G,"limit":TRIP_C,"full":fog::FULL});
+    let config = json!({"asked":label(r.requested),"target":r.needed_g,"steps":rows,"air":AIR_C,"ice":ICE_C,"half":HALF_G,"limit":TRIP_C,"full":fog::FULL});
     // Only numeric constants and labels above, no caller-provided text or paths.
     format!(" data-pot='{config}'")
 }
@@ -264,11 +264,21 @@ const RIME: &str = r##"<svg class="cpu-rime" viewBox="0 0 102 82" aria-hidden="t
 <use href="#rim" transform="translate(0 81) rotate(-87) scale(1.3)"/><use href="#rim" transform="translate(21 82) scale(.7 -.7)"/>
 <use href="#rim" transform="translate(48 82) scale(.46 -.46)"/><use href="#rim" transform="translate(67 82) scale(.32 -.32)"/></svg>"##;
 
+fn level(grams: f64) -> f64 {
+    grams / (grams + HALF_G)
+}
+
+fn cooling_strength(grams: f64) -> f64 {
+    (level(grams) * 3.0).min(1.0)
+}
+
 fn skin(r: Reading) -> String {
-    let frost = (-pot(r.grams) / 45.0).clamp(0.0, 1.0);
-    let fill = r.grams / (r.grams + HALF_G);
+    let fill = level(r.grams);
+    // Decorative frost tracks the cooling supplied by the pot. The band
+    // and the number still follow the actual die temperature.
+    let frost = cooling_strength(r.grams);
     let need = needed_g(r.effective).unwrap_or(0.0);
-    let mark = need / (need + HALF_G);
+    let mark = level(need);
     let heat = if r.temp_c < 0.0 { r.temp_c / ICE_C } else { r.temp_c / TRIP_C };
     let band = if r.temp_c < 0.0 {
         "cold"
@@ -303,20 +313,63 @@ fn dry_hint(c: f32, grams: f64) -> String {
     }
 }
 
+fn shortfall(r: Reading) -> Option<String> {
+    if let crate::processor::Short::By(g) = crate::processor::short(r.requested, r.grams) { Some(format!("{g:.1} g short")) } else { None }
+}
+
+fn dry_cpu(c: f32) -> String {
+    let dry = read(c, 0.0);
+    if dry.tripped() { "Trips".into() } else { format!("{:.1} °C", dry.temp_c) }
+}
+
+// A second face of the same instrument, next to the pellet button.
+// Compare the same running speed with and without ice. Nothing here
+// assumes a previous visit, a previous temperature or a private pot.
+pub(crate) fn cooling(r: Reading) -> String {
+    if r.tripped() || r.grams <= 0.0 {
+        return String::new();
+    }
+    let drop = cooling_strength(r.grams);
+    let dry = dry_cpu(r.effective);
+    let now = r.temp_c;
+    let held = label(r.effective);
+    let miss = if let Some(gap) = shortfall(r) {
+        format!(r#"<div class="cool-miss">Asked {} · Holding {held} · <b>{gap}</b></div>"#, label(r.requested))
+    } else {
+        r#"<div class="cool-miss" hidden></div>"#.to_string()
+    };
+    format!(
+        r##"<div class="cool-strip" style="--drop:{drop:.3}">
+<div class="cool-read">{FAN}<div>CPU<b class="cool-rate">{held}</b></div>
+<div>Dry<b class="cool-dry">{dry}</b></div>
+<svg class="cool-path" aria-hidden="true" focusable="false" viewBox="0 0 200 26" preserveAspectRatio="none">
+<defs><linearGradient id="cpu-drop"><stop stop-color="#ffcc89"/><stop offset=".64" stop-color="#94edff"/></linearGradient></defs>
+<path d="M2 4H43C82 4 72 22 123 22H198"/></svg>
+<div>On ice<b class="cool-now">{now:.1} °C</b></div></div>{miss}</div>"##
+    )
+}
+
 fn charge(r: Reading, pool: &Pool, here: &str) -> String {
     let c = r.effective;
     let (lock, button) = if pool.is_full() { (" disabled", "Pot full") } else { ("", "Add 10 g") };
     let time = hold_ms(pool, needed_g(c).unwrap_or_default());
-    let hold = if time > 0 { hold_text(c, time) } else { dry_hint(c, r.grams) };
+    let hold = if time > 0 {
+        hold_text(c, time)
+    } else if r.state == "step-down" {
+        format!("Holding {}", label(c))
+    } else {
+        dry_hint(c, r.grams)
+    };
     let grams = if r.grams > 0.0 && r.grams < 0.05 { "&lt;0.1".into() } else { format!("{:.1}", r.grams) };
+    let goal = level(r.needed_g.unwrap_or_default()) * 100.0;
     let mark = if time == 0 { " hidden" } else { "" };
     // A fresh pellet can restore the requested speed.
     let back = href(here, r.requested);
-    let hint = hint(c);
+    let hint = if let Some(gap) = shortfall(r) { format!("{gap} for {}", label(r.requested)) } else { hint(c) };
     format!(
         r#"<div class="cpu-pot">
 <div class="cpu-ice"><div>Dry ice <b>{grams} g</b></div>
-<div class="cpu-sight" aria-hidden="true"><i></i><em{mark}></em></div></div>
+<div class="cpu-sight" aria-hidden="true" style="--goal:{goal:.3}%"><i></i><em{mark}></em></div></div>
 <div class="cpu-notes"><b class="cpu-hold">{hold}</b><span class="cpu-hint">{hint}</span></div>
 <form class="cpu-feed" method="post" action="/fog"><input type="hidden" name="back" value="{back}"><button type="submit"{lock} title="Drop one dry ice pellet into the shared pot">{button}</button></form>
 </div>"#
@@ -373,13 +426,14 @@ pub fn control(r: Reading, pool: &Pool, here: &str) -> String {
     let temp = r.temp_c;
     let skin = skin(r);
     let data = plan(r, pool);
+    let frost = if r.grams > 0.0 { RIME } else { "" };
     if r.stock() {
+        let speed = if r.grams > 0.0 { format!("<i>{speed}</i>") } else { speed };
         return format!(
-            r#"<a class="cpu-up cpu-idle" {skin}{data} href="{up}" rel="nofollow" title="Simulated CPU. {hint}">{FAN}<b>CPU</b> {speed} <span>{temp:.1} °C</span><strong>Overclock +</strong></a>"#
+            r#"<a class="cpu-up cpu-idle" {skin}{data} href="{up}" rel="nofollow" title="Simulated CPU. {hint}">{FAN}{frost}<b>CPU</b> {speed} <span>{temp:.1} °C</span><strong>Overclock +</strong></a>"#
         );
     }
     let ratio = ratio(r, c);
-    let frost = if pot(r.grams) < 0.0 { RIME } else { "" };
     let charge = charge(r, pool, here);
     let receipt = receipt_link(c);
     let state = r.state;
@@ -409,8 +463,9 @@ pub fn shutdown(r: Reading) -> [String; 2] {
         }
     }
     let then = if r.needed_g.is_some() && crate::world::SITE.presence {
+        let duration = crate::presence::flown(crate::presence::JUMP_LASTS_MS);
         format!(
-            "Ask for a jump and the fan will check for ice every {COOL_S} seconds for a minute. You can also add a 10 g pellet yourself."
+            "Ask for a jump and the fan will check for ice every {COOL_S} seconds for up to {duration}. You can also add a 10 g pellet yourself."
         )
     } else {
         format!("The page asks for {COOL_S} seconds to cool. Restart at stock to run it again.")
@@ -460,6 +515,19 @@ mod tests {
         assert_eq!(read(1.0, 20.0).state, "frosted");
         assert_eq!(read(1.0, 10.0).state, "nominal");
         assert_eq!(read(1.5, 640.0).temp_c, -50.6);
+    }
+
+    #[test]
+    fn a_fine_clock_held_by_ice_is_overclocked_even_below_zero() {
+        assert_eq!(read(2.52, 10.0).state, "nominal");
+        for r in [read(2.6, 10.0), read(2.53, 640.0)] {
+            assert_eq!(r.state, "overclocked");
+            assert!(crate::processor::headers(r).contains(&("x-clock-state", "overclocked".to_string())));
+            assert!(crate::receipt::earned(r).is_ok());
+        }
+        assert!(skin(read(2.53, 640.0)).contains(r#"data-band="cold""#));
+        assert_eq!(read(2.6, 1.0).state, "step-down");
+        assert_eq!(read(2.6, 0.0).state, "tripped");
     }
 
     #[test]
@@ -544,6 +612,33 @@ mod tests {
         assert!(s.contains("data-pot=") && s.contains("395.3 g"));
         assert!(!control(r, &pool, "/x?foo=<i>").contains("foo=<i>"));
         assert!(control(read(4.0, 640.0), &fresh(64), "/").contains("Pot full"));
+    }
+
+    #[test]
+    fn both_ends_of_the_pellet_line_compare_the_same_clock() {
+        assert_eq!(cooling(read(1.0, 0.0)), "");
+        assert_eq!(cooling(read(4.5, 10.0)), "");
+        let stock = cooling(read(1.0, 10.0));
+        assert!(stock.contains("36.0 °C") && stock.contains("12.8 °C"));
+        let cold = cooling(read(3.0, 20.0));
+        assert!(cold.contains("Trips") && cold.contains("78.0 °C") && !cold.contains("short"));
+        let miss = read(3.0, 10.0);
+        let face = cooling(miss);
+        assert!(face.contains("88.5 °C") && face.contains("65.3 °C"));
+        assert!(face.contains("Asked 3.0× · Holding 2.5×") && face.contains("1.6 g short"));
+        let panel = control(miss, &fresh(1), "/");
+        assert!(panel.contains("Holding 2.5×") && panel.contains("1.6 g short for 3.0×"));
+    }
+
+    #[test]
+    fn the_gap_is_to_the_request_even_several_steps_down() {
+        let r = read(4.0, 10.0);
+        assert!(cooling(r).contains("385.3 g short"));
+        let s = control(r, &fresh(1), "/");
+        assert!(s.contains("385.3 g short for 4.0×") && s.contains("Holding 2.5×"));
+        let edge = needed_g(3.0).unwrap();
+        assert_eq!(shortfall(read(3.0, edge)).as_deref(), Some("0.1 g short"));
+        assert_eq!(shortfall(read(3.0, edge + 1e-7)), None);
     }
 
     #[test]

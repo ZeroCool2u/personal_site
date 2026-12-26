@@ -133,10 +133,11 @@ pub fn layer(pool: &Pool) -> String {
 /// The line a page carries: how much there is, and the button that adds to it. `back` is
 /// the page the visitor is sent to afterwards, to stand in what they have done.
 #[must_use]
-pub fn control_html(pool: &Pool, back: &str) -> String {
+pub fn control_html(pool: &Pool, requested: f32, back: &str) -> String {
+    let cooling = crate::clock::cooling(crate::clock::read(requested, pool.grams()));
     let button = if pool.is_full() { String::new() } else { "<button type=\"submit\">Drop a pellet in</button> ".to_string() };
     format!(
-        "<form class=\"fog-line\" method=\"post\" action=\"/fog\"><input type=\"hidden\" name=\"back\" value=\"{}\"><span>{}</span> {button}<a class=\"move quiet\" href=\"/fog\">How</a></form>",
+        "<form class=\"fog-line\" method=\"post\" action=\"/fog\">{cooling}<input type=\"hidden\" name=\"back\" value=\"{}\"><span>{}</span> {button}<a class=\"move quiet\" href=\"/fog\">How</a></form>",
         escape(back),
         escape(&says(pool))
     )
@@ -248,10 +249,10 @@ mod tests {
         assert!(l.starts_with("<div class=\"fog\" style=\"--fog:0.1") && l.contains("aria-hidden=\"true\""), "{l}");
         assert!(l.contains("data-ages=\"0\"") && l.contains("<script type=\"module\" src=\"/static/fog/fog.js?v="), "{l}");
         assert!(!layer(&Pool::default()).contains("script"), "no ice, no script");
-        let c = control_html(&pool, "/");
+        let c = control_html(&pool, 1.0, "/");
         assert!(c.contains("method=\"post\" action=\"/fog\"") && c.contains("Drop a pellet in") && c.contains("10 g of dry ice"));
         let full = Pool { ages_ms: vec![0; FULL] };
-        assert!(!control_html(&full, "/").contains("<button"), "a full page takes no more");
+        assert!(!control_html(&full, 1.0, "/").contains("<button"), "a full page takes no more");
         assert!(c.contains("name=\"back\" value=\"/\""));
         // Nobody is sent anywhere but back into this site.
         assert_eq!(way_back(Some("/?h=Ss")), "/?h=Ss");

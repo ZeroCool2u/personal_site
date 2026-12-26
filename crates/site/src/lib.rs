@@ -397,7 +397,7 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     let body = match v.format {
         Format::Html => body.replacen(
             "<p>{{live:fog}}</p>",
-            &fog::control_html(&v.ctx.fog, &{
+            &fog::control_html(&v.ctx.fog, v.ctx.clock, &{
                 // Where a browser goes back to after dropping a pellet: this page, at the speed
                 // that was asked for and not the one it has stepped down to. More ice can only
                 // help, so the way back cannot trip, and the pellet may be what the request needed.
