@@ -262,6 +262,14 @@ function start(host) {
   const landed=new URLSearchParams(location.search).has("fresh")&&Math.min(...ages)<5000&&
     performance.getEntriesByType("navigation")[0]?.type==="navigate";
   const cool=cooler(landed,reduce);
+  const offer=source?.querySelector(".cool-offer");
+  const trialEnd=Number(offer?.dataset.until)||0;
+  if(offer){
+    if(landed)offer.querySelector("strong").textContent="Your pellet went into the shared pot.";
+    offer.addEventListener("click",e=>{
+      if(Date.now()-began>=trialEnd){e.preventDefault();report();}
+    });
+  }
   let timer;
   function report() {
     clearTimeout(timer);
@@ -270,7 +278,21 @@ function start(host) {
     const grams=mass<.05?"less than 0.1":mass.toFixed(mass<10?1:0);
     const n=active.length, mins=Math.ceil((until-now)/60000);
     const description=n ? "There "+(grams==="1.0"||mass<.05?"is ":"are ")+grams+" g of dry ice in this site, in "+n+" pellet"+(n===1?"":"s")+". The fog will be gone in about "+(mins===1?"a minute":mins+" minutes")+"." : "There is no dry ice in this site right now.";
-    if(words&&words.textContent!==description)words.textContent=description;
+    const room=life-oldest-now, free=Math.ceil(room/60000);
+    const message=n===64?"All 64 pellets are still here. There’s "+(mass<.05?grams:mass.toFixed(1).replace(/\.0$/,""))+
+      "\u00a0g left between them. Room for another in about "+(free===1?"a minute":free+" minutes")+".":description;
+    if(words&&words.textContent!==message)words.textContent=message;
+    if(offer&&!offer.hidden){
+      if(now>=trialEnd){
+        if(offer.contains(document.activeElement))source.querySelector(".move").focus({preventScroll:true});
+        offer.hidden=true;
+        offer.querySelector("a").removeAttribute("href");
+      }else{
+        const m=Math.round((trialEnd-now)/60000), b=offer.querySelector("b");
+        const time=m===0?"less than half a minute":m===1?"about a minute":"about "+m+" minutes";
+        if(b.textContent!==time)b.textContent=time;
+      }
+    }
     const step=cool&&cool(now,mass,n);
     if(step)speed=step.c;
     if (source && n<64 && !source.querySelector('[type="submit"]')) {
@@ -279,7 +301,7 @@ function start(host) {
     }
     if(n&&(source||cool)){
       const wait=step?Math.min(1000,step.until?step.until-now:1000):15000;
-      timer=setTimeout(report,Math.max(1,Math.min(wait,until-now)));
+      timer=setTimeout(report,Math.max(1,Math.min(wait,until-now,now<trialEnd?trialEnd-now:Infinity,n===64?room:Infinity)));
     }else document.removeEventListener("visibilitychange",report);
   }
   if(cool)document.addEventListener("visibilitychange",report);
@@ -311,8 +333,9 @@ function start(host) {
   .fog.live ~ .wrap .fog-line span{grid-column:1/-1;text-shadow:0 1px 2px var(--bg),0 0 4px var(--bg)}
   .fog.live ~ .wrap .fog-line button[type=submit],
   .fog.live ~ .wrap .fog-line .move + .mist-hold{grid-column:2}
-  .fog.live ~ .wrap .fog-line a{grid-column:3}
-  .fog.live ~ .wrap .fog-line a,
+  .fog.live ~ .wrap .fog-line>a{grid-column:3}
+  .fog.live ~ .wrap .fog-line:not(:has([type=submit]))>a{grid-column:1;justify-self:end}
+  .fog.live ~ .wrap .fog-line>a,
   .fog.live ~ .wrap .fog-line .mist-hold{
     text-align:center;color:var(--ink);background:var(--surface);
     background:color-mix(in srgb,var(--surface) 56%,transparent)

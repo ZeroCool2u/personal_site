@@ -336,42 +336,84 @@ button.mist-hold:hover{color:var(--accent);border-color:currentColor}
 .oc-trip .act[action="/fog"]{display:inline-block;margin:0;padding:0;border:0;background:none;box-shadow:none}
 .oc-trip .act[action="/fog"] button{white-space:normal;line-height:1.4}
 
-/* A single lamp under the water tower. The button includes the sign,
-   the lit window and the space between them. */
-.flyway .fw-signal,.flyway .fw-help{
- position:absolute;z-index:1;right:0;margin:0;border:0;font:600 .78rem/1.3 var(--mono)}
-.flyway .fw-signal{display:flex;align-items:center;justify-content:flex-end;top:62px;height:46px;
- padding:0 47px 0 0;isolation:isolate;background:none;color:#ffdb87}
-.fw-signal span{position:relative;background:#2a2117;border:1px solid #ffbf4f;
- border-radius:4px;padding:.31rem .46rem;box-shadow:0 2px 3px #281e1766;text-decoration:underline;text-underline-offset:2px}
-.fw-signal span::after{content:"";position:absolute;top:50%;left:100%;width:17px;height:10px;
- border-top:2px solid #ffcb67;border-right:2px solid #ffcb67}
-.fw-signal i{position:absolute;right:15px;top:22px;width:18px;height:17px;
- background:linear-gradient(#462b17,#462b17) center/2px 100% no-repeat,
- linear-gradient(#462b17,#462b17) center/100% 2px no-repeat,#fff2a6;
- border:2px solid #442719;box-shadow:0 0 2px 1px #fff1ac,0 0 8px 4px #ffac25,0 0 21px 9px #ff8a00c9}
-.fw-signal:hover span,.fw-signal:focus-visible span{background:#ffcd61;color:#251d11}
-.flyway .fw-help{
- display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:3px 10px;top:4px;right:52px;
- min-height:100px;max-width:calc(100% - 58px);padding:8px 11px;background:#282219;
- color:#fff3df;border:1px solid #ffd373;box-shadow:0 2px 5px #241b1788,inset 3px 0 #ffbf4f;border-radius:5px}
-.fw-request,.fw-note{grid-column:1/3}
-.fw-request{color:#ffdd91}
-.fw-note{font-weight:400}
-.fw-seconds{color:#ffdb87}
-.flyway .fw-help button{padding:.3rem .65rem;min-height:34px;font:inherit;line-height:1.3}
-.flyway .fw-add{background:#ffce70;color:#291c12;border:1px solid #ffde95;white-space:nowrap}
-.flyway .fw-add[aria-disabled=true]{color:#ecdabc;background:#514739;cursor:default}
-.flyway .fw-close{grid-column:3;grid-row:1/3;color:#ffe9bf;background:transparent;border:1px solid #a39274;font-size:1rem}
-.flyway .fw-help button:hover:not([aria-disabled=true]){background:#fff3bc;color:#272119}
-.flyway .fw-help :focus-visible,.flyway .fw-signal:focus-visible{outline-color:#fff}
-.flyway .fw-signal[hidden],.flyway .fw-help[hidden],.fw-signal[aria-expanded=true] span{display:none}
-@container(max-width:26rem){
- .flyway .fw-help{grid-template-columns:1fr auto auto;font-size:.74rem;padding:5px 8px;gap:2px 5px}
- .fw-request,.fw-note{grid-column:1/-1}
- .flyway .fw-close{grid-row:3;grid-column:3}
+/* The house across the river. Keep the same four panes in the little
+   view from the bench and under the skyline's water tower. */
+.jw-slot{flex:1 0 100%;min-width:0;max-width:100%;font:normal .79rem/1.4 var(--mono)}
+.jw-slot[hidden],.jw-slot [hidden],.jw-small .jw-card{display:none}
+.jw-slip{display:grid;position:relative;gap:3px;justify-items:end}
+.jw-slip.jw-edge{position:fixed;z-index:9;top:max(.45rem,env(safe-area-inset-top));right:max(.45rem,env(safe-area-inset-right));
+ width:min(27rem,calc(100% - 1rem));filter:drop-shadow(0 2px 4px #0a101940);pointer-events:none}
+.jw-card{position:relative;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;width:100%;min-height:54px;
+ padding:.35rem 2.55rem .35rem .5rem;background:linear-gradient(110deg,#233d47,#192a33 36%,#101d23);
+ color:#f7ead5;border:1px solid #405a60;border-radius:.4rem;pointer-events:auto;box-shadow:inset 0 1px #ffffff18}
+.jw-back{background:linear-gradient(110deg,#433826,#202e32 36%,#18272a);border-color:#845e32}
+.jw-copy{display:block;flex:1 1 8.5rem;min-width:0;overflow-wrap:anywhere}
+.jw-copy b{display:block;line-height:1.35;color:#fff;font-weight:650;text-wrap:balance}
+.jw-line,.jw-reply{color:#c3d6dc;font-size:.73rem}
+.jw-left{white-space:nowrap;color:#ffdc98}
+.jw-back b{color:#ffe29d}
+.jw-card svg{width:4.4rem;flex:none;margin-block:-.18rem}
+.jw-glow,.jw-bank{opacity:0}
+.flyway:is([data-called],[data-back]) .jw-bank,.flyway[data-back] .jw-glow,.jw-back .jw-glow{
+ opacity:1}
+.flyway[data-back] .jw-glow,.jw-back .jw-glow{
+ filter:drop-shadow(0 0 2px #ffbf58) drop-shadow(0 0 6px #ff8d17)}
+@media (prefers-reduced-motion:no-preference){
+ @keyframes shutter{0%,85%,100%{opacity:1}32%,52%{opacity:0}}
+ .jw-blink .jw-glow{animation:shutter 1.7s ease-in-out 2}
 }
+.bench .jw-card button,.bench .jw-fold{font:600 .78rem/1.25 var(--mono);border-radius:.28rem;pointer-events:auto}
+.bench .jw-card button{padding:.63rem .7rem;white-space:nowrap;background:#ffda8d;color:#281f0f;border:1px solid #ffe3a2}
+.bench .jw-card button:hover{background:#ffeac0}
+.bench .jw-card button[aria-disabled=true]{background:#3b4342;border-color:#848e8b;color:#ebddc7;cursor:default}
+.bench .jw-fold{position:absolute;right:.24rem;top:.55rem;background:none;color:#d1dcdc;
+ border:1px solid transparent;padding:0;width:2rem;height:2rem}
+.bench .jw-fold::before{content:"−";font-size:1.25rem}
+.bench .jw-fold:hover{border-color:#889d9f}
+.bench .jw-small .jw-fold{position:relative;right:0;top:0;background:#192a33;
+ border-color:#977441;width:2.35rem;height:2.35rem}
+.bench .jw-small .jw-fold::before{content:"+";color:#ffdc98}
+.jw-slot :focus-visible{outline-color:#ffdda1}
+@media(min-width:75rem){
+ .jw-slip.jw-edge{width:min(27rem,calc(50vw - 22rem))}
+ .jw-edge .jw-card{gap:.35rem .5rem}
+ .jw-edge .jw-card svg{width:3rem}
+ .jw-edge .jw-card button{margin-left:auto;padding:.42rem .6rem}
+}
+@media(max-width:34rem){
+ .jw-card{display:grid;grid-template-columns:3rem minmax(0,1fr) auto;gap:.15rem .46rem;padding:.38rem 2.24rem .38rem .4rem}
+ .jw-slot{font-size:.75rem}
+ .jw-card svg{width:3rem}
+ .jw-line,.jw-reply{font-size:.7rem}
+ .bench .jw-card button{padding-inline:.45rem}
+ .bench .jw-fold{right:.08rem;top:.45rem}
+ .jw-speed{white-space:nowrap}
+ .jw-back:has(.jw-flash:not([hidden])){grid-template-columns:3rem minmax(0,1fr)}
+ .jw-back .jw-flash{grid-column:2;justify-self:start}
+}
+@media(max-width:24rem){
+ .jw-card{grid-template-columns:2.7rem minmax(0,1fr)}
+ .jw-card svg{width:2.7rem}
+ .jw-card button{grid-column:2;justify-self:start}
+}
+@media print{.jw-slot{display:none}}
+@media(forced-colors:active){.jw-card svg{forced-color-adjust:none}.bench .jw-slot button{border-color:ButtonText}}
 
+/* A dare at the pot. The server times it from those pellets alone. */
+.cool-offer:not([hidden]){display:flex;align-items:center;gap:.65rem;
+ grid-column:1/-1;flex:1 0 100%;font:normal .875rem/1.43 var(--sans);color:var(--ink);
+ padding:.1rem .12rem .5rem;border-bottom:1px solid var(--rule)}
+.cool-offer strong{font-weight:650}
+.fog-line:has(.cool-offer:not([hidden]))>span{flex-basis:100%}
+.fog-line:has(.cool-offer:not([hidden])){justify-content:flex-end}
+.cool-offer b{color:var(--ok);font-weight:600}
+.fog-line .cool-offer a{flex:none;white-space:nowrap;font:bold .84rem/1.4 var(--mono);
+ color:var(--bg);background:var(--ink);text-decoration:none;border-radius:.32rem;padding:.55rem .7rem}
+.fog-line .cool-offer a:hover{text-decoration:underline;text-underline-offset:.18em}
+@media(max-width:23rem){
+ .cool-offer:not([hidden]){font-size:.81rem;gap:.42rem}
+ .fog-line .cool-offer a{padding:.52rem .4rem}
+}
 /* The wire occupies the heading break on home or the space before the footer. */
 main>h1:first-child{margin-top:1.12rem}
 .flyway+h2,.flyway+.site-foot{margin-top:0;border-top:0}

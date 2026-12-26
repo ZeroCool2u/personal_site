@@ -130,16 +130,56 @@ pub fn layer(pool: &Pool) -> String {
     )
 }
 
+// A full rack and enough ice to hold 3× are independent. The oldest
+// pellet frees the next slot, while the last one determines the fog.
+fn rack(pool: &Pool) -> String {
+    if !pool.is_full() {
+        return says(pool);
+    }
+    let grams = pool.grams();
+    let shown = if grams < 0.05 { "less than 0.1".into() } else { format!("{grams:.1}") };
+    let next = LIFETIME_MS.saturating_sub(pool.ages_ms.iter().copied().max().unwrap_or(0));
+    let value = shown.strip_suffix(".0").unwrap_or(&shown);
+    format!("All {FULL} pellets are still here. There’s {value}\u{a0}g left between them. Room for another in {}.", span(next))
+}
+
+fn invitation(pool: &Pool, requested: f32, back: &str) -> String {
+    if requested >= 3.0 || pool.is_empty() {
+        return String::new();
+    }
+    let until = crate::clock::hold_ms(pool, crate::clock::needed_g(3.0).unwrap_or_default());
+    if until == 0 {
+        return String::new();
+    }
+    // Keep the page, latch and edition. The pellet form still retries the
+    // original request. Only this link changes the multiplier.
+    let here = way_back(Some(back));
+    let (path, query) = here.split_once('?').unwrap_or((here, ""));
+    let mut args: Vec<_> = query.split('&').filter(|s| !s.is_empty() && !s.starts_with("clock=") && !s.starts_with("fresh=")).collect();
+    args.push("clock=3");
+    let url = escape(&format!("{path}?{}", args.join("&")));
+    let minutes = (until + 30_000) / 60_000;
+    let time = match minutes {
+        0 => "less than half a minute".into(),
+        1 => "about a minute".into(),
+        n => format!("about {n} minutes"),
+    };
+    format!(
+        r#"<div class="cool-offer" data-until="{until}"><div><strong>Somebody left dry ice in the shared pot.</strong> In dry air, 3× shuts this page down. You’ve got <b>{time}</b>.</div><a href="{url}" rel="nofollow">Try 3×</a></div>"#
+    )
+}
+
 /// The line a page carries: how much there is, and the button that adds to it. `back` is
 /// the page the visitor is sent to afterwards, to stand in what they have done.
 #[must_use]
 pub fn control_html(pool: &Pool, requested: f32, back: &str) -> String {
     let cooling = crate::clock::cooling(crate::clock::read(requested, pool.grams()));
+    let offer = invitation(pool, requested, back);
     let button = if pool.is_full() { String::new() } else { "<button type=\"submit\">Drop a pellet in</button> ".to_string() };
     format!(
-        "<form class=\"fog-line\" method=\"post\" action=\"/fog\">{cooling}<input type=\"hidden\" name=\"back\" value=\"{}\"><span>{}</span> {button}<a class=\"move quiet\" href=\"/fog\">How</a></form>",
+        "<form class=\"fog-line\" method=\"post\" action=\"/fog\">{cooling}{offer}<input type=\"hidden\" name=\"back\" value=\"{}\"><span>{}</span> {button}<a class=\"move quiet\" href=\"/fog\">How</a></form>",
         escape(back),
-        escape(&says(pool))
+        escape(&rack(pool))
     )
 }
 
@@ -190,6 +230,27 @@ mod tests {
     use super::*;
 
     const MIN: u64 = 60_000;
+
+    #[test]
+    fn the_ice_makes_the_offer_and_the_oldest_pellet_frees_a_slot() {
+        let mut pot = Pool { ages_ms: vec![0; 2] };
+        let page = control_html(&pot, 1.5, "/?h=Ss&theme=2001&clock=1.5");
+        assert!(page.contains("about 3 minutes"));
+        assert!(page.contains(r#"href="/?h=Ss&amp;theme=2001&amp;clock=3""#));
+        assert!(!control_html(&pot, 3.0, "/").contains("Try 3×"));
+        let hold = crate::clock::hold_ms(&pot, crate::clock::needed_g(3.0).unwrap());
+        pot.ages_ms.fill(hold - 1);
+        assert!(control_html(&pot, 1.0, "/").contains(r#"data-until="1""#));
+        pot.ages_ms.fill(hold);
+        assert!(!control_html(&pot, 1.0, "/").contains("Try 3×"));
+        pot.ages_ms = vec![15 * MIN; FULL];
+        let old = control_html(&pot, 1.0, "/");
+        assert!(old.contains("10\u{a0}g left between them. Room for another in about 5 minutes"));
+        assert!(!old.contains("Try 3×"));
+        pot.ages_ms[0] = 0;
+        let mixed = control_html(&pot, 1.0, "/");
+        assert!(mixed.contains("Try 3×") && mixed.contains("Room for another in about 5 minutes"));
+    }
 
     #[test]
     fn a_pellet_shrinks_by_the_cube_and_then_it_is_gone() {
