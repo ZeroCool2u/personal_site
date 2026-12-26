@@ -2,7 +2,8 @@
 //!
 //! What the rules are is written in `site_core::roof`. This file keeps the one record they
 //! need: a line for each thing that is not lying, undented, on the roof it began on. A line
-//! says which roof the thing is on, and whose hand it is in if it is in one. A thing in a
+//! says which roof the thing is on, whose hand it is in if it is in one, and what kind of
+//! thing it is: the kind it was when it was first touched, which it keeps. A thing in a
 //! hand is on the roof its carrier last stepped to. Reading a roof changes nothing: a reader
 //! who carries something crosses with a step, and the step is what moves the thing. Nothing
 //! else is kept: no visitor, no address, no count of anybody.
@@ -34,7 +35,7 @@ const CROSSINGS_PER_HOUR: u64 = 12_000;
 // is asked for, to know whether there is more.
 const _: () = assert!(roof::HEAP == 12);
 
-const COLUMNS: &str = "origin, roof, hand, at, dented";
+const COLUMNS: &str = "origin, roof, hand, at, dented, kind";
 
 #[derive(Deserialize)]
 struct Raw {
@@ -43,11 +44,13 @@ struct Raw {
     hand: Option<String>,
     at: f64,
     dented: f64,
+    kind: Option<String>,
 }
 
 impl From<Raw> for Row {
     fn from(r: Raw) -> Row {
-        Row { origin: whole(r.origin), roof: whole(r.roof), hand: r.hand, at: whole(r.at), dented: r.dented != 0.0 }
+        let kind = r.kind.as_deref().and_then(roof::kind_named);
+        Row { origin: whole(r.origin), roof: whole(r.roof), hand: r.hand, at: whole(r.at), dented: r.dented != 0.0, kind }
     }
 }
 
@@ -72,7 +75,7 @@ async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Res
     // A thing whose carrier's last step is this old or older is lying where they stood.
     let stale = number(now.saturating_sub(roof::IDLE_MS));
     let (here, there, other) = (number(n), number(n + 1), number(also.unwrap_or(n)));
-    let own = format!("SELECT {COLUMNS} FROM things WHERE origin IN (?1, ?2, ?3)");
+    let own = format!("SELECT {COLUMNS} FROM roof_things WHERE origin IN (?1, ?2, ?3)");
     let mut steps: Vec<D1PreparedStatement> = Vec::new();
     match ticket {
         Some(t) => steps.push(query!(&db, &format!("{own} OR hand = ?4"), here, there, other, t)?),
@@ -83,7 +86,7 @@ async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Res
     // one order, by when each came to be lying, which is the order a step would leave them in.
     let lying = |most: &str| {
         format!(
-            "SELECT * FROM (SELECT {COLUMNS} FROM things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY at DESC, origin LIMIT {most}) UNION ALL SELECT * FROM (SELECT {COLUMNS} FROM things WHERE roof = ?1 AND origin != ?1 AND hand IS NOT NULL AND at <= ?2 ORDER BY at DESC, origin LIMIT {most})"
+            "SELECT * FROM (SELECT {COLUMNS} FROM roof_things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY at DESC, origin LIMIT {most}) UNION ALL SELECT * FROM (SELECT {COLUMNS} FROM roof_things WHERE roof = ?1 AND origin != ?1 AND hand IS NOT NULL AND at <= ?2 ORDER BY at DESC, origin LIMIT {most})"
         )
     };
     steps.push(query!(&db, &lying("13"), here, stale)?);
@@ -100,7 +103,7 @@ async fn look(env: &Env, n: u64, ticket: Option<&str>, also: Option<u64>) -> Res
 
 /// What a ticket holds, if it holds anything: one line, read on its own.
 async fn held_by(db: &D1Database, ticket: &str, now: u64) -> Result<Option<Row>> {
-    let sql = format!("SELECT {COLUMNS} FROM things WHERE hand = ?1");
+    let sql = format!("SELECT {COLUMNS} FROM roof_things WHERE hand = ?1");
     let row = query!(db, &sql, ticket)?.first::<Raw>(None).await?.map(Row::from);
     Ok(row.filter(|r| r.held(now)))
 }
@@ -112,8 +115,8 @@ async fn held_by(db: &D1Database, ticket: &str, now: u64) -> Result<Option<Row>>
 fn let_go(db: &D1Database, now: u64) -> Result<[D1PreparedStatement; 2]> {
     let stale = number(now.saturating_sub(roof::IDLE_MS));
     Ok([
-        query!(db, "DELETE FROM things WHERE hand IS NOT NULL AND at <= ?1 AND roof = origin AND dented = 0", stale)?,
-        query!(db, "UPDATE things SET hand = NULL, at = at + ?2 WHERE hand IS NOT NULL AND at <= ?1", stale, number(roof::IDLE_MS))?,
+        query!(db, "DELETE FROM roof_things WHERE hand IS NOT NULL AND at <= ?1 AND roof = origin AND dented = 0", stale)?,
+        query!(db, "UPDATE roof_things SET hand = NULL, at = at + ?2 WHERE hand IS NOT NULL AND at <= ?1", stale, number(roof::IDLE_MS))?,
     ])
 }
 
@@ -150,20 +153,22 @@ async fn take(env: &Env, n: u64, id: u64, old: Option<&str>) -> Result<Took> {
     let (here, thing, at) = (number(n), number(id), number(now));
     let mut steps: Vec<D1PreparedStatement> = let_go(&db, now)?.into();
     if id == n {
-        // A thing nobody has touched has no line yet. It is lying on its own roof.
+        // A thing nobody has touched has no line yet. It is lying on its own roof. Its line
+        // names what kind of thing it is today, and it stays that kind from now on.
         steps.push(query!(
             &db,
-            "INSERT INTO things (origin, roof, hand, at, dented) VALUES (?1, ?1, ?2, ?3, 0) ON CONFLICT (origin) DO NOTHING",
+            "INSERT INTO roof_things (origin, roof, hand, at, dented, kind) VALUES (?1, ?1, ?2, ?3, 0, ?4) ON CONFLICT (origin) DO NOTHING",
             thing,
             fresh,
-            at
+            at,
+            roof::kind(id).key
         )?);
     }
     // One that has a line can be taken if it lies here, and is the roof's own or in the top
     // twelve of what has been left. If the line was made just above, this changes nothing.
     steps.push(query!(
         &db,
-        "UPDATE things SET hand = ?1, at = ?2 WHERE origin = ?3 AND roof = ?4 AND hand IS NULL AND (origin = ?4 OR origin IN (SELECT origin FROM things WHERE roof = ?4 AND origin != ?4 AND hand IS NULL ORDER BY at DESC, origin LIMIT 12))",
+        "UPDATE roof_things SET hand = ?1, at = ?2 WHERE origin = ?3 AND roof = ?4 AND hand IS NULL AND (origin = ?4 OR origin IN (SELECT origin FROM roof_things WHERE roof = ?4 AND origin != ?4 AND hand IS NULL ORDER BY at DESC, origin LIMIT 12))",
         fresh,
         at,
         thing,
@@ -174,23 +179,23 @@ async fn take(env: &Env, n: u64, id: u64, old: Option<&str>) -> Result<Took> {
         // Only if the new ticket now holds something does the old one let go. What it held
         // stays on the roof it is on, which is this one if the reader carried it here. If
         // that is its own roof and it is undented it needs no line; otherwise it lies there.
-        let holds = "EXISTS (SELECT 1 FROM things WHERE hand = ?2)";
+        let holds = "EXISTS (SELECT 1 FROM roof_things WHERE hand = ?2)";
         steps.push(query!(
             &db,
-            &format!("DELETE FROM things WHERE hand = ?1 AND roof = origin AND dented = 0 AND {holds} RETURNING origin, roof"),
+            &format!("DELETE FROM roof_things WHERE hand = ?1 AND roof = origin AND dented = 0 AND {holds} RETURNING origin, roof"),
             old,
             fresh
         )?);
         steps.push(query!(
             &db,
-            &format!("UPDATE things SET hand = NULL, at = ?3 WHERE hand = ?1 AND {holds} RETURNING origin, roof"),
+            &format!("UPDATE roof_things SET hand = NULL, at = ?3 WHERE hand = ?1 AND {holds} RETURNING origin, roof"),
             old,
             fresh,
             at
         )?);
     }
     let holder_at = steps.len();
-    steps.push(query!(&db, "SELECT origin, roof FROM things WHERE origin = ?1 AND hand = ?2", thing, fresh)?);
+    steps.push(query!(&db, "SELECT origin, roof FROM roof_things WHERE origin = ?1 AND hand = ?2", thing, fresh)?);
     let answers = db.batch(steps).await?;
     let got = answers.get(holder_at).map(worker::D1Result::results::<Moved>).transpose()?.is_some_and(|rows| !rows.is_empty());
     if !got {
@@ -217,18 +222,22 @@ async fn put(env: &Env, n: u64, ticket: &str, only: Option<u64>) -> Result<Optio
     steps.push(match only {
         Some(id) => query!(
             &db,
-            "UPDATE things SET hand = NULL, at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4 RETURNING origin, roof",
+            "UPDATE roof_things SET hand = NULL, at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4 RETURNING origin, roof",
             at,
             ticket,
             here,
             number(id)
         )?,
-        None => {
-            query!(&db, "UPDATE things SET hand = NULL, at = ?1 WHERE hand = ?2 AND roof = ?3 RETURNING origin, roof", at, ticket, here)?
-        }
+        None => query!(
+            &db,
+            "UPDATE roof_things SET hand = NULL, at = ?1 WHERE hand = ?2 AND roof = ?3 RETURNING origin, roof",
+            at,
+            ticket,
+            here
+        )?,
     });
     // If that was the roof's own thing, undented, it needs no line.
-    steps.push(query!(&db, "DELETE FROM things WHERE origin = ?1 AND roof = ?1 AND hand IS NULL AND dented = 0", here)?);
+    steps.push(query!(&db, "DELETE FROM roof_things WHERE origin = ?1 AND roof = ?1 AND hand IS NULL AND dented = 0", here)?);
     let answers = db.batch(steps).await?;
     Ok(answers.get(2).map(worker::D1Result::results::<Moved>).transpose()?.and_then(|rows| rows.first().map(|m| whole(m.origin))))
 }
@@ -243,7 +252,7 @@ async fn carry(env: &Env, from: u64, to: u64, ticket: &str, only: Option<u64>) -
     steps.push(match only {
         Some(id) => query!(
             &db,
-            "UPDATE things SET roof = ?1, at = ?2 WHERE hand = ?3 AND roof = ?4 AND origin = ?5 RETURNING origin, roof",
+            "UPDATE roof_things SET roof = ?1, at = ?2 WHERE hand = ?3 AND roof = ?4 AND origin = ?5 RETURNING origin, roof",
             there,
             at,
             ticket,
@@ -252,7 +261,7 @@ async fn carry(env: &Env, from: u64, to: u64, ticket: &str, only: Option<u64>) -
         )?,
         None => query!(
             &db,
-            "UPDATE things SET roof = ?1, at = ?2 WHERE hand = ?3 AND roof = ?4 RETURNING origin, roof",
+            "UPDATE roof_things SET roof = ?1, at = ?2 WHERE hand = ?3 AND roof = ?4 RETURNING origin, roof",
             there,
             at,
             ticket,
@@ -273,16 +282,16 @@ async fn dent(env: &Env, n: u64, id: u64, ticket: &str, with: u64) -> Result<boo
     let (here, thing, at, held) = (number(n), number(id), number(now), number(with));
     let mut steps: Vec<D1PreparedStatement> = let_go(&db, now)?.into();
     // The blow lands only while that very thing is in that very hand on this very roof.
-    let swings = "EXISTS (SELECT 1 FROM things WHERE hand = ?2 AND roof = ?1 AND origin = ?3)";
+    let swings = "EXISTS (SELECT 1 FROM roof_things WHERE hand = ?2 AND roof = ?1 AND origin = ?3)";
     steps.push(if id == n {
         // The roof's own thing may have no line yet: it is lying here untouched.
         let sql = format!(
-            "INSERT INTO things (origin, roof, hand, at, dented) SELECT ?1, ?1, NULL, ?4, 1 WHERE {swings} ON CONFLICT (origin) DO UPDATE SET dented = 1 WHERE things.roof = ?1 AND things.hand IS NULL AND things.dented = 0 RETURNING origin, roof"
+                        "INSERT INTO roof_things (origin, roof, hand, at, dented, kind) SELECT ?1, ?1, NULL, ?4, 1, ?5 WHERE {swings} ON CONFLICT (origin) DO UPDATE SET dented = 1 WHERE roof_things.roof = ?1 AND roof_things.hand IS NULL AND roof_things.dented = 0 RETURNING origin, roof"
         );
-        query!(&db, &sql, here, ticket, held, at)?
+        query!(&db, &sql, here, ticket, held, at, roof::kind(id).key)?
     } else {
         let sql = format!(
-            "UPDATE things SET dented = 1 WHERE origin = ?4 AND roof = ?1 AND hand IS NULL AND dented = 0 AND {swings} AND origin IN (SELECT origin FROM things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY at DESC, origin LIMIT 12) RETURNING origin, roof"
+            "UPDATE roof_things SET dented = 1 WHERE origin = ?4 AND roof = ?1 AND hand IS NULL AND dented = 0 AND {swings} AND origin IN (SELECT origin FROM roof_things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY at DESC, origin LIMIT 12) RETURNING origin, roof"
         );
         query!(&db, &sql, here, ticket, held, thing)?
     });
@@ -291,7 +300,7 @@ async fn dent(env: &Env, n: u64, id: u64, ticket: &str, with: u64) -> Result<boo
     if landed {
         // Nothing depends on this being in the same transaction: it only says the carrier
         // moved, and it names the same hand, roof and thing.
-        query!(&db, "UPDATE things SET at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4", at, ticket, here, held)?.run().await?;
+        query!(&db, "UPDATE roof_things SET at = ?1 WHERE hand = ?2 AND roof = ?3 AND origin = ?4", at, ticket, here, held)?.run().await?;
     }
     Ok(landed)
 }
@@ -475,7 +484,7 @@ async fn run(v: &Visit, env: &Env, n: u64, ticket: Option<&str>, back: bool) -> 
         done.just = done.just.filter(|j| *j == Just::Balked);
         done
     };
-    match roof::run(n, grams, Some(roof::kind(held.origin)), back) {
+    match roof::run(n, grams, Some(held.thing()), back) {
         Outcome::Lands(to) if to == n => Ok(Done::nothing(n, ticket, Some(Just::Balked))),
         Outcome::Lands(to) => {
             if carry(env, n, to, t, Some(held.origin)).await? {
@@ -547,7 +556,7 @@ async fn carry_out(v: &Visit, env: &Env, n: u64, step: Step, ticket: Option<&str
         Step::Run | Step::RunBack => Ok(Done::nothing(n, ticket, None)),
         Step::Hit => {
             let (Some(t), Some(id)) = (ticket, thing) else { return Ok(Done::nothing(n, ticket, None)) };
-            let held = held_by(&db(env).await?, t, now_ms()).await?.filter(|r| r.roof == n && roof::kind(r.origin).is("heavy"));
+            let held = held_by(&db(env).await?, t, now_ms()).await?.filter(|r| r.roof == n && r.thing().is("heavy"));
             let dented = match held {
                 Some(held) => dent(env, n, id, t, held.origin).await?,
                 None => false,

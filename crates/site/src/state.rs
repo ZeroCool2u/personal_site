@@ -11,7 +11,7 @@ use worker::{Context, D1Database, D1PreparedStatement, Date, Env, Error, Result,
 
 static READY: AtomicBool = AtomicBool::new(false);
 
-const SCHEMA: [&str; 13] = [
+const SCHEMA: [&str; 11] = [
     "CREATE TABLE IF NOT EXISTS pellets (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS hits (page TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, family TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, removed TEXT)",
@@ -19,18 +19,16 @@ const SCHEMA: [&str; 13] = [
     "CREATE TABLE IF NOT EXISTS spells (id INTEGER PRIMARY KEY AUTOINCREMENT, began INTEGER NOT NULL, last_pellet INTEGER NOT NULL, pellets INTEGER NOT NULL, most_g REAL NOT NULL, clock REAL, ghz REAL, iced INTEGER)",
     "CREATE TABLE IF NOT EXISTS since (what TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID",
     // The roofs. One line for each thing that is not lying, undented, on the roof it began on:
-    // the roof it is on, the ticket of the hand it is in if it is in one, and when it last moved.
-    "CREATE TABLE IF NOT EXISTS things (origin INTEGER PRIMARY KEY, roof INTEGER NOT NULL, hand TEXT, at INTEGER NOT NULL, dented INTEGER NOT NULL DEFAULT 0)",
+    // the roof it is on, the ticket of the hand it is in if it is in one, when it last moved,
+    // whether it is dented, and what kind of thing it was when it was first touched.
+    "CREATE TABLE IF NOT EXISTS roof_things (origin INTEGER PRIMARY KEY, roof INTEGER NOT NULL, hand TEXT, at INTEGER NOT NULL, dented INTEGER NOT NULL DEFAULT 0, kind TEXT)",
     // What lies on a roof, newest on top; a ticket holds one thing and no more; and the
-    // carriers who have stopped, found by when they last stepped. (The first two replace a
-    // first pair of indexes, which are dropped here.)
-    "DROP INDEX IF EXISTS things_on",
-    "DROP INDEX IF EXISTS things_held",
-    "CREATE INDEX IF NOT EXISTS things_lying ON things (roof, at DESC, origin, hand)",
-    "CREATE UNIQUE INDEX IF NOT EXISTS things_in_hand ON things (hand) WHERE hand IS NOT NULL",
-    "CREATE INDEX IF NOT EXISTS things_carried_since ON things (at) WHERE hand IS NOT NULL",
-    // The moment a record began to be kept, written once and never again.
-    "INSERT OR IGNORE INTO since (what, at) VALUES ('spells', CAST(strftime('%s', 'now') AS INTEGER) * 1000)",
+    // carriers who have stopped, found by when they last stepped.
+    "CREATE INDEX IF NOT EXISTS roof_things_lying ON roof_things (roof, at DESC, origin, hand)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS roof_things_in_hand ON roof_things (hand) WHERE hand IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS roof_things_carried_since ON roof_things (at) WHERE hand IS NOT NULL",
+    // The record's first draft, which named no kinds. Only tests ever wrote to it.
+    "DROP TABLE IF EXISTS things",
 ];
 
 pub(crate) async fn db(env: &Env) -> Result<D1Database> {

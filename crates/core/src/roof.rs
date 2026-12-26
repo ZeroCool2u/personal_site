@@ -422,6 +422,12 @@ pub fn kind(id: u64) -> &'static Thing {
     &all[chosen.unwrap_or_else(|| draw(turn))]
 }
 
+/// The kind with this key, among every kind there is.
+#[must_use]
+pub fn kind_named(key: &str) -> Option<&'static Thing> {
+    things().iter().chain(landmarks().iter().map(|l| &l.thing)).find(|t| t.key == key)
+}
+
 /// A landmark's thing is part of the roof.
 #[must_use]
 pub fn fixed(id: u64) -> bool {
@@ -582,6 +588,11 @@ pub struct Row {
     /// When it was last put down, picked up, or carried a step.
     pub at: u64,
     pub dented: bool,
+    /// What kind of thing it is, as its line says. A line is written the first time a thing
+    /// is touched and names its kind then, so that a thing somebody has carried stays what it
+    /// was whatever is later done to the tables or to the draw. `None` for a line that names
+    /// none, or a kind that no longer exists: then it is what its roof would begin with now.
+    pub kind: Option<&'static Thing>,
 }
 
 impl Row {
@@ -593,6 +604,12 @@ impl Row {
 
     fn lies_on(&self, roof: u64, now: u64) -> bool {
         self.roof == roof && !self.held(now)
+    }
+
+    /// What kind of thing it is.
+    #[must_use]
+    pub fn thing(&self) -> &'static Thing {
+        self.kind.unwrap_or_else(|| kind(self.origin))
     }
 
     /// Since when it has been lying: since it was put down, or since its carrier's half hour
@@ -747,6 +764,8 @@ pub struct View {
     /// Every thing the record has a line for among those read. One that was asked after and
     /// has no line is lying on its own roof.
     lined: Vec<u64>,
+    /// The kind each of those lines names.
+    kinds: Vec<(u64, &'static Thing)>,
 }
 
 impl View {
@@ -804,6 +823,7 @@ impl View {
             did: None,
             lies: rows.iter().filter(|r| !r.held(now)).map(|r| (r.origin, r.roof)).collect(),
             lined: rows.iter().map(|r| r.origin).collect(),
+            kinds: rows.iter().filter_map(|r| r.kind.map(|k| (r.origin, k))).collect(),
         }
     }
 
@@ -824,16 +844,23 @@ impl View {
             Just::Put(id) => lying(id),
             Just::Landed | Just::Gone | Just::Busy => true,
             Just::Balked => wide(self.number),
-            Just::Fell(from, id) => stage_start(from) == self.number && kind(id).is("heavy") && lies_on(id, from),
+            Just::Fell(from, id) => stage_start(from) == self.number && self.thing(id).is("heavy") && lies_on(id, from),
             Just::Dented => self.here.iter().any(|l| l.dented),
             Just::Fixed => self.here.iter().any(|l| l.fixed),
         });
     }
 
+    /// What kind the thing that began on roof `id` is: what its line says, or, for a thing
+    /// nobody has touched, what its roof begins with.
+    #[must_use]
+    pub fn thing(&self, id: u64) -> &'static Thing {
+        self.kinds.iter().find(|(origin, _)| *origin == id).map_or_else(|| kind(id), |(_, thing)| *thing)
+    }
+
     /// The kind of thing in hand.
     #[must_use]
     pub fn carried(&self) -> Option<&'static Thing> {
-        self.hand.as_ref().map(|(id, _)| kind(*id))
+        self.hand.as_ref().map(|(id, _)| self.thing(*id))
     }
 
     /// This roof's address, with the ticket for whatever is in hand. A ticket is only any use
@@ -880,7 +907,7 @@ impl View {
     /// What the reader can see of the next roof, in a sentence.
     fn glimpse(&self) -> Option<String> {
         Some(match self.next? {
-            Glimpse::Thing(id) => kind(id).distant.to_string(),
+            Glimpse::Thing(id) => self.thing(id).distant.to_string(),
             Glimpse::Bare => bare(self.number + 1).map_or_else(|| say("bare_next", self.number, &[]), |b| b.distant.to_string()),
         })
     }
@@ -888,7 +915,7 @@ impl View {
     /// What poking the thing just poked came to.
     fn outcome(&self) -> Option<&'static str> {
         match self.did? {
-            Did::Thing(id) => self.here.iter().find(|l| l.id == id).map(|l| outcome_of(kind(l.id), self.carried())),
+            Did::Thing(id) => self.here.iter().find(|l| l.id == id).map(|l| outcome_of(self.thing(l.id), self.carried())),
             Did::Bare => self.bare.then(|| bare(self.number)).flatten().map(|b| b.does),
         }
     }
@@ -903,16 +930,16 @@ impl View {
             Some(Just::TookLeaving(old, roof)) => format!(
                 "{} {}",
                 say("took", n, &[("name", held?), ("the", &the(held?))]),
-                say("stayed", n, &[("n", &roof.to_string()), ("old", &the(kind(old).name)), ("name", kind(old).name)])
+                say("stayed", n, &[("n", &roof.to_string()), ("old", &the(self.thing(old).name)), ("name", self.thing(old).name)])
             ),
-            Some(Just::Swapped(old)) => say("swapped", n, &[("name", held?), ("the", &the(held?)), ("old", &the(kind(old).name))]),
-            Some(Just::Put(id)) => say("put", n, &[("name", kind(id).name), ("the", &the(kind(id).name))]),
+            Some(Just::Swapped(old)) => say("swapped", n, &[("name", held?), ("the", &the(held?)), ("old", &the(self.thing(old).name))]),
+            Some(Just::Put(id)) => say("put", n, &[("name", self.thing(id).name), ("the", &the(self.thing(id).name))]),
             Some(Just::Landed) => say("landed", n, &[("n", &here)]),
             Some(Just::Fell(from, id)) if from == n => {
-                say("slipped", n, &[("n", &here), ("name", kind(id).name), ("the", &the(kind(id).name))])
+                say("slipped", n, &[("n", &here), ("name", self.thing(id).name), ("the", &the(self.thing(id).name))])
             }
             Some(Just::Fell(from, id)) => {
-                say("fell", n, &[("n", &from.to_string()), ("name", kind(id).name), ("the", &the(kind(id).name))])
+                say("fell", n, &[("n", &from.to_string()), ("name", self.thing(id).name), ("the", &the(self.thing(id).name))])
             }
             Some(Just::Dented) => say("dented", n, &[]),
             Some(Just::Balked) => say("balked", n, &[]),
@@ -947,8 +974,9 @@ fn outcome_of(thing: &Thing, carried: Option<&Thing>) -> &'static str {
 
 /// What the page says of a thing lying here. One that began on another roof says which; on
 /// roof 1, where the ladder is, it hangs.
-fn close_up(lying: Lying, n: u64) -> String {
-    let thing = kind(lying.id);
+fn close_up(view: &View, lying: Lying) -> String {
+    let n = view.number;
+    let thing = view.thing(lying.id);
     let first = if lying.its_own {
         thing.revealed.to_string()
     } else {
@@ -971,9 +999,9 @@ pub fn title(n: u64) -> String {
 /// to if it was just poked, its verb, and what can be done with it.
 fn shown(mut doc: Doc, view: &View, lying: Lying) -> Doc {
     let n = view.number;
-    let thing = kind(lying.id);
+    let thing = view.thing(lying.id);
     let carried = view.carried();
-    doc = doc.para(close_up(lying, n));
+    doc = doc.para(close_up(view, lying));
     if view.did == Some(Did::Thing(lying.id)) {
         doc = doc.para(outcome_of(thing, carried));
     }
@@ -1086,7 +1114,7 @@ pub fn drawing(view: &View, lamp: &str) -> String {
         .here
         .iter()
         .map(|l| {
-            let t = kind(l.id);
+            let t = view.thing(l.id);
             json!({ "id": l.id, "from": l.id, "key": t.key, "verb": t.verb, "dented": l.dented,
                 "its_own": l.its_own, "hung": n == 1 && !l.its_own, "does": outcome_of(t, carried) })
         })
@@ -1094,13 +1122,13 @@ pub fn drawing(view: &View, lamp: &str) -> String {
     let stripped = view.bare.then(|| bare(n)).flatten().map(|b| json!({ "key": b.key, "verb": b.verb, "does": b.does }));
     let next = view.next.map(|glimpse| {
         let key = match glimpse {
-            Glimpse::Thing(id) => Some(kind(id).key),
+            Glimpse::Thing(id) => Some(view.thing(id).key),
             Glimpse::Bare => bare(n + 1).map(|b| b.key),
         };
         json!({ "number": n + 1, "seed": seed(n + 1), "key": key, "wide": wide(n) })
     });
     let lost = match view.just {
-        Some(Just::Fell(from, id)) => json!({ "on": from, "key": kind(id).key }),
+        Some(Just::Fell(from, id)) => json!({ "on": from, "key": view.thing(id).key }),
         _ => Value::Null,
     };
     let scene = json!({
@@ -1117,7 +1145,7 @@ pub fn drawing(view: &View, lamp: &str) -> String {
 pub fn json(view: &View) -> Value {
     let n = view.number;
     let thing_json = |id: u64| {
-        let t = kind(id);
+        let t = view.thing(id);
         json!({ "id": id, "key": t.key, "name": t.name, "verb": t.verb, "tags": t.tags })
     };
     let step =
@@ -1128,7 +1156,7 @@ pub fn json(view: &View) -> Value {
         .map(|l| {
             let mut v = thing_json(l.id);
             v["from"] = json!(l.id);
-            v["revealed"] = json!(close_up(*l, n));
+            v["revealed"] = json!(close_up(view, *l));
             v["its_own"] = json!(l.its_own);
             v["dented"] = json!(l.dented);
             v["fixed"] = json!(l.fixed);
@@ -1142,13 +1170,13 @@ pub fn json(view: &View) -> Value {
     // With something in hand, the way to the next roof or the last is a step and not a link.
     let carry = |name: &str| view.hand.as_ref().map(|_| step(name, None));
     let lost = match view.just {
-        Some(Just::Fell(from, id)) => json!({ "on": from, "key": kind(id).key }),
+        Some(Just::Fell(from, id)) => json!({ "on": from, "key": view.thing(id).key }),
         _ => Value::Null,
     };
     let next = view.next.map(|glimpse| {
         let there = n + 1;
         let (key, its_own) = match glimpse {
-            Glimpse::Thing(id) => (Some(kind(id).key), id == there),
+            Glimpse::Thing(id) => (Some(view.thing(id).key), id == there),
             Glimpse::Bare => (bare(there).map(|b| b.key), false),
         };
         json!({ "number": there, "seed": seed(there), "district": district(there).name, "key": key, "its_own": its_own,
@@ -1194,7 +1222,7 @@ mod tests {
     const MINE: &str = "4f1c9a2e7b6d0a13";
 
     fn row(origin: u64, roof: u64, hand: Option<&str>, age_ms: u64) -> Row {
-        Row { origin, roof, hand: hand.map(str::to_string), at: NOW - age_ms, dented: false }
+        Row { origin, roof, hand: hand.map(str::to_string), at: NOW - age_ms, dented: false, kind: None }
     }
 
     fn text(view: &View) -> String {
@@ -1380,6 +1408,27 @@ mod tests {
         // On any other roof a left thing is there for the taking.
         let elsewhere = View::from_rows(far + 5, None, &[row(far, far + 5, None, 60_000)], NOW, 0.0);
         assert!(!elsewhere.here[1].fixed && text(&elsewhere).contains(&format!("Take {}", the(kind(far).name))));
+    }
+
+    #[test]
+    fn a_thing_somebody_has_touched_stays_the_kind_its_line_says() {
+        let n = ordinary(false);
+        // Whatever roof 9000 would begin with today, the thing carried from it was a skillet
+        // when it was picked up, and a skillet it stays: on the roof, in a hand, in a sentence.
+        let skillet = kind_named("skillet").expect("a skillet");
+        assert_ne!(kind(9000).key, "skillet");
+        let mut lying = row(9000, n, None, 5);
+        lying.kind = Some(skillet);
+        let v = View::from_rows(n, None, std::slice::from_ref(&lying), NOW, 0.0);
+        assert!(text(&v).contains("a cast-iron skillet") && !text(&v).contains(kind(9000).name), "{}", text(&v));
+        assert_eq!(json(&v)["here"][1]["key"], "skillet");
+        let mut held = row(9000, n, Some(MINE), 5);
+        held.kind = Some(skillet);
+        let carrying = View::from_rows(n, Some(MINE), &[held], NOW, 0.0);
+        assert_eq!(carrying.carried().map(|t| t.key), Some("skillet"));
+        assert_eq!(carrying.runs_to(false), Outcome::Falls(stage_start(n)), "and it is as heavy as a skillet");
+        assert_eq!(kind_named("no-such-thing"), None);
+        assert_eq!(row(9000, n, None, 5).thing(), kind(9000), "a line that names no kind is what its roof begins with");
     }
 
     #[test]

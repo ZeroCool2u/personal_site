@@ -155,7 +155,11 @@ If you change behaviour, keep the claim true or change the claim in the same com
   can undo a stranger's walk, and the hooks are a record in the order things came. The hourly limit on steps counts only steps that changed something, so a request
   that changes nothing cannot shut the roofs for everybody else.
 - **The roofs keep things, not people.** The record has a line per displaced thing: its roof,
-  the ticket of the hand it is in, when it last moved, whether it is dented. A ticket is a
+  the ticket of the hand it is in, when it last moved, whether it is dented, and what kind of
+  thing it was when it was first touched. That last is why the tables and `roof::kind` can
+  still change: a thing nobody has touched is whatever its roof would begin with today, and
+  a thing somebody has carried stays what it was. Do not remove a kind that a line may name;
+  if one must go, a line that names it falls back to what its roof begins with. A ticket is a
   random number that rides in the address. Never store who took what, an address, or a count
   of anybody, and never show how many have been up there. Nothing can be written on a roof:
   the things are a closed list, so there is nothing to moderate.
@@ -207,10 +211,7 @@ co-author trailers. One change per commit where that is practical.
   in Playwright's WebKit build under an iPhone profile, which is the same engine and not
   the same thing.
 - **The roofs before they are public.** The record of things on the draft holds what tests
-  and the agents' own visits left; decide what of it stays. And a thing's kind is worked out
-  from the roof it began on, by `roof::kind` and the order of the tables: once strangers have
-  carried things, changing the tables or that function changes what those things *are*.
-  Before then, either freeze both or keep each displaced thing's kind in its line.
+  and the agents' own visits left; decide what of it stays.
 - A roof's page shifts when its drawing loads (Lighthouse measures 0.17): the drawing's
   place is not reserved. Its designer's to fix.
 - The log is empty; its entries are the author's to write.
