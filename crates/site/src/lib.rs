@@ -323,6 +323,9 @@ async fn route_page(v: &Visit, env: &Env) -> Result<Response> {
     } else {
         respond_doc(&doc, 200, v)?
     };
+    // This page is made from one reader's connection, for that reader. Nothing in between
+    // may keep a copy to hand to anybody else.
+    res.headers_mut().set("cache-control", "no-store")?;
     // The same two numbers the page prints, where a browser's tools and `curl -I` look for them.
     if let Some(timing) = hops::server_timing(&route) {
         res.headers_mut().set("server-timing", &timing)?;
