@@ -1239,12 +1239,17 @@ pub fn drawing(view: &View, lamp: &str) -> String {
         Some(Just::Fell(from, id)) => json!({ "on": from, "key": view.thing(id).key }),
         _ => Value::Null,
     };
-    let scene = json!({
+    let mut scene = json!({
         "back": (n > 1).then(|| json!({ "number": n - 1, "wide": wide(n - 1) })),
         "number": n, "seed": seed(n), "district": district_index(n) + 1, "bare": view.bare, "here": here, "stripped": stripped,
         "hand": carried.map(|t| json!({ "key": t.key, "tags": t.tags })), "next": next,
         "lamp": lamp, "just": view.just.map(Just::name), "lost": lost,
     });
+    // Only a settled throw gets a landing. The next glimpse can already be
+    // the thrown thing. Draw it once, even if two things share a kind.
+    if let Some(Just::Threw(id, on)) = view.just {
+        scene["thrown"] = json!({ "key": view.thing(id).key, "on": on, "in_view": view.next == Some(Glimpse::Thing(id)) });
+    }
     // Let the first layout wrap the hooks in the same grid as the drawing.
     let rail = if n == 1 {
         let hooks = view.here.iter().filter(|l| !l.its_own);
@@ -1365,6 +1370,19 @@ mod tests {
         assert!(image.contains(kind(2).key));
         let top = View::from_rows(TOP, None, &[], NOW, 0.0);
         assert!(drawing(&top, "off").contains("&quot;next&quot;:null"));
+    }
+
+    #[test]
+    fn the_drawing_gets_the_landing_and_the_actual_kind_only_after_a_throw() {
+        // A piano from an older draw. It lands on a stripped neighbour.
+        let mut piano = row(12, 4, None, 5);
+        piano.kind = Some(kind(4));
+        let mut view = View::from_rows(3, None, &[piano, row(4, 6, None, 10)], NOW, 0.0);
+        view.settle(Some(Just::Threw(12, 7)));
+        assert!(!drawing(&view, "off").contains("thrown"));
+        view.settle(Some(Just::Threw(12, 4)));
+        let landing = json!({ "key": "piano", "on": 4, "in_view": true });
+        assert!(drawing(&view, "off").contains(&crate::html::escape(&landing.to_string())));
     }
 
     #[test]

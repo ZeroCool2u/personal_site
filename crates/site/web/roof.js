@@ -1084,6 +1084,86 @@ function brush(t){
     line("M-23-11Q8-7 36-12","#cc9268",3);
     pop();
   }
+  // Spin about the middle of the thing, not the point where it stands.
+  function tumble(key,x,y,z,angle,hit){
+    at(x,y-46*z,z,angle);
+    g.translate(0,46);
+    thing(key,hit,false,0);
+    pop();
+  }
+  function trail(point,p){
+    for(let j=13;j>0;j--){
+      const t=p-.021*j;
+      if(t<0)continue;
+      const [x,y]=point(t),r=(14-j)*.49;
+      if(j%3)dot(x,y,r,j%2?"#ffb344b0":"#ffec9fbb");
+      else star(x+(j%4?1:-1)*15,y+5,r*1.7,paper);
+    }
+  }
+  // A boot squeezes its cargo out like a cork. Its mate volleys it.
+  function volley(L,key,k){
+    const {b,y,w}=L;
+    const toss=ramp(k,.20,.52),p=ramp(k,.52,1);
+    const foot=b+50;
+    if(k<.52){
+      tumble(key,lerp(b-33,foot,toss),y-60-79*jump(toss),.32+.13*toss,-.34*jump(toss),0);
+      return;
+    }
+    const point=t=>[lerp(foot,w*.51,t),lerp(y-80,-94,t)-jump(t)*37];
+    trail(point,p);
+    const [x,v]=point(p);
+    const z=.45+.28*jump(p);
+    halo(x,v,68,"#ffbb574d");
+    tumble(key,x,v+46*z,z,p*tau,0);
+    if(p<.42)shine(foot,y-62,jump(p/.42));
+  }
+  // The answer names the roof. Further along, a whole building wakes up
+  // one floor at a time, from the noise upstairs.
+  function catchRoof(x,y,base,age){
+    at(x,y);
+    const h=base-y;
+    box(-40,0,80,h,grad(0,0,0,h,"#533042","#29233f","#202748"));
+    box(28,0,12,h,"#1113258a");
+    for(let row=0;row*21+48<h;row++){
+      const awake=age>.09*row,dy=34+21*row;
+      box(-41,dy+13,81,2,"#141831");
+      for(let j=-2;j<=2;j++){
+        const lit=awake&&(row+j*3)%7!==2;
+        box(14*j-4,dy,8,12,lit?(j%2?gold:paper):"#141831");
+      }
+      if(awake&&age<.09*row+.38)halo(0,dy,48,"#ffbd557d");
+    }
+    // The last sleeper to wake checks the roof.
+    const up=go(age,.5,.89);
+    if(up){
+      at(-32,-14*up);
+      shape("M-8 0L-2 4H4L9 0L8 14H-8Z",ink);
+      dot(-3,8,1.6,gold);dot(4,8,1.6,gold);pop();
+    }
+    box(-46,-3,92,7,ink);box(-46,-3,92,2,"#ffc672");pop();
+  }
+  function delivery(L,drop,travel,age,x,y,z,hit){
+    const p=sat(1+age/travel);
+    const point=a=>[lerp(L.w*.51,x,a),lerp(-22,y-46*z,a*a)];
+    const [u,v]=point(p),bounce=jump(age/.33)+jump((age-.33)/.21)*.34;
+    const size=lerp(.65,z,p);
+    if(age<0)trail(point,p);
+    const rest=v-32*bounce;
+    halo(u,rest,68,"#ffba535a");
+    tumble(drop.key,u,rest+46*size,size,(p-1)*tau+.22*bounce,max(hit,bounce*.58));
+    if(age<0)return;
+    if(age<.64)shine(x,y-14,jump(age/.64));
+    // An enamel street number swings down from the coping.
+    const text=String(drop.on),half=max(26,7*text.length+10);
+    const unfold=go(age,0,.18);
+    if(!unfold)return;
+    at(min(x,L.w-half-4),y+5,1,.19*bounce,unfold);
+    box(-half,0,half*2,29,ink);
+    box(2-half,2,2*half-4,25,"#ffdf94");
+    dot(6-half,14,2,ink);dot(half-6,14,2,ink);
+    g.fillStyle=ink;g.font="bold 21px monospace";g.textAlign="center";
+    g.fillText(text,0,22);pop();
+  }
   function paint(L,r,f){
     const {w,h,x,y,X,Y,b,m}=L;
     const {sec,life,dip,wave,back,echo,hit,flight,charge,step,pulses,paused}=f;
@@ -1091,6 +1171,13 @@ function brush(t){
     const left=x+8, right=X-6;
     const k=L.near.zone;
     const rise=jump(flight);
+    const drop=r.thrown,local=drop?.on===r.n+1;
+    const travel=local? .68:1.03,age=sec-travel;
+    const bump=local?jump(age/.32):0;
+    const beside=local&&!drop.in_view;
+    const makeRoom=beside?go(sec,.23,.64):0;
+    const shake=bump*12*sin(32*age);
+    const distantX=lerp(x,X,.54),distantY=min(y,Y)-80;
     const climb=r.arrival==="climb"&&!step?1-go(sec,0,1.35):0;
     const fall=r.arrival==="fell"&&!step?1-go(sec,0,1.1):0;
     const reveal=sec<2.4&&r.arrival==="fell"?jump(sec/2.4):0;
@@ -1124,7 +1211,8 @@ function brush(t){
       const fog=k>3?"#d0c5ff66":"#e3e0f646";
       box(0,h*.48,w,h*.52,grad(0,h*.48,0,h,"#d9d8fc00",fog));
     }
-    if(r.nextKey)elevation(L.far,w,Y-10,w-right,h,true,r.lamp);
+    if(drop&&!local)catchRoof(distantX,distantY,k<4||r.wide?water(h,r.wide):h,age);
+    if(r.nextKey)elevation(L.far,w,Y-10+shake,w-right,h,true,r.lamp);
     elevation(L.near,0,y+(r.n===404?hit*10:0),left,h,false,r.lamp);
     if(r.n===1){
       ladder(b,y+29,h+320);
@@ -1136,9 +1224,10 @@ function brush(t){
     }
     const floor=perch(L,r,sec);
     // Small distant pedestal. Never put the resident back on a bare roof.
-    const ft=X+(w-X)*.49;
-    if(r.nextKey){
-      at(ft,Y-10,.78*(1-go(flight,.71,1)*.15));
+    const ft=X+(w-X)*(.49+.235*makeRoom);
+    if(r.nextKey&&!drop?.in_view){
+      const aside=lerp(.78,min(.69,(w-X)/236),makeRoom);
+      at(ft,Y-10-35*bump,aside*(1-go(flight,.71,1)*.15),-.32*bump);
       const puff=r.nextKey==="bellows";
       if(puff){
         const weight=go(flight,.85,.97);
@@ -1170,7 +1259,12 @@ function brush(t){
       line("M18-8L38-12M17-3L34-5","#becbe0",3);
       pop();pop();
     }
-    if(r.nextKey)pennant(w-15,Y-10,4*sin(sec*3));
+    if(drop){
+      const size=beside?min(.7,(w-X)/242):.78;
+      const landing=beside?X+(w-X)*.26:ft;
+      delivery(L,drop,travel,age,local?landing:distantX,local?Y-10+shake:distantY,local?size:.5,drop.in_view?echo:0);
+    }
+    if(r.nextKey)pennant(w-15,Y-10+shake,4*sin(sec*3)+12*bump);
     if(item){
       const held=(r.arrival==="put"||r.arrival==="swapped")&&item.id!=="bare"&&!item.its_own;
       const p=held?go(sec,0,.74):1;
@@ -1205,7 +1299,7 @@ function brush(t){
         if(q)shine(m,floor-62,1.7*q);
       }
     }
-    if(r.nextKey)wire(L,dip,wave,pulses,r.birds,sec,min(1,rise*2+echo*.6));
+    if(r.nextKey)wire(L,dip,wave+shake*1.4,pulses,r.birds,sec,min(1,rise*2+echo*.6+bump*2));
     if(r.ice>0){
       if(r.wide){
         for(let i=0;i<27;i++){
@@ -1217,7 +1311,7 @@ function brush(t){
       }
       mist(left,y,1,r.ice,sec);if(r.nextKey)mist(right,Y,-1,r.ice*.7,sec+.5);
     }
-    const stop=r.arrival==="balked"&&r.wide&&!step&&!f.sprint;
+    const stop=r.arrival==="balked"&&r.wide&&!step&&!f.sprint&&!f.kick;
     const skid=paused?1.39:sec;
     if(stop)skipStone(L,skid);
     // A held stride loads the middle of the wire. The boots leave
@@ -1289,16 +1383,24 @@ function brush(t){
           }
         }
       }
+      if(f.kick){
+        const k=f.kick,spring=jump(k/.26),snap=jump((k-.35)/.38);
+        px=b+side*24+(i?16*snap:-10*spring);
+        py=y+2-(i?34*snap:22*jump((k-.15)/.32));
+        squash=1-.39*spring;
+        angle=i?-.86*snap:.22*spring;
+      }
       const scale=(i?1:.91)*(1-.29*flight);
       if(px<x||px>X)oval(px,(px<x?y:Y-10)+1,34*scale,5,"#110f23aa");
-      if(i===0&&r.hand){
-        const u=r.arrival==="took"||r.arrival==="swapped"?go(sec,.07,.84):1;
+      if(i===0&&r.hand&&f.kick<.20){
+        const u=!f.kick&&(r.arrival==="took"||r.arrival==="swapped")?go(sec,.07,.84):1;
         at(lerp(m,px-9,u),lerp(y-72,py-65*squash,u)-jump(u)*136,.35*scale,angle);
         thing(r.hand.key,hit,false,0,r.hand.id);
         if(r.hand.dented)dent(1,-26);pop();
       }
       at(px,py,dir,0,1);boot(0,0,scale,angle*dir,squash/(1-.29*flight));pop();
     }
+    if(f.kick>=.20)volley(L,r.hand.key,f.kick);
     if(reveal>0)shine(b,y-74,2.6*reveal);
     pop();
   }
@@ -1347,6 +1449,10 @@ const skin=`
  padding:.13em .41em;border-radius:2px;font:700 .74rem/1.14 var(--mono);box-shadow:0 2px 1px #170b1b;
  transform:rotate(-4deg)}
 #roof .r-peg:nth-child(3n) span{transform:rotate(5deg)}
+#roof .r-peg:nth-child(-n+4) span{background:#ffd477}
+#roof .r-peg:first-child i{border-color:#fff4b3;filter:drop-shadow(0 0 3px #ffbf51)}
+#roof .r-peg:first-child::before{content:"";position:absolute;left:10%;top:19px;width:12px;height:16px;
+ background:#fff3ac;clip-path:polygon(50% 0,62% 39%,100% 50%,62% 61%,50% 100%,38% 61%,0 50%,38% 39%)}
 #roof .r-peg[aria-pressed=true],#roof .r-peg:is(:hover,:focus-visible){
  background-color:#9d563f;box-shadow:inset 0 -3px 0 #ffc95b}
 #roof .r-peg[aria-pressed=true] span{background:#fff7d5;transform:rotate(0deg)}
@@ -1356,12 +1462,25 @@ const skin=`
 #roof .r-steps button{cursor:pointer;justify-content:center;appearance:none;touch-action:manipulation;
  font:bold .82rem/1.08 var(--mono);margin:0;border-radius:0;border:0;padding:.46rem .8rem;
  color:#ffe29c;background:transparent;min-height:44px;box-shadow:none;max-width:100%}
-#roof .r-steps :is(.r-inn,.r-take,.r-hang){display:block}
+#roof .r-steps :is(.r-inn,.r-take,.r-hang,.r-throw){display:block}
+#roof .r-steps .r-throw{position:relative;color:#ffefd5;background:#6b2932;
+ border-inline:1px solid #ac594e;padding-inline:.78rem;min-width:4.9em;text-wrap:balance}
+#roof .r-throw::after{content:"";position:absolute;top:4px;left:25%;width:50%;height:10px;
+ border-top:2px dotted #ffb36b;border-radius:50%;transform:rotate(-8deg)}
+#roof .r-steps .r-throw:hover,#roof .r-steps .r-throw:focus-visible{background:#9a393d}
+#roof .r-steps .r-origin,#roof .r-throw .r-rest,
+#roof .r-steps:has(.r-throw) :is(.r-inn,.r-hang) .r-rest{
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @container (max-width:30rem){
- #roof .r-steps .r-hang span,#roof .r-steps:has(.r-hang) .r-inn span{display:none}
  #roof .r-steps .r-take{padding-inline:.14rem}
+ #roof .r-steps:has(.r-throw) .r-take .r-rest{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
-@container (max-width:21rem){#roof .r-steps .r-take span{display:none}}
+@container (max-width:21rem){
+ #roof .r-steps .r-take .r-rest{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #roof .r-steps:has(.r-throw) button{padding-inline:.2rem;min-width:3.6em}
+}
 #roof .r-steps .r-take{color:#b2f3df;flex:1 1 0;min-width:0;text-wrap:balance}
 #roof .r-steps .r-inn[aria-pressed=true],#roof .r-steps .r-dash:first-child{margin-right:auto}
 #roof .r-steps .r-hang{color:#b2f3df;margin-right:auto}
@@ -1416,6 +1535,7 @@ function street(el){
   const n=Number(data.number);
   const r={
     n,seed:data.seed,district:data.district,wide:data.next?.wide===true,
+    thrown:data.just==="threw"?data.thrown:null,
     hand:data.hand,bare:data.bare,things:people,index:0,
     nextKey:data.next?.key,farSeed:data.next?.seed??0,
     lamp:data.lamp,ice:0,birds:[],arrival:data.just||(n===1?"climb":"cross"),
@@ -1516,16 +1636,18 @@ function street(el){
   function caption(node,label){
     const tail=document.createElement("span");
     const first=label.split(" ",1)[0];
-    tail.textContent=label.slice(first.length);
-    node.replaceChildren(first,tail);
-    node.setAttribute("aria-label",label);
+    // Keep the separator with the verb across the inline boundary.
+    // The same text names the control at every width.
+    tail.className="r-rest";
+    tail.textContent=label.slice(first.length+1);
+    node.replaceChildren(first+" ",tail);
   }
   function legs(key,dir,label){
     const source=original(key);
     if(!source)return;
     const button=control("r-dash",label);
     if(dir>0&&r.wide)button.classList.add("r-stretch");
-    button.onclick=()=>race(dir,source);
+    button.onclick=()=>launch(source,dir);
     bar.append(button);
   }
   legs("runback",-1,"← Run back");
@@ -1539,6 +1661,20 @@ function street(el){
     }
   }
   bar.append(returnBell,take);
+  const pitch=data.hand&&original("throw");
+  if(pitch){
+    const fling=control("r-throw","");
+    caption(fling,pitch.textContent);
+    fling.title=pitch.textContent;
+    fling.onclick=()=>launch(pitch,0);
+    bar.append(fling);
+    // Keep the printed form immediate when the picture is out of sight.
+    pitch.addEventListener("click",e=>{
+      if(dash||sending){e.preventDefault();return;}
+      if(!plain(e)||reduce.matches||!active||document.hidden)return;
+      e.preventDefault();launch(pitch,0);
+    });
+  }
   legs("run",1,"Run →");
   function highlight(i,item){
     if(i!==inn)rail.classList.remove("r-knock");
@@ -1549,7 +1685,11 @@ function street(el){
     take.hidden=!source;
     if(source){
       caption(take,source.textContent);
-      if(!item.its_own&&item.from)take.setAttribute("aria-label",source.textContent+" from roof "+item.from);
+      if(!item.its_own&&item.from){
+        const origin=document.createElement("span");
+        origin.className="r-origin";origin.textContent=" from roof "+item.from;
+        take.append(origin);
+      }
       take.onclick=()=>source.click();
     }
   }
@@ -1651,11 +1791,14 @@ function street(el){
     if(w&&since>.12)scene.classList.add("r-go");
     const blast=r.nextKey==="bellows"?ramp(since,1,1.86):0;
     if(w&&since>=(r.nextKey==="bellows"?1.91:1.26)){goOn(w);return;}
-    if(dash&&t-dash.at>.58){finish(dash);return;}
+    const progress=dash?sat((t-dash.at)/dash.span):0;
+    const kick=dash?.dir===0?progress:0;
+    if(kick>=.52&&!dash.kicked){dash.kicked=true;sound.pluck(.92);}
+    if(progress===1){finish(dash);return;}
     g.setTransform(canvas.width/L.w,0,0,canvas.height/L.h,0,0);
     g.lineJoin=g.lineCap="round";
     g.fillStyle="#131832";g.fillRect(0,0,L.w,L.h);
-    paint(L,r,{sprint:dash?dash.dir*sat((t-dash.at)/.57):0,sec,life,blast,dip:load*dip,wave,back,echo,hit,flight,charge,step,pulses,smoke,paused:quiet});
+    paint(L,r,{kick,sprint:dash?dash.dir*progress:0,sec,life,blast,dip:load*dip,wave,back,echo,hit,flight,charge,step,pulses,smoke,paused:quiet});
     // Idle after a few seconds. No perpetual animation or sound loop.
     if(!quiet&&active&&!document.hidden&&(t<until||w||dash))schedule();
   }
@@ -1735,22 +1878,26 @@ function street(el){
   // Carriers cross by the form already printed on this page. A GET
   // here would strand the object on the roof just left behind.
   let sending=false,dash=null;
-  // Only the shortcuts take a running start. Leave the plain forms
-  // immediate even on a long journey. The server decides every landing.
-  function race(dir,source){
+  // A signed direction for a run, zero for a kick. The cut between
+  // launch and landing is a single normal form submission.
+  function launch(source,dir){
     if(sending||dash||walk&&walk.depart!==Infinity)return;
     walk=null;
-    const sprint=dash={dir,source,at:now()};
-    if(reduce.matches||!active||document.hidden){finish(sprint);return;}
+    const move=dash={source,dir,at:now(),span:dir? .58:.82};
+    if(reduce.matches||!active||document.hidden){finish(move);return;}
     scene.classList.add("r-go");
-    setTimeout(()=>finish(sprint),660);
-    sound.arm();sound.pluck(.32);wake();
+    setTimeout(()=>finish(move),move.span*1000+80);
+    sound.arm();
+    if(dir)sound.pluck(.32);
+    wake();
   }
-  function finish(sprint){
-    if(dash!==sprint)return;
+  function finish(move){
+    if(dash!==move)return;
     dash=null;
     sending=true;
-    sprint.source.click();
+    if(move.dir)move.source.click();
+    else if(move.source.form.requestSubmit)move.source.form.requestSubmit(move.source);
+    else move.source.form.submit();
     setTimeout(()=>{sending=false;reset();},1500);
   }
   function send(){
@@ -1861,7 +2008,7 @@ function street(el){
     new IntersectionObserver(([entry])=>{
       active=entry.isIntersecting;
       if(active){
-        if(!seen && !reduce.matches && !walk && played<0){
+        if(!seen && !reduce.matches && !walk && !dash && played<0){
           zero=now();until=zero+4.75;
         }
         seen=true;wake();
