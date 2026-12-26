@@ -56,3 +56,12 @@ balked	Your boots brake hard on the parapet and stay where they are.
 wide	The next roof is a long way off.
 wide	A broad empty stretch of night separates this coping from the next.
 wide	The gap ahead opens wide before the next chimney rises.
+short	Both boots pull up short on roof {n}, heels right at the lip.
+short	You skid to an early stop on roof {n}, facing an open drop.
+short	Your boots brake short on roof {n} and hold at the coping.
+edge	Both boots come down on roof {n}, at the first coping of {district}.
+edge	You touch down cleanly on roof {n}: {district}.
+edge	You land on roof {n} with a short skid, right at the edge of {district}.
+threw	You send {the} arcing across the gap; it comes down on roof {n}.
+threw	Off goes {the} into the dark, landing with a clatter on roof {n}.
+threw	You heave {the} clear of the coping. It settles on roof {n}.

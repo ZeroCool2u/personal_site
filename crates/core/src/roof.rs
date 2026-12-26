@@ -450,7 +450,13 @@ pub fn kind(id: u64) -> &'static Thing {
         return &all[first];
     }
     let neighbours = [turn.checked_sub(1), turn.checked_add(1)].into_iter().flatten().map(|t| all[draw(t)].key).collect::<Vec<_>>();
-    let again = (2..8).map(|more| draw(turn + more)).find(|i| !beside(all[*i].key) && !neighbours.contains(&all[*i].key));
+    // A district's first roof still gets one of the district's own: it draws again only from
+    // the turns that draw from that list.
+    let fits = |t: u64| turn > 0 || older.is_empty() || own.is_empty() || t % 3 != 2;
+    let again = (2..12)
+        .filter(|more| fits(turn + more))
+        .map(|more| draw(turn + more))
+        .find(|i| !beside(all[*i].key) && !neighbours.contains(&all[*i].key));
     &all[again.unwrap_or(first)]
 }
 
@@ -932,7 +938,8 @@ impl View {
             Just::Put(id) => lying(id),
             Just::Landed | Just::Gone | Just::Busy => true,
             Just::Balked | Just::Short => wide(self.number),
-            Just::Threw(id, to) => to > self.number && to - self.number <= 4 && !fixed(id) && lies_on(id, to),
+            // It came down exactly where a thing of its kind comes down when thrown from here.
+            Just::Threw(id, to) => to > self.number && to == throw_to(self.number, self.thing(id)) && !fixed(id) && lies_on(id, to),
             Just::Fell(from, id) => fall_to(from) == self.number && !fixed(id) && self.thing(id).is("heavy") && lies_on(id, from),
             Just::Dented => self.here.iter().any(|l| l.dented),
             Just::Fixed => self.here.iter().any(|l| l.fixed),
@@ -1689,6 +1696,23 @@ mod tests {
             assert!(forged.just.is_none(), "{just:?} with {rows:?}");
         }
         assert_eq!(Just::read("threw-12-16"), Some(Just::Threw(12, 16)));
+        // A thing lying untouched on its own roof was not thrown there from a roof it could
+        // not have been thrown from: a light thing goes four roofs, a heavy one goes one.
+        let (light_roof, heavy_roof) = (ordinary(false), ordinary(true));
+        for (from, id) in
+            [(light_roof - 1, light_roof), (light_roof - 2, light_roof), (heavy_roof - 2, heavy_roof), (heavy_roof - 4, heavy_roof)]
+        {
+            let mut forged = View::from_rows(from, None, &[], NOW, 0.0);
+            forged.settle(Some(Just::Threw(id, id)));
+            assert!(forged.just.is_none(), "from {from} to {id}");
+        }
+        let mut true_light = View::from_rows(light_roof - 4, None, &[], NOW, 0.0);
+        true_light.settle(Some(Just::Threw(light_roof, light_roof)));
+        assert_eq!(
+            true_light.just,
+            Some(Just::Threw(light_roof, light_roof)),
+            "a light thing thrown home from four roofs back did come down there"
+        );
     }
 
     #[test]

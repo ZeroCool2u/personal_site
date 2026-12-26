@@ -315,9 +315,16 @@ async fn dent(env: &Env, n: u64, id: u64, ticket: &str, with: u64) -> Result<boo
         );
         query!(&db, &sql, here, ticket, held, at, roof::kind(id).key)?
     } else {
-        let sql = format!(
-            "UPDATE roof_things SET dented = 1 WHERE origin = ?4 AND roof = ?1 AND hand IS NULL AND dented = 0 AND {swings} AND origin IN (SELECT origin FROM roof_things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL ORDER BY at DESC, origin LIMIT 12) RETURNING origin, roof"
-        );
+                // What can be reached is what the page shows: the top twelve of what has been left,
+        // and on roof 1 the four that came furthest and then the latest eight.
+        let top = "SELECT origin FROM roof_things WHERE roof = ?1 AND origin != ?1 AND hand IS NULL";
+        let reach = if n == 1 {
+            let furthest = format!("{top} ORDER BY origin DESC LIMIT 4");
+            format!("(origin IN ({furthest}) OR origin IN ({top} AND origin NOT IN ({furthest}) ORDER BY at DESC, origin LIMIT 8))")
+        } else {
+            format!("origin IN ({top} ORDER BY at DESC, origin LIMIT 12)")
+        };
+        let sql = format!("UPDATE roof_things SET dented = 1 WHERE origin = ?4 AND roof = ?1 AND hand IS NULL AND dented = 0 AND {swings} AND {reach} RETURNING origin, roof");
         query!(&db, &sql, here, ticket, held, thing)?
     });
     let answers = db.batch(steps).await?;
@@ -588,7 +595,16 @@ async fn carry_out(v: &Visit, env: &Env, n: u64, step: Step, ticket: Option<&str
                 .first::<Moved>(None)
                 .await?
                 .is_some();
-                return Ok(Done::nothing(n, ticket, hangs.then_some(Just::Fixed)));
+                if hangs {
+                    return Ok(Done::nothing(n, ticket, Some(Just::Fixed)));
+                }
+                // Not hanging here. Reaching for the thing in one's own hand says nothing;
+                // reaching for anything else finds it gone, as on any other roof.
+                let own = match ticket {
+                    Some(t) => held_by(&db, t, now_ms()).await?.is_some_and(|r| r.origin == id),
+                    None => false,
+                };
+                return Ok(Done::nothing(n, ticket, (!own).then_some(Just::Gone)));
             }
             match take(env, n, id, ticket).await? {
                 Took::Yes { ticket: fresh, let_go } => {
