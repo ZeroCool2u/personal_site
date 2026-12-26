@@ -195,7 +195,7 @@ fn todo(v: &Visit) -> Result<Response> {
 
 fn search_page(v: &Visit) -> Result<Response> {
     let q = v.query.get("q").map_or("", String::as_str).trim().to_string();
-    let hits = search::search(&q);
+    let hits = search::search(&q, &files::facts(&v.ctx.origin));
     // The dry ice, who is here, the receipt and the rest are addresses and not pages, and
     // they are what somebody searching "dry ice" or "plane" is most likely after.
     let places: Vec<&search::Place> = if q.is_empty() { Vec::new() } else { search::places(&q) };
@@ -286,7 +286,7 @@ async fn fog_drop(v: &mut Visit, env: &Env, back: Option<String>) -> Result<Resp
     v.ctx.fog = state::fog(env, true).await;
     // If somebody's page had shut down and was asking for ice, this is some of it.
     if dropped {
-        room::fed(env, site_core::fog::PELLET_G).await;
+        room::fed(env, site_core::fog::PELLET_G, &v.ctx.fog.ages_ms).await;
     }
     if v.format == Format::Html {
         let mut res = Response::empty()?.with_status(303);

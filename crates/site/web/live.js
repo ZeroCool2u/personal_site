@@ -10,6 +10,9 @@
 //   "live:plane"  detail { y, v, waited_s, from }    a paper plane has arrived in this window
 //   "live:jump"   detail { g, left_s }               somebody's page has shut down and needs g grams of
 //                                                    dry ice; the request has left_s seconds left
+//   "live:ice"    detail { ages }                    a pellet of dry ice has just gone in, here or anywhere:
+//                                                    the age in milliseconds of every pellet now in the pot,
+//                                                    the same list a page is rendered with as data-ages
 //   "live:disconnect"                                the line has dropped; it will be tried again
 // To throw one, dispatch on `document`:
 //   new CustomEvent("live:throw", { detail: { y, v } })   y: 0 top to 1 bottom of the window; v: 0.2 to 3
@@ -45,7 +48,7 @@ function connect() {
   };
   socket.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m && (m.t === "here" || m.t === "plane" || m.t === "jump")) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
+    if (m && ["here", "plane", "jump", "ice"].includes(m.t)) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
   };
   // If the line drops, try again after a while: not at once, not everybody together, and
   // less and less often if it keeps dropping. A window nobody is looking at does not try.

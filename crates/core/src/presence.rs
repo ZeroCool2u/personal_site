@@ -207,6 +207,13 @@ impl Jump {
     }
 }
 
+/// What every open window is told when a pellet goes in: the age of each pellet now in the
+/// pot, in milliseconds, which is all a page needs to draw the fog and work out the rest.
+#[must_use]
+pub fn ice(ages_ms: &[u64]) -> String {
+    json!({ "t": "ice", "ages": ages_ms }).to_string()
+}
+
 /// What every other open window is told when somebody asks.
 #[must_use]
 pub fn jump(j: &Jump, now: u64) -> String {
@@ -298,7 +305,7 @@ pub fn says(now: &Now) -> String {
     if let Some(j) = now.jump {
         _ = write!(
             s,
-            " Somebody's page has shut down and needs {:.1} g of dry ice. They asked less than a minute ago, and a pellet is 10 g.",
+            " Somebody is {:.1} g of dry ice short of the speed they asked for. They asked less than a minute ago, and a pellet is 10 g.",
             tenths(j.needs_g)
         );
     }
@@ -321,7 +328,7 @@ pub fn flown(ms: u64) -> String {
 pub const HOW: [&str; 3] = [
     "In a browser, each page has a wire strung between two rooftops. Every swallow on it is another window that has the page open. The wire runs from the top of the page at its left end to the bottom at its right, so a bird sits where its reader is, and birds can share a perch. Windows open elsewhere on the site light up the skyline behind. That is all it shows. There are no names, there is nothing to type, and nothing is kept once a window closes. A program that fetches a page and leaves is not counted, because it never stays.",
     "The one thing a visitor can send is a paper plane, and a plane carries nothing. Thrown while the site is open somewhere else, it lands in one of those windows. Thrown when it is not, it stays in the air until somebody opens a page, or until somebody catches it. Twelve can wait at once, and one that has waited a week is gone. One that waited a day or more arrives with a flower on it for each day.",
-    "A page whose processor has shut down for want of dry ice can ask for some. For a minute every open window is told how many grams are needed, and nobody is told who asked. Anyone can answer by dropping a pellet in, a program included; so can whoever asked, from another window. A program whose page has shut down can ask too, with a POST to /jump and the clock it wanted.",
+    "A page whose processor has shut down for want of dry ice can ask for some. For a minute every open window is told how many grams are needed, and nobody is told who asked. Anyone can answer by dropping a pellet in, a program included; so can whoever asked, from another window. A program can ask too, when its page has shut down or has had to slow down, with a POST to /jump and the clock it wanted.",
 ];
 
 /// The page that says who is here.
@@ -438,10 +445,16 @@ mod tests {
         assert_eq!(Jump::from_text(&j.to_text()), Some(j));
         let now = Now { pages: tally(["/"].into_iter()), planes: 0, jump: Some(j.asked(31_000)) };
         assert!(says(&now).ends_with(
-            "Somebody's page has shut down and needs 11.6 g of dry ice. They asked less than a minute ago, and a pellet is 10 g."
+            "Somebody is 11.6 g of dry ice short of the speed they asked for. They asked less than a minute ago, and a pellet is 10 g."
         ));
         assert_eq!(Now::from_json(&now.to_json()), now);
         assert_eq!(Now::from_json(&Now::default().to_json()), Now::default());
+    }
+
+    #[test]
+    fn a_pellet_is_told_to_the_windows_as_the_ages_of_what_is_in_the_pot() {
+        assert_eq!(ice(&[185_161, 0]), r#"{"ages":[185161,0],"t":"ice"}"#);
+        assert_eq!(ice(&[]), r#"{"ages":[],"t":"ice"}"#);
     }
 
     #[test]

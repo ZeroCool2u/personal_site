@@ -95,6 +95,21 @@ fn wanted(args: &Value) -> Result<String, String> {
         .ok_or_else(|| "clock is a number such as 3, the speed as a multiple of stock".to_string())
 }
 
+/// Every tool's schema says it takes no arguments but the ones it names. This is what
+/// holds it to that: an argument it does not name is refused, with the ones it does, so a
+/// caller who wrote `query` for `question` is told, and is not answered as if it had said
+/// nothing.
+fn stray_argument(t: &Tool, args: &Value) -> Option<String> {
+    let schema = (t.schema)();
+    let known: Vec<&str> =
+        schema.get("properties").and_then(Value::as_object).map_or_else(Vec::new, |p| p.keys().map(String::as_str).collect());
+    let stray = args.as_object()?.keys().find(|k| !known.contains(&k.as_str()))?;
+    Some(match known.as_slice() {
+        [] => format!("{} takes no arguments, and was given one named {stray}.", t.name),
+        names => format!("{} has no argument named {stray}. It takes: {}.", t.name, names.join(", ")),
+    })
+}
+
 fn get(path: impl Into<String>) -> Op {
     Op { post: false, path: path.into(), fields: Vec::new() }
 }
@@ -556,6 +571,9 @@ pub fn handle(raw: &str, headers: &Headers, origin: &str) -> Outcome {
                 return error(id, if modern { 400 } else { 200 }, INVALID_PARAMS, format!("Unknown tool: {}", name.unwrap_or("")), None);
             };
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            if let Some(why) = stray_argument(t, &args) {
+                return ok(id, modern, json!({ "content": [{ "type": "text", "text": why }], "isError": true }));
+            }
             match (t.op)(&args) {
                 Ok(op) => Outcome::Run { id, modern, shape: Shape::Tool, uri: String::new(), op },
                 // A bad argument is the tool's answer, so the model can read it and try again.
@@ -605,6 +623,28 @@ mod tests {
         match o {
             Outcome::Reply { status, body } => (status, body),
             other => panic!("expected a reply, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_argument_a_tool_does_not_name_is_refused_and_not_ignored() {
+        // Found by a visitor: every schema says additionalProperties is false, and a call
+        // with `query` for `question` was answered as if nothing had been asked.
+        let call = |name: &str, args: Value| {
+            let (body, headers) = modern("tools/call", json!({ "name": name, "arguments": args }));
+            handle(&body, &headers, ORIGIN)
+        };
+        let (_, v) = reply(call("ask_relay", json!({ "query": "do you like rust" })));
+        assert_eq!(v["result"]["isError"], json!(true));
+        let said = v["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(said.contains("no argument named query") && said.contains("question"), "{said}");
+        let (_, v) = reply(call("dry_ice", json!({ "nonsense": 1 })));
+        assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("takes no arguments"));
+        // The arguments it does name still run.
+        assert!(matches!(call("ask_relay", json!({ "question": "Hello?" })), Outcome::Run { .. }));
+        assert!(matches!(call("dry_ice", json!({})), Outcome::Run { .. }));
+        for t in TOOLS {
+            assert_eq!((t.schema)()["additionalProperties"], json!(false), "{} has to say so for this to be fair", t.name);
         }
     }
 

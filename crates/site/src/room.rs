@@ -252,6 +252,15 @@ impl DurableObject for Room {
             // Dry ice went in. If somebody was asking for some, that is so much less to ask
             // for, and when it is enough the request is over: nobody new is told of it.
             (Method::Post, "/fed") => {
+                // Every open window is told what is in the pot now, so that fog pours and a
+                // chip cools in a window that was already open, and not only on the next load.
+                if let Some(ages) = asked("ages") {
+                    let ages: Vec<u64> = ages.split(',').filter_map(|a| a.parse().ok()).take(site_core::fog::FULL).collect();
+                    let told = presence::ice(&ages);
+                    for (ws, _) in self.seats() {
+                        let _ = ws.send_with_str(&told);
+                    }
+                }
                 let fed = asked("g").and_then(|g| g.parse::<f32>().ok()).filter(|g| g.is_finite() && *g > 0.0).unwrap_or(0.0);
                 if let Some(mut jump) = self.jump(now).await {
                     jump.g -= fed;
@@ -441,9 +450,10 @@ pub async fn throw(v: &Visit, env: &Env) -> Result<Response> {
 
 /// Tell the room that dry ice went in, so that a standing request for some is brought up
 /// to date. Nothing depends on the answer.
-pub async fn fed(env: &Env, grams: f64) {
+pub async fn fed(env: &Env, grams: f64, ages_ms: &[u64]) {
     if SITE.presence {
-        let _ = ask(env, Method::Post, &format!("/fed?g={grams:.1}")).await;
+        let ages = ages_ms.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let _ = ask(env, Method::Post, &format!("/fed?g={grams:.1}&ages={ages}")).await;
     }
 }
 

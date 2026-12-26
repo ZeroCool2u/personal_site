@@ -15,10 +15,12 @@ fn terms(query: &str) -> Vec<String> {
     query.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).map(str::to_lowercase).collect()
 }
 
-fn haystack(page: &Page) -> String {
+fn haystack(page: &Page, facts: &crate::live::Facts) -> String {
     let h = format!("{}\n{}\n{}\n", page.title, page.summary, page.text);
-    // Markers for passages filled in at request time are plumbing, not prose.
-    crate::live::fill(&h, |_| Some(String::new()))
+    // What a page fills in when it is asked for is part of what it says: a passage found
+    // by searching reads as it does on the page, numbers included. A marker that stands
+    // for something to play with leaves nothing behind, as it does in a page's own text.
+    crate::live::fill(&h, |name| Some(crate::live::value(name, facts).unwrap_or_default()))
 }
 
 fn snippet(text: &str, lower: &str, term: &str) -> String {
@@ -49,14 +51,14 @@ fn snippet(text: &str, lower: &str, term: &str) -> String {
 
 /// Search the listed pages. An unlisted page is never returned: search is not a way in.
 #[must_use]
-pub fn search(query: &str) -> Vec<Hit> {
+pub fn search(query: &str, facts: &crate::live::Facts) -> Vec<Hit> {
     let terms = terms(query);
     if terms.is_empty() {
         return world::listed().map(|page| Hit { page, score: 0, snippet: page.summary.to_string() }).collect();
     }
     let mut hits: Vec<Hit> = world::listed()
         .filter_map(|page| {
-            let text = haystack(page);
+            let text = haystack(page, facts);
             let lower = text.to_lowercase();
             // Every term has to appear somewhere on the page.
             let counts: Vec<usize> = terms.iter().map(|t| lower.matches(t.as_str()).count()).collect();
@@ -152,6 +154,20 @@ pub fn places(query: &str) -> Vec<&'static Place> {
 mod tests {
     use super::*;
 
+    fn facts() -> crate::live::Facts {
+        crate::live::Facts { origin: "https://example.test".into(), sqlite_bytes: Some(110_592) }
+    }
+
+    #[test]
+    fn a_passage_found_by_searching_reads_as_it_does_on_the_page() {
+        // Found by a visitor: the snippet for "SQLite" read "one SQLite file of bytes",
+        // because what the page fills in when it is asked for had been cut out.
+        let hits = search("sqlite", &facts());
+        let said = hits.iter().map(|h| h.snippet.as_str()).collect::<Vec<_>>().join(" | ");
+        assert!(said.contains("110,592 bytes"), "{said}");
+        assert!(!said.contains("{{live:") && !said.contains("file of bytes"), "{said}");
+    }
+
     #[test]
     fn the_things_a_visitor_can_do_are_found_though_they_are_not_pages() {
         let found = |q: &str| places(q).iter().map(|p| p.path).collect::<Vec<_>>();
@@ -169,22 +185,22 @@ mod tests {
 
     #[test]
     fn an_empty_search_returns_every_listed_page() {
-        let hits = search("");
+        let hits = search("", &facts());
         assert_eq!(hits.len(), world::listed().count());
-        assert_eq!(search("   ").len(), hits.len());
+        assert_eq!(search("   ", &facts()).len(), hits.len());
     }
 
     #[test]
     fn an_unlisted_page_cannot_be_searched_for() {
         for p in world::PAGES.iter().filter(|p| p.unlisted) {
-            assert!(search(&p.title.to_lowercase()).iter().all(|h| !h.page.unlisted));
+            assert!(search(&p.title.to_lowercase(), &facts()).iter().all(|h| !h.page.unlisted));
         }
     }
 
     #[test]
     fn the_home_page_can_be_found_and_nonsense_cannot() {
-        assert!(search("corner").iter().any(|h| h.page.id == world::ENTRANCE));
-        assert!(search("zzzzqqqqxxxx").is_empty());
+        assert!(search("corner", &facts()).iter().any(|h| h.page.id == world::ENTRANCE));
+        assert!(search("zzzzqqqqxxxx", &facts()).is_empty());
     }
 
     #[test]
@@ -193,7 +209,7 @@ mod tests {
         let lower = text.to_lowercase();
         let s = snippet(&text, &lower, "needle");
         assert!(s.contains("needle") && s.starts_with('…') && s.ends_with('…'));
-        for hit in search("live") {
+        for hit in search("live", &facts()) {
             assert!(!hit.snippet.contains("{{") && !hit.snippet.contains("}}"), "{}", hit.snippet);
         }
     }

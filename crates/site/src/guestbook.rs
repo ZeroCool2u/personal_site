@@ -13,15 +13,23 @@ const SIGNATURES_PER_HOUR: u64 = 30;
 const PAGE: u32 = 50;
 
 /// Read a POST body as fields. Accepts a form or a flat JSON object.
+/// The field left behind by a body that was sent and could not be read.
+pub const UNREAD: &str = "(a body that could not be read)";
+
 pub async fn read_fields(req: &mut Request) -> HashMap<String, String> {
     // The header is kept as it came: a multipart boundary is case-sensitive.
     let sent_as = req.headers().get("content-type").ok().flatten().unwrap_or_default();
     let content_type = sent_as.to_ascii_lowercase();
     let body = req.text().await.unwrap_or_default();
     let mut out = HashMap::new();
+    // A body that was sent and could not be read is not the same as no body, and whoever
+    // answers has to be able to tell: it leaves one field behind, named for what it is.
+    let mut unread = false;
     if content_type.starts_with("multipart/form-data") {
         // What `curl -F` sends, and what most libraries send for "a form field".
-        out.extend(site_core::form::multipart(&body, &sent_as));
+        let fields = site_core::form::multipart(&body, &sent_as);
+        unread = fields.is_empty() && !body.trim().is_empty();
+        out.extend(fields);
     } else if content_type.contains("json") {
         if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(&body) {
             for (k, v) in map {
@@ -30,11 +38,16 @@ pub async fn read_fields(req: &mut Request) -> HashMap<String, String> {
                     other => out.insert(k, other.to_string()),
                 };
             }
+        } else {
+            unread = !body.trim().is_empty();
         }
     } else if let Ok(url) = Url::parse(&format!("http://form.invalid/?{}", body.trim())) {
         for (k, v) in url.query_pairs() {
             out.insert(k.to_string(), v.to_string());
         }
+    }
+    if unread {
+        out.insert(UNREAD.to_string(), String::new());
     }
     out
 }
