@@ -190,8 +190,9 @@ fn fastest_note(fastest: Option<Fastest>, so_far: bool) -> String {
 pub fn says(r: &Record) -> String {
     if let Some(s) = r.under_way {
         return format!(
-            "A cold spell is under way. It began {} and {} {} gone in so far. {}",
-            guest::ago(r.now, s.began),
+            "A cold spell is under way. It began {} ago and {} {} gone in so far. {}",
+            // The same count of minutes as the spell's own line gives, so the two never differ.
+            span(s.lasted_ms(r.now)),
             so_many(s.pellets, "pellet"),
             if s.pellets == 1 { "has" } else { "have" },
             fastest_sentence(s.fastest, true)
@@ -407,12 +408,21 @@ mod tests {
         let fresh = Spell { number: 1, began: now - 2000, last_pellet: now - 2000, pellets: 1, most_g: 10.0, fastest: None };
         assert_eq!(
             says(&Record::from_newest(Some(T0), now, &[fresh])),
-            "A cold spell is under way. It began a moment ago and one pellet has gone in so far. No page has been served during it yet."
+            "A cold spell is under way. It began under a minute ago and one pellet has gone in so far. No page has been served during it yet."
         );
         assert_eq!(
             says(&Record::from_newest(Some(T0), now, &[])),
             "No cold spell has been recorded yet. Drop a pellet in to start the first one."
         );
+    }
+
+    #[test]
+    fn the_sentence_and_the_line_count_a_spell_under_way_the_same() {
+        let now = T0 + 11 * MIN + 40_000;
+        let s = Spell { number: 1, began: T0, last_pellet: T0 + 2 * MIN, pellets: 2, most_g: 17.9, fastest: None };
+        let r = Record::from_newest(Some(T0), now, &[s]);
+        assert!(says(&r).contains("It began 12 minutes ago"), "{}", says(&r));
+        assert!(one_line(&s, now, true).text.contains("· 12 minutes so far ·"));
     }
 
     #[test]
