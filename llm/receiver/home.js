@@ -10,7 +10,7 @@ const body=`
     <i></i><a class="full" href="/relay">Full receiver <span aria-hidden="true">→</span></a>
   </header>
   <form>
-    <label class="sr" for="question">Ask the tiny language model</label>
+    <label class="sr" for="question">Ask the Relay</label>
     <input id="question" type="text" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" maxlength="200"
       placeholder="Is anybody there?" enterkeyhint="send" aria-describedby="hint">
     <button type="button" class="speak" aria-describedby="hint">
@@ -31,6 +31,7 @@ const body=`
       <button type="button" class="other" hidden>Next</button>
     </div>
   </div>
+  <div class="presets" hidden></div>
   <div class="gate" hidden role="group" aria-labelledby="route">
     <div class="prompt" role="status" aria-atomic="true"><b id="route"></b><span id="notice"></span></div>
     <div class="options"><button type="button" class="cancel">Cancel</button>
@@ -75,7 +76,7 @@ function connect(root,fragment,readState,speechConfig){
   // Carry the site's own link (including clock and edition), never a query.
   const link=document.querySelector('.site-nav a[href="/relay"],.site-nav a[href^="/relay?"]');
   if(link)$('.full').href=link.href;
-  let oldLine, oldState, ctrl;
+  let oldLine, oldState, ctrl, ui, presets;
   // Only our own microphone gives us levels. Never request a second
   // stream to animate the browser speech service.
   let lastLevel=0;
@@ -94,9 +95,12 @@ function connect(root,fragment,readState,speechConfig){
     const switchPane=asking===gate.hidden;
     const focus=root.activeElement;
     if(field.value!==v.inputText)field.value=v.inputText;
+    presets?.show(item?v.ranked:null);
+    $('.presets').hidden=!line;
     gate.hidden=!asking;
     $('form').hidden=$('.tube').hidden=asking;
     if(asking){
+      panel.dataset.state='asking';
       write($('#route'),offer?.heading||'Speak to the Relay');
       write($('#notice'),note);
       accept.hidden=state!=='ready';
@@ -119,8 +123,9 @@ function connect(root,fragment,readState,speechConfig){
         $('.caption').scrollTop=0;
       }
       if(!playing || reduced.matches)mark.hidden=true;
-      const caption=mic?note:line?.meaning||note||'Ask a tiny language model.';
-      const info=mic?'Type to cancel.':line?note||('CH '+String(line.id+1).padStart(3,'0')+' · '+(v.rankIndex+1)+' of '+v.ranked.length)
+      const caption=mic?note:line?.meaning||note||'Ask a question. The Relay has 121 answers.';
+      const info=mic?'Type to cancel.':line?
+        [note,ui.channel(line.id)+(item.repeat?' · heard before':''),ui.score(v.ranked,v.rankIndex)+ui.outside(v.unknown)].filter(Boolean).join(' · ')
         :busy?'Using the local model.':note?'':'Typing stays here. Replies play aloud.';
       const box=line?$('.caption'):$('.pending');
       write(box.querySelector('.answer'),caption);
@@ -134,7 +139,9 @@ function connect(root,fragment,readState,speechConfig){
   }
   ctrl=createTalkController({
     openBank:async()=>{
-      const [store,voice]=await Promise.all([import('./store.js'),import('./speaker.js')]);
+      const [store,voice,stationUI]=await Promise.all([import('./store.js'),import('./speaker.js'),import('./stations.js')]);
+      ui=stationUI;
+      presets??=ui.stations(root,i=>ctrl.pick(i));
       const bank=await store.openBank();
       return {...bank,Speaker:voice.Speaker};
     },
@@ -145,6 +152,7 @@ function connect(root,fragment,readState,speechConfig){
       return speaker;
     },
     readState,speechConfig,onView:view,onLevel:level,
+    onRecording:id=>presets.started(id),
     onPlaybackFrame:fraction=>{
       mark.hidden=reduced.matches;
       if(!mark.hidden)mark.style.left=(100*fraction)+'%';

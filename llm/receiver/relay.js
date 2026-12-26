@@ -1,6 +1,7 @@
 import {pageState,encodeStateTokens as tokens} from './page.js';
 import {openBank, loadModel} from './store.js';
 import {Speaker} from './speaker.js';
+import {stations,channel as stationName,score,outside} from './stations.js';
 
 const panel=`
 <section aria-label="Two-voice receiver" class="set">
@@ -10,11 +11,11 @@ const panel=`
         <path stroke="currentColor" fill="none" stroke-width="2.8" d="M0 12H5L9 3L14 19L19 3L24 19L29 10H34"/>
       </svg>RELAY
     </div>
-    <div class="vents"></div>
+    <div class="vents"></div><span class="dial-count" hidden></span>
   </header>
   <div class="bezel">
     <div class="tube">
-      <div class="scale"><span class="ch"></span><span class="medium"></span><span class="time"></span></div>
+      <div class="scale"><span class="ch" role="status"></span><span class="medium"></span><span class="time"></span></div>
       <div class="plot"><canvas aria-hidden="true" width="1000" height="180"></canvas><b hidden></b></div>
       <div class="speech" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
@@ -39,6 +40,7 @@ const panel=`
     <button class="send" type="submit" title="Send and hear the reply">Send <span aria-hidden="true">→</span></button>
   </form>
   <div class="note"><span role="status"></span> <button type="button" class="other" hidden>Next signal →</button></div>
+  <div class="presets" hidden></div>
 </section>
 <div class="lower">
   <div class="samples" aria-label="Try a question" role="group">
@@ -120,6 +122,8 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   status.replaceWith(template.content);
   const speaker=new Speaker(bank.voice);
   const events=new AbortController();
+  let pick;
+  const presets=stations(root,i=>pick(i),events.signal);
   const lineUp=$('.choices'), field=$('#signal'), dial=$('.knob'), mark=$('.plot b');
   const say=s=>{$('.note span').textContent=s;};
   const num=n=>String(n+1).padStart(3,'0');
@@ -167,7 +171,10 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     $('.play').classList.remove('stop');
     $('.play span').textContent='Play';
     if(item) $('.medium').textContent=item.playedAs??item.audio?.kind??(item.line?'Recording':'Token probabilities');
-    if(message) say(message);
+    if(message) playbackNote(message);
+  }
+  function playbackNote(message){
+    say(item?.rank?message+' · '+item.rank:message);
   }
   function play(arm){
     if(!item) return;
@@ -180,15 +187,20 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
     speaker.play(item,arm||speaker.arm(),audio=>{
       onset=audio.onset;
       item.playedAs=audio.kind;
+      if(audio.kind==='Recording'){
+        const repeat=presets.started(item.line.id);
+        $('.ch').textContent=stationName(item.line.id)+(repeat?' · heard before':' / '+n);
+        if(item.rank)say(item.rank);
+      }
       $('.medium').textContent=audio.kind;
       $('.time').textContent=audio.buffer.duration.toFixed(2)+' s';
       if(audio.kind!=='Recording') trace($('canvas'),fromBuffer(audio.buffer));
       mark.hidden=reduced.matches;
       if(audio.kind==='Synth'||audio.kind==='Recording'){
-        if($('.note span').textContent.includes('unavailable. Playing')) say('Playing again.');
+        if(!item.rank&&$('.note span').textContent.includes('unavailable. Playing')) say('Playing again.');
       }
-      if(audio.kind==='Oscillator') say((item.line?'Recording':'Sound bank')+' unavailable. Playing the local oscillator. Press Play to retry.');
-      if(audio.kind==='Synth fallback') say('Recording unavailable. Playing its caption on the synth.');
+      if(audio.kind==='Oscillator') playbackNote((item.line?'Recording':'Sound bank')+' unavailable. Playing the local oscillator. Press Play to retry.');
+      if(audio.kind==='Synth fallback') playbackNote('Recording unavailable. Playing its caption on the synth.');
     },(fraction,secs)=>{
       if(reduced.matches) {light(null);mark.hidden=true;return;}
       mark.style.left=fraction*100+'%';
@@ -201,6 +213,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   }
   const other=$('.other');
   function forgetSignals(){
+    presets.show(null);
     other.hidden=true;
     other.onclick=null;
     lineUp.replaceChildren();
@@ -243,7 +256,10 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   }
   function suggestions(rows,recorded,warning='',recovery=''){
     forgetSignals();
-    const describeRank=k=>say('Signal '+(k+1)+' of '+rows.length+' · '+(rows[k].prob*100).toFixed(1)+'%'+warning);
+    const describeRank=k=>{
+      item.rank=score(rows,k)+warning;
+      say(item.rank);
+    };
     let index=0;
     const select=k=>{
       index=k;
@@ -252,6 +268,8 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       play();
     };
     if(recorded){
+      pick=select;
+      presets.show(rows.map(r=>({...r,line:bank.lines[r.id]})));
       describeRank(0);
       other.hidden=false;
       other.onclick=()=>select((index+1)%rows.length);
@@ -291,7 +309,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       const prefix=bank.encodePrompt(question,tokens(state));
       describe(state);
       const unknown=prefix.filter(x=>x===6).length;
-      const warning=(unknown?' · '+unknown+' unknown':'')+(bank.tokenize(question,25).length>24?' · Cut at 24 tokens':'');
+      const warning=outside(unknown)+(bank.tokenize(question,25).length>24?' · Cut at 24 tokens':'');
       if(voice==='record'){
         recordedReplies(engine.listen(prefix,5),warning);
       }else{
@@ -353,6 +371,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   window.addEventListener('pagehide',()=>{++job;busy(false);stop();},{signal:events.signal});
   $('details').ontoggle=()=>{if(!lineUp.childNodes.length) describe(readState());};
   tune(channel);
+  say('Ask a question. The Relay has 121 answers.');
   describe(readState());
   return ()=>{++job;events.abort();speaker.close();root.replaceChildren();};
 }

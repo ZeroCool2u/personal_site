@@ -3,7 +3,7 @@
 import {encodeStateTokens} from './page.js';
 
 export function createTalkController({
-  openBank, loadModel, createSpeaker, readState, onView, onPlaybackFrame,
+  openBank, loadModel, createSpeaker, readState, onView, onPlaybackFrame, onRecording,
   speechConfig, onLevel, loadSpeech=()=>import('./voice_in.js'),
   win=globalThis, doc=globalThis.document,
 }) {
@@ -34,11 +34,11 @@ export function createTalkController({
   }
 
   const events=new AbortController();
-  let job=0, dead=false, item=null, ranked=[], rankIndex=0;
+  let job=0, dead=false, item=null, ranked=[], rankIndex=0, unknown=0;
   let busy=false, playing=false, note='', inputText='', draft='';
   let mic=null, offer=null, speechState='idle', timer;
   function emit(){
-    if(!dead) onView({busy,playing,note,inputText,item,ranked,rankIndex,speechState,offer});
+    if(!dead) onView({busy,playing,note,inputText,item,ranked,rankIndex,unknown,speechState,offer});
   }
 
   function ensureBank() {
@@ -90,6 +90,7 @@ export function createTalkController({
     speaker.play(item,armed||speaker.arm(),audio=>{
       if(seq!==job)return;
       item.playedAs=audio.kind;
+      if(audio.kind==='Recording')item.repeat=onRecording?.(item.line.id);
       note=audio.kind==='Recording'?'':audio.kind+' · Play to retry';
       emit();
     },fraction=>{
@@ -123,6 +124,7 @@ export function createTalkController({
       const [book,engine]=await Promise.all([ensureBank(),ensureModel()]);
       if(dead || seq!==job || doc.hidden)return;
       const prefix=book.encodePrompt(question,encodeStateTokens(state));
+      unknown=prefix.filter(id=>id===6).length;
       ranked=engine.listen(prefix,5).map(r=>({...r,line:book.lines[r.id]}));
       selectRanked(0,armed);
     }catch{
@@ -234,6 +236,7 @@ export function createTalkController({
   emit();
   return {
     submit,toggleSpeak,setInput,togglePlay,confirm:start,
+    pick:index=>selectRanked(index),
     nextSignal:()=>selectRanked(rankIndex+1),
     cancelSpeak:()=>reset(),preferBrowser:()=>prepare(true),
     dispose(){
