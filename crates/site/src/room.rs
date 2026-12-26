@@ -71,6 +71,22 @@ pub struct Room {
 }
 
 impl Room {
+    /// Something on these roofs has changed. The windows that are on the roofs are told
+    /// which, so that a thing a stranger throws lands in front of whoever is standing there,
+    /// and not only for whoever next loads the page.
+    fn tell_roofs(&self, list: &str) {
+        let ns: Vec<u64> = list.split(',').filter_map(|n| n.parse().ok()).take(4).collect();
+        if ns.is_empty() {
+            return;
+        }
+        let told = presence::roofs(&ns);
+        for (ws, seat) in self.seats() {
+            if seat.p == "/roof" {
+                let _ = ws.send_with_str(&told);
+            }
+        }
+    }
+
     fn seats(&self) -> Vec<(WebSocket, Seat)> {
         // A window that is leaving is not counted. One that has only just been let in is:
         // its socket does not call itself open until its first answer has gone out.
@@ -421,6 +437,10 @@ impl DurableObject for Room {
                 self.fed(grams("g") as f32, grams("pot"), now).await;
                 Response::ok("")
             }
+            (Method::Post, "/roofs") => {
+                self.tell_roofs(&asked("ns").unwrap_or_default());
+                Response::ok("")
+            }
             (Method::Post, "/back") => {
                 #[allow(clippy::cast_possible_truncation, reason = "a clock speed, checked to be a small finite number first")]
                 let ghz = asked("ghz")
@@ -673,6 +693,15 @@ pub async fn fed(env: &Env, grams: f64, ages_ms: &[u64], pot: f64) {
     if SITE.presence {
         let ages = ages_ms.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
         let _ = ask(env, Method::Post, &format!("/fed?g={grams:.1}&ages={ages}&pot={pot}")).await;
+    }
+}
+
+/// Something on these roofs has changed: a thing was taken, put down, thrown onto one, or
+/// dented. The room tells the windows that are on the roofs which roofs, and nothing more.
+pub async fn roofs_changed(env: &Env, ns: &[u64]) {
+    if SITE.presence && !ns.is_empty() {
+        let list = ns.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let _ = ask(env, Method::Post, &format!("/roofs?ns={list}")).await;
     }
 }
 

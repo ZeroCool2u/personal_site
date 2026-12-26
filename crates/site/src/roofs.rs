@@ -700,6 +700,16 @@ async fn step(v: &Visit, env: &Env, n: u64, step: Step, fields: &HashMap<String,
         Ok(done) => {
             if done.changed {
                 count(env, what).await;
+                // Whoever has one of these roofs open is told to look again: what lay there
+                // has changed. A thing in somebody's hand is on no roof, so carrying one past
+                // tells nobody anything.
+                let touched: Vec<u64> = match done.just {
+                    Some(Just::Took | Just::TookLeaving(..) | Just::Swapped(_) | Just::Put(_) | Just::Dented) => vec![n],
+                    Some(Just::Threw(_, to)) => vec![n, to],
+                    Some(Just::Fell(from, _)) => vec![from],
+                    _ => Vec::new(),
+                };
+                crate::room::roofs_changed(env, &touched).await;
             }
             go(v, done.roof, done.hand.as_deref(), done.just)
         }

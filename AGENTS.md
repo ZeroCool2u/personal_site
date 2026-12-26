@@ -164,6 +164,9 @@ If you change behaviour, keep the claim true or change the claim in the same com
   random number that rides in the address. Never store who took what, an address, or a count
   of anybody, and never show how many have been up there. Nothing can be written on a roof:
   the things are a closed list, so there is nothing to moderate.
+- **A window on the roofs is told when something lying on a roof has changed**: which roofs,
+  and nothing else (`live:roof`). Not what was done and nothing about who. A thing in a hand
+  is on no roof, so carrying one past tells nobody anything.
 - **Reading a roof changes nothing**, like reading anything else here. A thing in hand is on
   the roof its carrier last stepped to; a reader who carries something crosses with a POST
   (`/roof/N/cross`, `/roof/N/back`), and that is what moves it. A reader who arrives by a

@@ -265,6 +265,14 @@ impl Jump {
     }
 }
 
+/// What the windows that are on the roofs are told when something on a roof has changed:
+/// which roofs, and nothing else. Not what was done, and nothing about who did it. A window
+/// that has one of those roofs open can look again; the rest ignore it.
+#[must_use]
+pub fn roofs(changed: &[u64]) -> String {
+    json!({ "t": "roof", "ns": changed }).to_string()
+}
+
 /// What every open window is told when a pellet goes in: the age of each pellet now in the
 /// pot, in milliseconds, which is all a page needs to draw the fog and work out the rest.
 #[must_use]
@@ -705,6 +713,7 @@ mod tests {
     fn a_pellet_is_told_to_the_windows_as_the_ages_of_what_is_in_the_pot() {
         assert_eq!(ice(&[185_161, 0]), r#"{"ages":[185161,0],"t":"ice"}"#);
         assert_eq!(ice(&[]), r#"{"ages":[],"t":"ice"}"#);
+        assert_eq!(roofs(&[12, 16]), r#"{"ns":[12,16],"t":"roof"}"#);
         // A window that opens later is told the pot as it is by then: each pellet older,
         // and the ones that have had their twenty minutes left out.
         assert_eq!(aged(&[185_161, 0], 60_000), [245_161, 60_000]);

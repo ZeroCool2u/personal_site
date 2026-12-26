@@ -22,6 +22,10 @@
 //   "live:ice"    detail { ages }                    a pellet of dry ice has just gone in, here or anywhere:
 //                                                    the age in milliseconds of every pellet now in the pot,
 //                                                    the same list a page is rendered with as data-ages
+//   "live:roof"   detail { ns }                      on the roofs only: something lying on these roofs has
+//                                                    changed (taken, put down, thrown there, dented). Which
+//                                                    roofs and nothing else; a window on one of them can
+//                                                    look again
 //   "live:disconnect"                                the line has dropped; it will be tried again
 // To throw one, dispatch on `document`:
 //   new CustomEvent("live:throw", { detail: { y, v } })   y: 0 top to 1 bottom of the window; v: 0.2 to 3
@@ -99,7 +103,7 @@ function connect() {
     // The ticket is this file's business and no look's: kept when given, dropped when used.
     if (m.t === "asked" && typeof m.k === "string") { ticket.keep(m.k); return; }
     if (m.t === "back" && m.mine) ticket.drop();
-    if (["here", "plane", "jump", "ice", "back", "flashed"].includes(m.t)) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
+    if (["here", "plane", "jump", "ice", "back", "flashed", "roof"].includes(m.t)) document.dispatchEvent(new CustomEvent("live:" + m.t, { detail: m }));
   };
   // If the line drops, try again after a while: not at once, not everybody together, and
   // less and less often if it keeps dropping. A window nobody is looking at does not try.
