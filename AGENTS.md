@@ -62,7 +62,7 @@ These are the owner's assignments, not suggestions.
 | --- | --- |
 | `content/` | Every word a visitor reads. Pages are Markdown with a few settings on top; `site.toml` holds the switches (`draft`, `guestbook`, `presence`, `sound`). |
 | `crates/press` | Build-time: reads `content/`, checks it (links, voice, the draft rule), renders it, writes the SQLite file. |
-| `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, the record of cold spells, the route, presence and planes, the clock. Plain Rust, fully tested. |
+| `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, the record of cold spells, the route, the roofs, presence and planes, the clock. Plain Rust, fully tested. |
 | `crates/site` | The Worker: routing, D1, headers, and the room (one Durable Object holding every open window's WebSocket). |
 | `crates/fog` | The dry-ice fog: a heavy-gas simulation for the browser. Its look belongs to its author. |
 | `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `spells.js`, `planet.js`, `race.js`, `sound.js`, `fog.js`, `soap.js`, `receipt.js` are their designer's and go in unchanged. |
@@ -134,6 +134,29 @@ If you change behaviour, keep the claim true or change the claim in the same com
 - **A receipt is never signed from memory.** The dry ice is read from the database at the
   moment of signing, and if it cannot be read there is no receipt. The signing key is a
   secret (`RECEIPT_KEY`); the draft's and the real site's are different keys.
+- **The roofs explain nothing.** `/roof/N` is a roof for every N, and what can be done up
+  there is found out by doing it. The rules are written in one place, the top of
+  `crates/core/src/roof.rs`, and nowhere a visitor reads: not on a roof, not in the colophon,
+  not in `llms.txt` (which has one line: there is a ladder). A sentence on a roof may say what
+  happened and never why. A test holds the roof's own sentences to that.
+- **A thing on the roofs is the thing itself.** Each is known by the roof it began on and is
+  in exactly one place: lying on a roof, or in one hand. Every step that moves one
+  (`crates/site/src/roofs.rs`) is a single transaction, written so that two readers reaching
+  for the same thing cannot both get it and a thing put down is never in two places. Keep it
+  so: no step may read, decide and then write in separate calls. Nothing moves by itself and
+  nothing is tidied away. A landmark's thing is part of its roof.
+- **The roofs keep things, not people.** The record has a line per displaced thing: its roof,
+  the ticket of the hand it is in, when it last moved, whether it is dented. A ticket is a
+  random number that rides in the address. Never store who took what, an address, or a count
+  of anybody, and never show how many have been up there. Nothing can be written on a roof:
+  the things are a closed list, so there is nothing to moderate.
+- **Reading a roof with a ticket carries the thing along**, one roof at a time, and that is
+  the only thing a GET on this site moves. A HEAD moves nothing. A reader who arrives
+  anywhere else has not brought it.
+- **The roof's words are their author's.** `crates/core/src/roof/*.tsv` (the things, the
+  districts, the landmarks, what a stripped roof has, and the roof's own sentences) are
+  written by the Gemini agent and copied in unchanged. Ask for a change; do not reword a
+  cell. How the roofs look is the ChatGPT agent's, like everything else that is drawn.
 - There are a few things on the site for a curious program to find. Keep them working,
   and do not explain them in anything a visitor reads, with one exception: a reader who
   asks (`/duck?stuck`) is given the whole way, without fuss.

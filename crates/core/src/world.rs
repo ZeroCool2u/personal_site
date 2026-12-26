@@ -104,6 +104,7 @@ pub const NEGOTIATED: &[&str] = &[
     "/guestbook/sign",
     "/route",
     "/race",
+    "/roof",
 ];
 
 #[must_use]

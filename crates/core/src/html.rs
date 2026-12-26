@@ -164,6 +164,8 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
 // file can set a location. A plain document always gets the footer position.
 const WIRE_MARKER: &str = "<p>{{live:wire}}</p>";
 const WIRE: &str = r#"<div class="flyway" data-crossing aria-hidden="true"></div>"#;
+/// The way up from the home page. It is a link like any other, and says no more than that.
+pub const LADDER: &str = "<p class=\"ladder\"><a href=\"/roof\">A ladder goes up.</a></p>\n";
 
 fn wire() -> &'static str {
     if SITE.presence { WIRE } else { "" }
@@ -247,9 +249,12 @@ pub fn page(page: &'static Page, ctx: &Ctx) -> String {
     }
     o.push_str("<div class=\"prose\">\n");
     let placement = page.html.split_once(WIRE_MARKER);
+    // The ladder stands where the wire is, on the page the site begins with.
+    let ladder = if home && SITE.presence { LADDER } else { "" };
     if let Some((above, below)) = placement {
         o.push_str(above);
         o.push_str(wire());
+        o.push_str(ladder);
         o.push_str(below);
     } else {
         o.push_str(page.html);
@@ -259,6 +264,7 @@ pub fn page(page: &'static Page, ctx: &Ctx) -> String {
     o.push_str("</main>\n");
     if placement.is_none() {
         o.push_str(wire());
+        o.push_str(ladder);
     }
     o.push_str(&close(Some(page.updated), ctx));
     o

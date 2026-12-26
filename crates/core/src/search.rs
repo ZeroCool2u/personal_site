@@ -140,6 +140,7 @@ pub const PLACES: &[Place] = &[
         about: "the whole site as one SQLite file, to keep",
         words: "database offline download everything one file",
     },
+    Place { title: "A ladder", path: "/roof", about: "it goes up from the wire", words: "roof roofs rooftop ladder boots climb wire" },
     Place { title: "site.nfo", path: "/site.nfo", about: "a release card", words: "nfo release card bytes javascript" },
     Place { title: "Feed", path: "/feed.xml", about: "new links and changed pages, as Atom", words: "atom rss subscribe" },
 ];

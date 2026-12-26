@@ -170,6 +170,7 @@ fn all(v: &Visit) -> Result<Response> {
         Link::new("Search", "/search?q=", "an empty search lists every page in the menu"),
         Link::new("The route", "/route", "how the request you just made reached this site, measured"),
         Link::new("Photo finish", "/race", "a page raced against its optimised self at the speed of a modem"),
+        Link::new("A ladder", "/roof", "it goes up"),
         Link::new("theo.sqlite", "/theo.sqlite", "the whole site as one SQLite file, to keep"),
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
         Link::new("llms.txt", "/llms.txt", "a short map for programs"),
@@ -507,6 +508,16 @@ fn ice_and_processor(v: &Visit, f: Format) -> String {
     )
 }
 
+/// A ladder goes up from the wire on the home page, which a reader of text is told in one
+/// line under what they are told about the wire.
+fn with_ladder(text: &str, v: &Visit) -> String {
+    let ladder = match v.format {
+        Format::Markdown => format!("[A ladder goes up.]({})", v.ctx.url("/roof", Format::Markdown)),
+        _ => format!("A ladder goes up: {}", v.ctx.url("/roof", v.format)),
+    };
+    text.replacen(latch::UNDER_GLASS, &format!("{}\n\n{ladder}", latch::UNDER_GLASS), 1)
+}
+
 async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Response> {
     let Some(page) = world::resolve(&v.path) else {
         return not_found(v);
@@ -535,7 +546,7 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     // The home page has the lamp and the wire together, and in a browser the two are joined:
     // a reader of text is told so, under the lamp.
     let city = has_lamp && page.id == world::ENTRANCE && world::SITE.presence;
-    let told = |text: String| if city { latch::with_city(&text) } else { text };
+    let told = |text: String| if city { with_ladder(&latch::with_city(&text), v) } else { text };
     let body = match v.format {
         Format::Html => html::page(page, &v.ctx),
         Format::Markdown => told(page::markdown(page, &v.ctx)),

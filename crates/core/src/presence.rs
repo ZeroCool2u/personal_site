@@ -83,6 +83,10 @@ pub fn hear(text: &str) -> Option<Said> {
 #[must_use]
 pub fn page_for(path: &str) -> Option<String> {
     let path = path.split(['?', '#']).next().unwrap_or("");
+    // The roofs have no end, so they are one place: whoever is on any roof is on the roofs.
+    if crate::roof::parse(path).is_some() {
+        return Some("/roof".to_string());
+    }
     if crate::world::resolve(path).is_some() || crate::world::NEGOTIATED.contains(&path) {
         Some(if path.is_empty() { "/".to_string() } else { path.to_string() })
     } else {
