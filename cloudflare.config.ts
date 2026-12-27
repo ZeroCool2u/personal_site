@@ -14,11 +14,13 @@ export default defineConfig({
 		compatibilityDate: "2026-12-17",
 		entrypoint,
 		// Pages are rendered by the Worker, and so is the SQLite file, because the Worker
-		// answers Range requests for it. Only /static and the icon come from storage.
+		// answers Range requests for it. Only /static, the Relay's files, the icons and the
+		// picture a pasted link is given come from storage. A file added to public/ that is
+		// not named here is never served: the Worker answers for its address first.
 		assets: {
 			htmlHandling: "none",
 			notFoundHandling: "none",
-			runWorkerFirst: ["/*", "!/static/*", "!/llm/*", "!/favicon.svg"],
+			runWorkerFirst: ["/*", "!/static/*", "!/llm/*", "!/favicon.svg", "!/favicon.ico", "!/apple-touch-icon.png", "!/preview.png"],
 		},
 		env: {
 			DB: bindings.d1({ name: "theo-site" }),
