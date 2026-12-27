@@ -64,6 +64,31 @@ fn counter(n: u64) -> String {
     format!("<span class=\"hits\" role=\"img\" aria-label=\"{} requests\">{cells}</span>", thousands(n))
 }
 
+/// The site's picture of itself, for the card a pasted link is given: 1200 by 630.
+pub const PREVIEW: &str = "/preview.png";
+
+/// What that picture shows, for a reader who cannot see it.
+const PREVIEW_ALT: &str =
+    "Evening across a river. A pair of red boots stands on a roof, a paper plane loops over a wire towards the moon, and a ladder goes up.";
+
+/// What a link pasted into a chat or a post is drawn from: the page's title and description,
+/// where the cards drawn there look for them, and the site's own picture of itself. A card is
+/// drawn somewhere else, so the picture's address is a whole one.
+fn card(title: &str, description: &str, path: &str, ctx: &Ctx) -> String {
+    let mut o = String::new();
+    for (property, content) in [("og:type", "website"), ("og:site_name", SITE.name), ("og:title", title), ("og:description", description)] {
+        _ = writeln!(o, "<meta property=\"{property}\" content=\"{}\">", escape(content));
+    }
+    _ = writeln!(o, "<meta property=\"og:url\" content=\"{}\">", escape(&ctx.url(path, Format::Html)));
+    _ = writeln!(o, "<meta property=\"og:image\" content=\"{}{PREVIEW}\">", escape(&ctx.origin));
+    _ = writeln!(
+        o,
+        "<meta property=\"og:image:width\" content=\"1200\">\n<meta property=\"og:image:height\" content=\"630\">\n<meta property=\"og:image:alt\" content=\"{}\">",
+        escape(PREVIEW_ALT)
+    );
+    o
+}
+
 /// Everything above `<main>`.
 fn open(title: &str, description: &str, path: &str, current: &str, source: Option<&str>, ctx: &Ctx) -> String {
     let mut o = String::with_capacity(8192);
@@ -76,17 +101,16 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         o.push_str("<meta name=\"robots\" content=\"noindex, nofollow\">\n");
     }
     _ = writeln!(o, "<link rel=\"canonical\" href=\"{}\">", escape(&ctx.url(path, Format::Html)));
-    // For a link pasted into a chat or a post: the same title and description, where the
-    // cards drawn there look for them. No picture is named until there is one of the site's own.
-    for (property, content) in [("og:type", "website"), ("og:site_name", SITE.name), ("og:title", title), ("og:description", description)] {
-        _ = writeln!(o, "<meta property=\"{property}\" content=\"{}\">", escape(content));
-    }
-    _ = writeln!(o, "<meta property=\"og:url\" content=\"{}\">", escape(&ctx.url(path, Format::Html)));
+    o.push_str(&card(title, description, path, ctx));
     for f in [Format::Markdown, Format::Text, Format::Json] {
         _ = writeln!(o, "<link rel=\"alternate\" type=\"{}\" href=\"{}\">", f.media_type(), escape(&ctx.here(path, f)));
     }
     _ = writeln!(o, "<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{}\" href=\"/feed.xml\">", escape(SITE.name));
+    // The small file first, for a reader that asks for nothing newer; the drawing for one that
+    // can show it; and the square one a phone puts on its home screen.
+    o.push_str("<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"48x48\">\n");
     o.push_str("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">\n");
+    o.push_str("<link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">\n");
     let clock = crate::clock::read(ctx.clock, ctx.fog.grams());
     _ = writeln!(o, "<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body{}>", style_path(), crate::clock::body_attrs(clock));
     // For readers that parse markup rather than render it. An invitation, not an instruction.
@@ -145,13 +169,6 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         o.push_str(&instrument);
     }
     o.push_str("</header>\n");
-    if let Some(note) = crate::page::draft_notice() {
-        _ = writeln!(
-            o,
-            "<p class=\"draft\"><b>Draft.</b> {} <a href=\"/todo\">What is waiting</a></p>",
-            escape(note.trim_start_matches("This is a draft of my site. "))
-        );
-    }
     o.push_str("<nav class=\"site-nav\" aria-label=\"Pages\">\n");
     for p in world::listed() {
         let here = if p.id == current { " aria-current=\"page\"" } else { "" };
@@ -161,6 +178,14 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     if SITE.guestbook {
         let here = if current == "guestbook" { " aria-current=\"page\"" } else { "" };
         _ = writeln!(o, "<a href=\"/guestbook\"{here}>Guestbook</a>");
+    }
+    if let Some(note) = crate::page::draft_notice() {
+        let left = if SITE.waiting == 0 { String::new() } else { format!(" ({})", SITE.waiting) };
+        _ = writeln!(
+            o,
+            "<a class=\"draft\" href=\"/todo\" aria-label=\"Draft{left}. What is waiting\" title=\"{}\">Draft{left}</a>",
+            escape(note.trim_start_matches("This is a draft of my site. "))
+        );
     }
     o.push_str("</nav>\n");
     o
@@ -172,6 +197,32 @@ const WIRE_MARKER: &str = "<p>{{live:wire}}</p>";
 const WIRE: &str = r#"<div class="flyway" data-crossing aria-hidden="true"></div>"#;
 /// The way up from the home page. It is a link like any other, and says no more than that.
 pub const LADDER: &str = "<p class=\"ladder\"><a href=\"/roof\">A ladder goes up.</a></p>\n";
+
+// The top end of the same ladder. Keep the wire itself after the introduction.
+fn first_rung(query: &str) -> String {
+    let lamp = query
+        .split('&')
+        .find_map(|p| p.strip_prefix("h="))
+        .filter(|h| !h.is_empty() && crate::latch::run(h).is_ok())
+        .map_or_else(String::new, |h| format!("?h={h}"));
+    format!(
+        r##"<a class="rungs" href="/roof{lamp}" aria-label="Climb the ladder">
+<svg viewBox="0 0 52 112" preserveAspectRatio="none" aria-hidden="true">
+<rect x="14" width="38" height="6" rx="3" fill="currentColor"/>
+<g transform="skewX(-7)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="#4c291b" stroke-width="5" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
+<path stroke="#ffc359" stroke-width="2" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
+<path stroke="#4c291b" stroke-width="6" d="M22 4v104M43 4v104"/>
+<path stroke="#e99336" stroke-width="3" d="M22 4v98M43 4v98"/>
+<path stroke="#ffe193" d="M21 4v96M42 4v96"/>
+<path stroke="#30221c" stroke-width="4" d="M21 109h2m19 0h2"/>
+</g>
+<g class="up"><rect x="12" y="29" width="34" height="26" rx="4" fill="#aa3619" stroke="#54251a"/>
+<path stroke="#fff8d8" stroke-width="3" d="M29 50V35m-7 7 7-7 7 7" fill="none"/></g>
+</svg></a>
+"##
+    )
+}
 
 fn wire() -> &'static str {
     if SITE.presence { WIRE } else { "" }
@@ -249,6 +300,9 @@ pub fn page(page: &'static Page, ctx: &Ctx) -> String {
     let title = if home { format!("{} · {}", SITE.name, SITE.tagline) } else { format!("{} · {}", page.title, SITE.name) };
     let mut o = open(&title, page.summary, &path, page.id, Some(&source_path(page)), ctx);
     o.push_str("<main id=\"main\">\n");
+    if home && SITE.presence {
+        o.push_str(&first_rung(&ctx.query));
+    }
     _ = writeln!(o, "<h1>{}</h1>", escape(page.title));
     if !home {
         _ = writeln!(o, "<p class=\"lede\">{}</p>", escape(page.summary));
@@ -310,6 +364,9 @@ pub fn year_2001(page: &str, back: &str) -> String {
             "/style.",
             "/feed.xml",
             "/favicon.svg",
+            "/favicon.ico",
+            "/apple-touch-icon.png",
+            PREVIEW,
             "/theo.sqlite",
             "/robots.txt",
             "/llms.txt",
@@ -363,6 +420,15 @@ mod tests {
                 assert!(h.contains(&format!("href=\"{}\"", to.path())), "{} has no link to {}", p.id, to.id);
             }
             assert!(h.contains(&format!("href=\"{}\"", source_path(p))), "{}: the source is one click away", p.id);
+            // A pasted link is given a card somewhere else, so the picture's address is whole;
+            // and the head names the two icons a reader may ask for by their usual addresses.
+            let picture = format!("<meta property=\"og:image\" content=\"{}{PREVIEW}\">", ctx().origin);
+            assert!(h.contains(&picture) && h.contains("og:image:alt"), "{}: no picture for a pasted link", p.id);
+            assert!(
+                h.contains("href=\"/favicon.ico\"") && h.contains("rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\""),
+                "{}",
+                p.id
+            );
             assert_eq!(
                 h.matches("<script").count(),
                 usize::from(SITE.presence) + usize::from(SITE.sound),
@@ -392,6 +458,17 @@ mod tests {
         if let Some((above, below)) = plain.split_once(WIRE) {
             assert!(above.contains("</main>") && below.contains("<footer"));
         }
+    }
+
+    #[test]
+    fn the_top_of_the_ladder_leads_up_from_home_and_keeps_only_the_lamp() {
+        let c = Ctx { query: "h=Ss&hand=elsewhere".into(), ..ctx() };
+        for p in world::PAGES {
+            let h = page(p, &c);
+            assert_eq!(h.contains(r#"class="rungs" href="/roof?h=Ss""#), p.id == world::ENTRANCE && SITE.presence);
+        }
+        assert!(first_rung("h=bad").contains(r#"href="/roof""#));
+        assert_eq!(year_2001(&page(world::entrance(), &c), "/").contains("/roof?h=Ss&amp;theme=2001"), SITE.presence);
     }
 
     #[test]
