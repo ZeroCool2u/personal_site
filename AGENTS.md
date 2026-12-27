@@ -87,6 +87,13 @@ If you change behaviour, keep the claim true or change the claim in the same com
 - **Agents are first-class visitors.** `llms.txt`, `/mcp`, the SQLite file and plain HTTP
   give a program everything a browser gets. A new feature gets a way in for programs too
   (`/here` and `POST /plane` are the pattern).
+- **`llms.txt` is the short map.** One line for each thing, with its address, its headers and
+  its command exactly; the essays stay on the pages it links to. Its numbers are worked out
+  from the constants the site runs on, never typed in. The ladder is one line in its first
+  list. If it grows past the colophon again, it has stopped being the short map.
+- **A text edition opens with what a program can do.** On the home page the line that a
+  ladder goes up sits under the lamp, near the top. What only a browser can do (the ring on
+  the wire) is still told, further down, where it sits on the page.
 - **Reading changes nothing.** Anything that changes state is a `POST`, refuses requests
   sent from other sites, and is rate limited. Three tallies of reading itself are the only
   exceptions: a page's count of requests; while there is dry ice, the fastest speed a page
@@ -182,6 +189,10 @@ If you change behaviour, keep the claim true or change the claim in the same com
 - **A window on the roofs is told when something lying on a roof has changed**: which roofs,
   and nothing else (`live:roof`). Not what was done and nothing about who. A thing in a hand
   is on no roof, so carrying one past tells nobody anything.
+- **There are two ways up and neither says where it goes.** The ladder on the wire is where
+  the owner put the wire. The small ladder beside the greeting on the home page is its
+  designer's answer to a visitor who never scrolls that far. Neither carries a word about what
+  is up there, and the menu does not name the roofs: whether it should is the owner's call.
 - **Reading a roof changes nothing**, like reading anything else here. A thing in hand is on
   the roof its carrier last stepped to; a reader who carries something crosses with a POST
   (`/roof/N/cross`, `/roof/N/back`), and that is what moves it. A reader who arrives by a
@@ -212,6 +223,9 @@ WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside
   deploy. If you do not have it, do not deploy.
 - `.secrets.env` is never committed, printed or copied.
 - After a deploy the old version can answer for up to half a minute. Wait before testing.
+- **A file in `public/` is served only if `cloudflare.config.ts` names it.** The Worker
+  answers every address first (`runWorkerFirst`), so a new stored file that is not listed
+  there is uploaded and then answers "not found". Check the address after deploying.
 - Test against the real thing: the stated page weights, the four renderings, the MCP
   endpoint, and a browser that is actually drawing frames. A hidden or background browser
   pane reports itself visible and still delivers almost no animation frames, so anything
