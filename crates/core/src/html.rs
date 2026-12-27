@@ -169,7 +169,11 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         o.push_str(&instrument);
     }
     o.push_str("</header>\n");
-    o.push_str("<nav class=\"site-nav\" aria-label=\"Pages\">\n");
+    // The links follow the disclosure so wide layouts can show the very
+    // same links even when the native control is closed and hidden.
+    o.push_str(
+        "<nav class=\"site-nav\" aria-label=\"Site\">\n<details><summary aria-controls=\"page-links\">Pages</summary></details>\n<div id=\"page-links\">\n",
+    );
     for p in world::listed() {
         let here = if p.id == current { " aria-current=\"page\"" } else { "" };
         let label = if p.id == world::ENTRANCE { "Home" } else { p.title };
@@ -179,6 +183,7 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         let here = if current == "guestbook" { " aria-current=\"page\"" } else { "" };
         _ = writeln!(o, "<a href=\"/guestbook\"{here}>Guestbook</a>");
     }
+    o.push_str("</div>\n");
     if let Some(note) = crate::page::draft_notice() {
         let left = if SITE.waiting == 0 { String::new() } else { format!(" ({})", SITE.waiting) };
         _ = writeln!(
@@ -206,7 +211,7 @@ fn first_rung(query: &str) -> String {
         .filter(|h| !h.is_empty() && crate::latch::run(h).is_ok())
         .map_or_else(String::new, |h| format!("?h={h}"));
     format!(
-        r##"<a class="rungs" href="/roof{lamp}" aria-label="Climb the ladder">
+        r##"<a class="rungs" href="/roof{lamp}" aria-label="Climb the ladder" title="Climb the ladder">
 <svg viewBox="0 0 52 112" preserveAspectRatio="none" aria-hidden="true">
 <rect x="14" width="38" height="6" rx="3" fill="currentColor"/>
 <g transform="skewX(-7)" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -469,6 +474,25 @@ mod tests {
         }
         assert!(first_rung("h=bad").contains(r#"href="/roof""#));
         assert_eq!(year_2001(&page(world::entrance(), &c), "/").contains("/roof?h=Ss&amp;theme=2001"), SITE.presence);
+    }
+
+    #[test]
+    fn the_fold_has_one_set_of_pages_and_keeps_the_draft_outside() {
+        let home = page(world::entrance(), &ctx());
+        assert_eq!(home.contains(r#"title="Climb the ladder""#), SITE.presence);
+        for h in [home, plain_page("Guestbook", "d", "/guestbook", "", &ctx())] {
+            let nav = h.split_once("<nav ").unwrap().1.split_once("</nav>").unwrap().0;
+            let (fold, rest) = nav.split_once(r#"<div id="page-links">"#).unwrap();
+            assert!(fold.contains(r#"<details><summary aria-controls="page-links">Pages</summary></details>"#));
+            let (links, after) = rest.split_once("</div>").unwrap();
+            assert_eq!(links.matches("<a ").count(), world::listed().count() + usize::from(SITE.guestbook));
+            for p in world::listed() {
+                assert_eq!(links.matches(&format!("href=\"{}\"", p.path())).count(), 1);
+            }
+            assert_eq!(links.contains(r#"href="/guestbook""#), SITE.guestbook);
+            assert_eq!(after.contains(r#"href="/todo""#), SITE.draft);
+            assert!(!nav.contains("/roof") && !nav.contains("Climb"));
+        }
     }
 
     #[test]
