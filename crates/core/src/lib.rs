@@ -27,4 +27,5 @@ pub mod relay;
 pub mod roof;
 pub mod search;
 pub mod spells;
+mod switchboard;
 pub mod world;

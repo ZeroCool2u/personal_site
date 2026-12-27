@@ -326,6 +326,7 @@ pub fn html(run: &Run, path: &str) -> String {
         _ = write!(o, "<a class=\"move quiet\" href=\"{path}\">Start again</a>");
     }
     o.push_str("</p>\n");
+    o.push_str(&crate::switchboard::scope(run));
     if !run.steps.is_empty() {
         o.push_str("<details class=\"bit-log\"><summary>What the gates did, one gate delay at a time</summary>\n<ol>\n");
         for s in &run.steps {
@@ -419,7 +420,8 @@ pub fn lamp_html(run: &Run, here: &str, circuit: &str) -> String {
         Level::X => "lamp unknown",
     };
     let mut o = format!(
-        "<p class=\"lamp-line\"><svg class=\"lampette\" viewBox=\"0 0 28 28\" aria-hidden=\"true\" focusable=\"false\"><circle class=\"{class}\" cx=\"14\" cy=\"14\" r=\"10\"/></svg> <span>This page has one bit of memory. {}</span> ",
+        "<p class=\"lamp-line\">{}<svg class=\"lampette\" viewBox=\"0 0 28 28\" aria-hidden=\"true\" focusable=\"false\"><circle class=\"{class}\" cx=\"14\" cy=\"14\" r=\"10\"/></svg> <span>This page has one bit of memory. {}</span> ",
+        crate::switchboard::memory(l),
         lamp_says(l)
     );
     for (label, history) in presses(run) {

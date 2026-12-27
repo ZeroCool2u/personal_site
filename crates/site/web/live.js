@@ -141,17 +141,24 @@ document.addEventListener("live:wave", () => {
 });
 // The page that says who is here was written before this window was counted, so it reads
 // itself again once it has been, and again whenever somebody comes or goes.
-if (here === "/here") {
-  let seen = -1;
+if (!unplugged && here === "/here" && document.querySelector(".sb-watch")) {
+  let seen = -1, revision = 0;
   document.addEventListener("live:here", async (e) => {
     if (e.detail.site === seen) return;
     seen = e.detail.site;
+    const request = ++revision;
     try {
       const reply = await fetch("/here", { headers: { accept: "text/html" } });
       const fresh = new DOMParser().parseFromString(await reply.text(), "text/html");
       const says = (doc) => [...doc.querySelectorAll("main p")].find((p) => p.textContent.startsWith("This site is "));
       const now = says(fresh), old = says(document);
-      if (now && old) old.textContent = now.textContent;
+      // A slower earlier roll call cannot overwrite the latest one. Take
+      // the plate and sentence from a single reply. Leave controls in place.
+      const plate = fresh.querySelector("main .sb-watch");
+      if (reply.ok && request === revision && now && old && plate) {
+        old.textContent = now.textContent;
+        document.querySelector("main .sb-watch").replaceWith(plate);
+      }
     } catch {}
   });
 }

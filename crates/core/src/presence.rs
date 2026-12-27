@@ -584,6 +584,12 @@ pub const HOW: [&str; 3] = [
     "A page whose processor has shut down for want of dry ice can ask for some. Every open window is told how many grams are needed, for as long as that page is still waiting and for ten minutes at most, and nobody is told who asked. Anyone can answer by dropping a pellet in, a program included; so can whoever asked, from another window. If you ask for a jump, this tab keeps a temporary ticket so the site can recognise your page when it comes back; it is a random number, it is sent only to this site, and it goes when the tab does. When the page comes back, a window lights across the river in every other window, and its visitor can flash that light twice by way of thanks. A program can ask too, when its page has shut down or has had to slow down, with a POST to /jump and the clock it wanted.",
 ];
 
+/// The visual tally ahead of the room's own description.
+#[must_use]
+pub fn lookout(now: &Now) -> String {
+    crate::switchboard::lookout(now)
+}
+
 /// The page that says who is here.
 #[must_use]
 pub fn doc(now: &Now) -> Doc {

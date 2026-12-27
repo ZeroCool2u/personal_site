@@ -644,6 +644,11 @@ pub async fn here(v: &Visit, env: &Env) -> Result<Response> {
     let Ok(value) = ask(env, Method::Get, "/here").await else { return unreachable_room(v, "/here") };
     let now = presence::Now::from_json(&value);
     let doc = presence::doc(&now);
+    if v.format == Format::Html {
+        let body = presence::lookout(&now) + &doc.html_fragment(&v.ctx);
+        let page = site_core::html::plain_page(&doc.title, &doc.description, &doc.path, &body, &v.ctx);
+        return respond(page, 200, &doc.path, v);
+    }
     if v.format == Format::Json {
         let mut out = doc.json(&v.ctx);
         out["here"] = now.to_json();

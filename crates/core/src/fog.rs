@@ -71,6 +71,10 @@ impl Pool {
         self.ages_ms.iter().map(|age| LIFETIME_MS.saturating_sub(*age)).max().unwrap_or(0)
     }
 
+    pub(super) fn after_minutes(&self, minutes: u64) -> f64 {
+        self.ages_ms.iter().fold(0.0, |mass, &age| mass + pellet_g(age.saturating_add(60_000 * minutes)))
+    }
+
     /// How thick the fog is, from 0 (none) to 1 (the page is full). One pellet is a wisp
     /// and it takes a great many to fill the place, so this rises quickly and then slowly.
     #[must_use]
@@ -93,12 +97,21 @@ fn span(ms: u64) -> String {
 /// One sentence on how much there is and how long it will last.
 #[must_use]
 pub fn says(pool: &Pool) -> String {
+    describe(pool, false)
+}
+
+// On the instrument the forecast sits beside this sentence. Give both
+// to a tenth of a gram even above 10 g. Keep the short summary elsewhere.
+fn describe(pool: &Pool, precise: bool) -> String {
     if pool.is_empty() {
         return "There is no dry ice in this site right now.".to_string();
     }
     let grams = pool.grams();
     let shown = if grams < 0.05 {
         "less than 0.1".to_string()
+    } else if precise {
+        let s = tenths(grams);
+        if grams < 10.0 { s } else { s.trim_end_matches(".0").to_owned() }
     } else if grams < 10.0 {
         format!("{grams:.1}")
     } else {
@@ -135,10 +148,10 @@ pub fn layer(pool: &Pool) -> String {
 // pellet frees the next slot, while the last one determines the fog.
 fn rack(pool: &Pool) -> String {
     if !pool.is_full() {
-        return says(pool);
+        return describe(pool, true);
     }
     let grams = pool.grams();
-    let shown = if grams < 0.05 { "less than 0.1".into() } else { format!("{grams:.1}") };
+    let shown = if grams < 0.05 { "less than 0.1".into() } else { tenths(grams) };
     let next = LIFETIME_MS.saturating_sub(pool.ages_ms.iter().copied().max().unwrap_or(0));
     let value = shown.strip_suffix(".0").unwrap_or(&shown);
     format!("All {FULL} pellets are still here. There’s {value}\u{a0}g left between them. Room for another in {}.", span(next))
@@ -174,11 +187,14 @@ fn invitation(pool: &Pool, requested: f32, back: &str) -> String {
 /// the page the visitor is sent to afterwards, to stand in what they have done.
 #[must_use]
 pub fn control_html(pool: &Pool, requested: f32, back: &str) -> String {
-    let cooling = crate::clock::cooling(crate::clock::read(requested, pool.grams()));
+    let chip = crate::clock::read(requested, pool.grams());
+    let cooling = crate::clock::cooling(chip);
+    let drive = crate::switchboard::drive(chip, pool);
+    let tank = crate::switchboard::tank(pool);
     let offer = invitation(pool, requested, back);
     let button = if pool.is_full() { String::new() } else { "<button type=\"submit\">Drop a pellet in</button> ".to_string() };
     format!(
-        "<form class=\"fog-line\" method=\"post\" action=\"/fog\">{cooling}{offer}<input type=\"hidden\" name=\"back\" value=\"{}\"><span>{}</span> {button}<a class=\"move quiet\" href=\"/fog\">How</a></form>",
+        "<form class=\"fog-line\" method=\"post\" action=\"/fog\">{tank}{cooling}{offer}<input type=\"hidden\" name=\"back\" value=\"{}\"><span>{}</span> {button}<a class=\"move quiet\" href=\"/fog\">How</a></form>{drive}",
         escape(back),
         escape(&rack(pool))
     )
@@ -193,6 +209,14 @@ pub fn way_back(asked: Option<&str>) -> &str {
     }
 }
 
+fn tenths(g: f64) -> String {
+    format!("{:.1}", (g * 10.0).round() / 10.0)
+}
+
+pub(super) fn mass_label(g: f64) -> String {
+    if g > 0.0 && g < 0.05 { "less than 0.1 g".into() } else { format!("{} g", tenths(g)) }
+}
+
 /// The same line for readers of text. `origin` is the address the visitor used.
 #[must_use]
 pub fn control_text(pool: &Pool, origin: &str, how: &str, markdown: bool) -> String {
@@ -204,7 +228,13 @@ pub fn control_text(pool: &Pool, origin: &str, how: &str, markdown: bool) -> Str
         format!("To drop a pellet in: curl -X POST {origin}/fog")
     };
     let how = if markdown { format!("[How]({how})") } else { format!("How: {how}") };
-    format!("{} {drop} {how}", says(pool))
+    let key = crate::clock::label(crate::switchboard::ceiling(pool.grams()));
+    let projection = if pool.is_empty() {
+        String::new()
+    } else {
+        format!(" Without a refill, {} will remain in five minutes.", mass_label(pool.after_minutes(5)))
+    };
+    format!("{}{projection} {drop} {how} Fastest safe processor step now is {key}.", describe(pool, true))
 }
 
 /// The numbers, for programs.
@@ -215,6 +245,9 @@ pub fn json(pool: &Pool, origin: &str) -> Value {
         "pellets": pool.pellets(),
         "full": pool.is_full(),
         "holds_at_most": FULL,
+        "grams_without_refill_after_minutes_0_to_20": (0..=20).map(|m| pool.after_minutes(m)).collect::<Vec<_>>(),
+        "fastest_safe_clock_key": crate::switchboard::ceiling(pool.grams()),
+        "gone_in_ms": pool.gone_in_ms(),
         "gone_in_seconds": pool.gone_in_ms() / 1000,
         "thickness": (pool.thickness() * 1000.0).round() / 1000.0,
         "pellet": { "grams_when_dropped": PELLET_G, "lasts_seconds": LIFETIME_MS / 1000, "rule": "mass left = 10 g x (1 - age / lifetime) cubed" },

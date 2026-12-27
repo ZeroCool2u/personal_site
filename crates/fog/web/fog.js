@@ -223,6 +223,7 @@ function cooler(node) {
     const die=Math.min(pot.limit-.1,Math.sign(raw)*Math.round(Math.abs(raw)*10)/10);
     const band=die<0?"cold":die>=80?"hot":die>=60?"warm":"normal";
     if(node.dataset.band!==band)node.dataset.band=band;
+    needles(s,die,mass,now);
     text(idle?"span":".cpu-temp b",die.toFixed(1)+" °C");
     const fill=mass/(mass+pot.half);
     percent("--fill",fill);
@@ -313,6 +314,62 @@ let layer=document.querySelector(".fog[data-ages]"), scene, cool, timer;
 let ages=[], began=0, until=0, oldest=0, speed=1;
 let offer=source?.querySelector(".cool-offer"),trialEnd=0;
 
+// Switchboard reads this very tick, including a landing from a different tab,
+// the last fraction of a pellet and the catch-up after a background sleep.
+// Rust sends the unrounded mass threshold for each clock key.
+const rack=source?.querySelector(".sb-rack");
+const drive=document.querySelector(".sb-drive");
+function needles(s,die,mass,now) {
+  if(!drive)return;
+  const set=(sel,label)=>{
+    const item=drive.querySelector(sel);
+    if(item.textContent!==label)item.textContent=label;
+  };
+  const angle=(face,degrees)=>drive.querySelector(face+" .sb-needle")
+    .setAttribute("transform","rotate("+degrees.toFixed(2)+")");
+  angle(".sb-speed",parseFloat(s.speed)*24-120);
+  angle(".sb-heat",die*120/90);
+  set(".sb-speed b",s.speed.split(" ")[0]);
+  set(".sb-heat b",die.toFixed(1));
+  set(".sb-current",s.held);
+  let highest;
+  for(const key of drive.querySelectorAll("[data-need]")){
+    const need=Number(key.dataset.need);
+    const holds=need===0||mass>need;
+    if(key.dataset.holds!==String(holds))key.dataset.holds=holds;
+    if(holds)highest=key.dataset.key;
+  }
+  set(".sb-max",highest);
+  const plot=drive.querySelector(".sb-forecast");
+  plot.hidden=!mass;
+  if(!mass)return;
+  const grams=g=>g>0&&g<.05?"less than 0.1 g":g.toFixed(1)+" g";
+  set(".sb-forecast b:first-of-type strong",grams(mass));
+  set(".sb-forecast b:last-of-type strong",grams(gramsAt(now+300000)));
+  const points=Array.from({length:21},(_,i)=>
+    (10*i)+" "+(40*(1-gramsAt(now+i*60000)/mass)).toFixed(2));
+  plot.querySelector("polyline").setAttribute("points",points.join(" "));
+}
+function pellets(n,ms) {
+  if(!rack||!pot)return;
+  const count=source.querySelector(".sb-count");
+  const label=n+" / "+pot.full;
+  if(count.textContent!==label){
+    count.textContent=label;
+    rack.style.setProperty("--slots",n);
+  }
+  const sec=Math.max(0,Math.ceil(ms/1000));
+  const two=x=>String(x).padStart(2,"0");
+  const time=two(Math.floor(sec/60))+":"+two(sec%60);
+  const text=source.querySelector(".sb-text");
+  if(text.textContent===time)return;
+  text.textContent=time;
+  const digits=time.replace(":","");
+  source.querySelectorAll("[data-d]").forEach((item,i)=>{
+    if(item.dataset.d!==digits[i])item.dataset.d=digits[i];
+  });
+}
+
 function invitation(own){
   trialEnd=source&&pot?.steps[0].c<3?deadline(pot.trial):0;
   if(!trialEnd)return;
@@ -340,7 +397,7 @@ source?.addEventListener("click",e=>{
 function report(landing=false) {
   clearTimeout(timer);
   const now=Math.max(0,Date.now()-began), mass=gramsAt(now);
-  const grams=mass<.05?"less than 0.1":mass.toFixed(mass<10?1:0);
+  const grams=mass<.05?"less than 0.1":mass<10?mass.toFixed(1):mass.toFixed(1).replace(/\.0$/,"");
   const n=ages.filter(a=>now+a<life).length, mins=Math.ceil((until-now)/60000);
   const description=n ? "There "+(grams==="1.0"||mass<.05?"is ":"are ")+grams+" g of dry ice in this site, in "+n+" pellet"+(n===1?"":"s")+". The fog will be gone in about "+(mins===1?"a minute":mins+" minutes")+"." : "There is no dry ice in this site right now.";
   const room=life-oldest-now, free=Math.ceil(room/60000);
@@ -358,6 +415,7 @@ function report(landing=false) {
       if(b.textContent!==time)b.textContent=time;
     }
   }
+  pellets(n,until-now);
   const step=cool?.(now,mass,n,landing);
   if(step)speed=step.c;
   const button=source?.querySelector('[type="submit"]');
@@ -454,11 +512,12 @@ function start(host) {
   .fog.live ~ .wrap .fog-line{
     display:grid;
     grid-template-columns:minmax(0,1fr) max-content max-content;
-    background:linear-gradient(var(--surface),transparent);
-    background:linear-gradient(to right,transparent,color-mix(in srgb,var(--surface) 64%,transparent) 50%),
-               linear-gradient(var(--surface),transparent 78%);
+    background:var(--surface);
+    background:linear-gradient(to right,transparent,color-mix(in srgb,var(--surface) 94%,transparent) 50%),
+               linear-gradient(var(--surface) calc(100% - 6rem),transparent);
   }
-  .fog.live ~ .wrap .fog-line span{grid-column:1/-1;text-shadow:0 1px 2px var(--bg),0 0 4px var(--bg)}
+  .fog.live ~ .wrap .fog-line span{grid-column:1/-1}
+  .fog.live ~ .wrap .fog-line>span{background:var(--surface);border-radius:3px}
   .fog.live ~ .wrap .fog-line button[type=submit],
   .fog.live ~ .wrap .fog-line .move + .mist-hold{grid-column:2}
   .fog.live ~ .wrap .fog-line>a{grid-column:3}
@@ -466,7 +525,7 @@ function start(host) {
   .fog.live ~ .wrap .fog-line>a,
   .fog.live ~ .wrap .fog-line .mist-hold{
     text-align:center;color:var(--ink);background:var(--surface);
-    background:color-mix(in srgb,var(--surface) 56%,transparent)
+    background:color-mix(in srgb,var(--surface) 95%,transparent)
   }
 }
 `;
