@@ -76,6 +76,12 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         o.push_str("<meta name=\"robots\" content=\"noindex, nofollow\">\n");
     }
     _ = writeln!(o, "<link rel=\"canonical\" href=\"{}\">", escape(&ctx.url(path, Format::Html)));
+    // For a link pasted into a chat or a post: the same title and description, where the
+    // cards drawn there look for them. No picture is named until there is one of the site's own.
+    for (property, content) in [("og:type", "website"), ("og:site_name", SITE.name), ("og:title", title), ("og:description", description)] {
+        _ = writeln!(o, "<meta property=\"{property}\" content=\"{}\">", escape(content));
+    }
+    _ = writeln!(o, "<meta property=\"og:url\" content=\"{}\">", escape(&ctx.url(path, Format::Html)));
     for f in [Format::Markdown, Format::Text, Format::Json] {
         _ = writeln!(o, "<link rel=\"alternate\" type=\"{}\" href=\"{}\">", f.media_type(), escape(&ctx.here(path, f)));
     }
