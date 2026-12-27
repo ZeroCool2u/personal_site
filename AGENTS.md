@@ -240,9 +240,12 @@ co-author trailers. One change per commit where that is practical.
 ## What is not done
 
 - The site is a draft and its author has not accepted it.
-- Nothing has been checked in Safari on a real iPhone. The pages, the roofs included, pass
-  in Playwright's WebKit build under an iPhone profile, which is the same engine and not
-  the same thing.
+- A real iPhone has been tried once, by the owner, in Safari and in Chrome. The Relay made
+  no sound there until the receiver asked the phone for media playback; after that he heard
+  it with no change to his phone's settings. He reported nothing else wrong, and nothing
+  else was checked systematically. Everything else about phones still rests on Playwright's
+  WebKit build under an iPhone profile, which is the same engine and not the same thing.
+  Sound can only ever be confirmed by a person listening on the device.
 - **The roofs before they are public.** The record of things on the draft holds what tests
   and the agents' own visits left; decide what of it stays.
 
