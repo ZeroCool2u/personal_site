@@ -32,11 +32,11 @@
 }
 .keys .heard b::after{content:"✓";margin-left:auto;color:#acfac9}
 .keys [aria-pressed=true]{
-  border-color:#ffbf85;color:#fff3dd;background:linear-gradient(#543c2e,#412f23);
-  box-shadow:inset 0 2px 4px #160d08a6,0 1px #4f5747
+  border-color:#91efdf;color:#e3fff9;background:linear-gradient(#214648,#193635);
+  box-shadow:inset 0 2px 4px #05131ba6,0 1px #507368
 }
-.keys [aria-pressed=true] b,.keys [aria-pressed=true] b::after{color:#ffcf97}
-.keys [aria-pressed=true] b::before{background:#ffe2a5;box-shadow:0 0 4px #ffad52,0 0 9px #ff7924}
+.keys [aria-pressed=true] b,.keys [aria-pressed=true] b::after{color:#a7efeb}
+.keys [aria-pressed=true] b::before{background:#8fffe3;box-shadow:0 0 4px #4bffd8,0 0 9px #1aceac}
 .keys button:hover{filter:brightness(1.15)}
 .keys button:active{transform:translateY(1px)}
 .keys button:focus-visible{outline:2px solid #fff5d6;outline-offset:1px}

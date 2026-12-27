@@ -215,14 +215,14 @@ fn first_rung(query: &str) -> String {
 <svg viewBox="0 0 52 112" preserveAspectRatio="none" aria-hidden="true">
 <rect x="14" width="38" height="6" rx="3" fill="currentColor"/>
 <g transform="skewX(-7)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path stroke="#4c291b" stroke-width="5" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
-<path stroke="#ffc359" stroke-width="2" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
-<path stroke="#4c291b" stroke-width="6" d="M22 4v104M43 4v104"/>
-<path stroke="#e99336" stroke-width="3" d="M22 4v98M43 4v98"/>
+<path stroke="#422f20" stroke-width="5" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
+<path stroke="#ffda63" stroke-width="2" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
+<path stroke="#422f20" stroke-width="6" d="M22 4v104M43 4v104"/>
+<path stroke="#dcab39" stroke-width="3" d="M22 4v98M43 4v98"/>
 <path stroke="#ffe193" d="M21 4v96M42 4v96"/>
 <path stroke="#30221c" stroke-width="4" d="M21 109h2m19 0h2"/>
 </g>
-<g class="up"><rect x="12" y="29" width="34" height="26" rx="4" fill="#aa3619" stroke="#54251a"/>
+<g class="up"><rect x="12" y="29" width="34" height="26" rx="4" fill="var(--plate)" stroke="var(--front)"/>
 <path stroke="#fff8d8" stroke-width="3" d="M29 50V35m-7 7 7-7 7 7" fill="none"/></g>
 </svg></a>
 "##
@@ -298,6 +298,19 @@ fn checks(page: &Page, ctx: &Ctx) -> String {
     o
 }
 
+// Keep the live mounts and the crossing as siblings. Only running copy
+// after a section heading can flow across columns on either bank of the wire.
+fn columns(out: &mut String, html: &str) {
+    if let Some(start) = html.find("<h2 ") {
+        out.push_str(&html[..start]);
+        out.push_str("<div class=\"reading\">\n");
+        out.push_str(&html[start..]);
+        out.push_str("</div>\n");
+    } else {
+        out.push_str(html);
+    }
+}
+
 #[must_use]
 pub fn page(page: &'static Page, ctx: &Ctx) -> String {
     let path = page.path();
@@ -305,24 +318,38 @@ pub fn page(page: &'static Page, ctx: &Ctx) -> String {
     let title = if home { format!("{} · {}", SITE.name, SITE.tagline) } else { format!("{} · {}", page.title, SITE.name) };
     let mut o = open(&title, page.summary, &path, page.id, Some(&source_path(page)), ctx);
     o.push_str("<main id=\"main\">\n");
-    if home && SITE.presence {
-        o.push_str(&first_rung(&ctx.query));
-    }
-    _ = writeln!(o, "<h1>{}</h1>", escape(page.title));
-    if !home {
+    let mut copy = page.html;
+    if home {
+        o.push_str("<div class=\"greeting\">\n");
+        if SITE.presence {
+            o.push_str(&first_rung(&ctx.query));
+        }
+        _ = writeln!(o, "<h1>{}</h1>", escape(page.title));
+        // Keep the opening line with its heading, exactly as printed by the press.
+        if copy.starts_with("<p>")
+            && let Some((first, rest)) = copy.split_once("</p>")
+        {
+            o.push_str(first);
+            o.push_str("</p>\n");
+            copy = rest;
+        }
+        o.push_str(include_str!("quay.svg"));
+        o.push_str("</div>\n");
+    } else {
+        _ = writeln!(o, "<h1>{}</h1>", escape(page.title));
         _ = writeln!(o, "<p class=\"lede\">{}</p>", escape(page.summary));
     }
     o.push_str("<div class=\"prose\">\n");
-    let placement = page.html.split_once(WIRE_MARKER);
+    let placement = copy.split_once(WIRE_MARKER);
     // The ladder stands where the wire is, on the page the site begins with.
     let ladder = if home && SITE.presence { LADDER } else { "" };
     if let Some((above, below)) = placement {
-        o.push_str(above);
+        columns(&mut o, above);
         o.push_str(wire());
         o.push_str(ladder);
-        o.push_str(below);
+        columns(&mut o, below);
     } else {
-        o.push_str(page.html);
+        o.push_str(copy);
     }
     o.push_str("</div>\n");
     o.push_str(&checks(page, ctx));
@@ -443,6 +470,34 @@ mod tests {
             assert!(!h.contains("{{") || h.contains("{{live:"), "{}: an unknown marker survived", p.id);
             assert!(h.len() < 40_000, "{}: {} bytes of HTML is too much for one page", p.id, h.len());
             assert_eq!(h.matches(WEIGHT_SLOT).count(), 1);
+        }
+    }
+
+    #[test]
+    fn the_quay_shares_one_boat_and_keeps_the_live_controls_out_of_the_columns() {
+        for p in world::PAGES {
+            let h = page(p, &ctx());
+            let home = p.id == world::ENTRANCE;
+            assert_eq!(h.matches(r#"<svg class="quay" aria-hidden="true""#).count(), usize::from(home));
+            if !home {
+                continue;
+            }
+            assert_eq!(h.matches(r#"id="q-tug""#).count(), 1);
+            assert_eq!(h.matches(r##"href="#q-tug""##).count(), 2);
+            let (head, body) = h.split_once(r#"<div class="prose">"#).unwrap();
+            if let Some((opening, _)) = p.html.split_once("</p>") {
+                assert!(head.contains(opening));
+            }
+            for marker in ["{{live:lamp}}", "{{live:relay}}", "{{live:fog}}"] {
+                assert_eq!(body.matches(marker).count(), p.html.matches(marker).count());
+                assert!(!head.contains(marker));
+            }
+            assert_eq!(body.matches("<h2 ").count(), p.html.matches("<h2 ").count());
+            for green in [false, true] {
+                let doc = if green { year_2001(&h, "/") } else { h.clone() };
+                let weighed = crate::audit::weigh(&doc, Format::Html, "/", false);
+                assert_eq!(crate::audit::stated_weight(&weighed), Some(weighed.len()));
+            }
         }
     }
 

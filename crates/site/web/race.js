@@ -18,7 +18,7 @@ function start(list) {
   box.className = "race";
   const style = document.createElement("style");
   style.textContent = `
-  .race{margin:1rem 0;--case:#192f32;--face:#112126;--text:#f5f2da;--stock:#fcf4dd;--type:#233336;--fire:#ffac75;--sea:#82f1cd;--paint:#244144;font:.8125rem/1.3 var(--mono);container-type:inline-size}
+  .race{margin:1rem 0;--case:#192f32;--face:#112126;--text:#f5f2da;--stock:#fcf4dd;--type:#233336;--fire:#ffa6bd;--sea:#82f1cd;--paint:#244144;font:.8125rem/1.3 var(--mono);container-type:inline-size}
   .race-desk{border:1px solid #0c181b;border-radius:9px;background:var(--case);padding:6px;box-shadow:inset 0 1px #ffffff54,0 2px 0 #0007,0 4px 9px #13221f1f;color:var(--text)}
   .race-view{position:relative;isolation:isolate;height:160px;height:clamp(141px,28cqw,224px);overflow:hidden;border-radius:4px 4px 0 0;outline:1px solid #081417;background:#142534}
   .race-view svg{display:block;width:100%;height:100%;font:bold 13px var(--mono);forced-color-adjust:none}
@@ -47,8 +47,8 @@ function start(list) {
   .race-panel{display:flex;flex-wrap:wrap;gap:.3rem .8rem;align-items:center;justify-content:space-between;padding:.5rem .4rem .18rem;min-height:3.25rem}
   .race-strip{flex:1 1 12ch;overflow-wrap:anywhere;margin:0;font-size:.805rem}
   .race-strip:empty::before{content:"Weighing both editions…"}
-  .race-panel button{align-self:center;max-width:100%;overflow-wrap:anywhere;margin:0;flex:none;min-height:2.55rem;color:#182527;background:linear-gradient(#ffcc87,#f49a50);border-radius:4px;border:1px solid #0c1718;box-shadow:inset 0 1px #ffefce,0 2px #0a1619;font:700 .82rem/1.2 var(--mono);padding:.4rem .76rem}
-  .race-panel button:hover{background:#ffda94}
+  .race-panel button{align-self:center;max-width:100%;overflow-wrap:anywhere;margin:0;flex:none;min-height:2.55rem;color:#182527;background:linear-gradient(#a9f4f1,#65d6cc);border-radius:4px;border:1px solid #0c1718;box-shadow:inset 0 1px #ffefce,0 2px #0a1619;font:700 .82rem/1.2 var(--mono);padding:.4rem .76rem}
+  .race-panel button:hover{background:#c3fff4}
   .race-panel button:active{transform:translateY(1px);box-shadow:none}
   .race-panel button:focus-visible{outline:2px solid white}
   .race-panel button:disabled{background:var(--paint);color:#dfebea;box-shadow:none;cursor:wait}
@@ -417,11 +417,11 @@ function river() {
       <path d="M-4 12H13V163H-4Z" fill="#102331"/>
       <path d="M0 15H10V159H0Z" fill="url(#rf-check)"/>
       <path d="M0 14V160" stroke="#fff2ae" stroke-width="2"/>
-      <path d="M10 9l27 6-27 7Z" fill="#ff804e" stroke="#352739"/>
+      <path d="M10 9l27 6-27 7Z" fill="#ef4078" stroke="#352739"/>
       <circle cx="5" cy="9" r="4" fill="#ffca62"/>
       <path d="M-14 158H24l7 2-4 6h-33Z" fill="#142431"/>
     </g>
-    ${plane(1,"#ffdeb1","#ff794b","#a92f19")}
+    ${plane(1,"#ffedf2","#ff537e","#931b46")}
     ${plane(2,"#e3fff2","#52e6c0","#147665")}
     <g class="rf-gap"><path fill="none" stroke="#fff9e1" stroke-width="1.5"/>
       <rect width="76" y="72" height="21" rx="2" fill="#102331"/>

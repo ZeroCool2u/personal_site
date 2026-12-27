@@ -154,7 +154,7 @@ function illuminate(){
   path(reflected,on.slice(0,20).map(({x},i)=>`M${x-1} ${100+i%7}h3`).join(""));
 }
 
-// The orange plane rests on a launch rail. Only readers perch on the wire.
+// The crimson plane rests on a launch rail. Only readers perch on the wire.
 // Each facet tips into the side view as the dart crosses the river.
 const paperShape=[
   //      roof                              flight
@@ -312,7 +312,7 @@ function updateControls(){
   if(form)form.hidden=online;
   stack.replaceChildren();
   for(let i=Math.min(3,queued-1);i>0;i--) {
-    svg("path",{d:`M${dockX-21} ${44-3*i}l37 -13 -23 19z`,fill:i%2?"#ffdf98":"#ea9858"},stack);
+    svg("path",{d:`M${dockX-21} ${44-3*i}l37 -13 -23 19z`,fill:i%2?"#ffe8e5":"#ef6a87"},stack);
   }
   // A flower on the incoming plane should only reach the roof on landing.
   if(!flight || flight.out)resident.wear(topPlane()?.wait||0);
