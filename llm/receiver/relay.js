@@ -197,7 +197,8 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
       if(audio.kind!=='Recording') trace($('canvas'),fromBuffer(audio.buffer));
       mark.hidden=reduced.matches;
       if(audio.kind==='Synth'||audio.kind==='Recording'){
-        if(!item.rank&&$('.note span').textContent.includes('unavailable. Playing')) say('Playing again.');
+        const note=$('.note span').textContent;
+        if(!item.rank&&(note.startsWith('Sound unavailable.')||note.includes('unavailable. Playing'))) say('Playing again.');
       }
       if(audio.kind==='Oscillator') playbackNote((item.line?'Recording':'Sound bank')+' unavailable. Playing the local oscillator. Press Play to retry.');
       if(audio.kind==='Synth fallback') playbackNote('Recording unavailable. Playing its caption on the synth.');

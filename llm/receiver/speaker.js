@@ -2,6 +2,21 @@
 import {BoardVoice} from './voice_audio.js';
 import {fetchVerified} from './store.js';
 
+// Web Audio alone can be treated as ambient on iPhone. Ask for media
+// playback only for the actual reply. The session is shared by this page,
+// including its effects and microphone, so leave other explicit owners alone.
+function playbackSession(){
+  try{
+    const session=navigator.audioSession;
+    const prior=session?.type;
+    if(prior!=='auto' && prior!=='ambient') return;
+    session.type='playback';
+    return ()=>{
+      try{if(session.type==='playback') session.type=prior;}catch{}
+    };
+  }catch{/* Optional API. Keep ordinary Web Audio usable. */}
+}
+
 export class Speaker {
   constructor(map){
     this.bank=new BoardVoice(map);
@@ -22,15 +37,29 @@ export class Speaker {
     cancelAnimationFrame(this.frame);
     if(this.source){
       this.source.onended=null;
-      this.source.stop();
+      try{this.source.stop();}catch{/* start() may have failed. */}
       this.source.disconnect();
-      this.level.disconnect();
+      this.level?.disconnect();
       this.source=null;
     }
+    this.release?.();
+    this.release=null;
+  }
+  discardContext(){
+    const ctx=this.bank.ctx;
+    this.bank.ctx=null;
+    this.bank.kit=null;
+    ctx?.close().catch(()=>{});
   }
   async play(item,unlocked,onStart,onFrame,onEnd){
     this.stop();
     const run=this.run;
+    const retry=()=>{
+      if(run!==this.run) return;
+      this.stop();
+      this.discardContext();
+      onEnd('Sound unavailable. Tap Play to retry.');
+    };
     try{
       await unlocked;
       if(run!==this.run) return;
@@ -72,6 +101,7 @@ export class Speaker {
       level.gain.value=audio.kind==='Recording' ? .79 : .78;
       src.buffer=audio.buffer;
       src.connect(level).connect(ctx.destination);
+      this.release=playbackSession();
       const start=ctx.currentTime;
       src.onended=()=>{
         if(run!==this.run) return;
@@ -79,6 +109,17 @@ export class Speaker {
         onEnd();
       };
       src.start(start);
+      // A context can still report running after an interruption even
+      // though its clock has stopped. Let the next tap open a fresh one.
+      let last=start;
+      const check=()=>{
+        if(run!==this.run) return;
+        const now=ctx.currentTime;
+        if(now<=last){retry();return;}
+        last=now;
+        this.timer=setTimeout(check,1800);
+      };
+      this.timer=setTimeout(check,1800);
       onStart(audio);
       const tick=()=>{
         if(run!==this.run) return;
@@ -87,12 +128,10 @@ export class Speaker {
         this.frame=requestAnimationFrame(tick);
       };
       tick();
-    }catch{
-      if(run===this.run){this.stop();onEnd('Sound unavailable. Tap Play to retry.')}
-    }
+    }catch{retry();}
   }
   close(){
     this.stop();
-    this.bank.ctx?.close().catch(()=>{});
+    this.discardContext();
   }
 }
