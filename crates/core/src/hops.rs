@@ -621,6 +621,93 @@ pub fn json(r: &Route) -> Value {
     })
 }
 
+/// Station 06. The same three hops the lines above describe, drawn as the branches this one
+/// request took: a trunk from the reader to the data centre, and two branches from there.
+///
+/// Every figure comes from the `Route` already in hand. Nothing here asks anything, keeps
+/// anything, or runs after the page is written. A destination that answered shows the
+/// milliseconds that were measured; one that did not is told apart by its word and by the
+/// shape of its terminal and connector, not by colour. A reading that was never given stays
+/// given-as-nothing: no number is invented for it.
+#[must_use]
+pub fn station(r: &Route) -> String {
+    let mut out = String::from(r#"<div class="sb-bay sb-path">"#);
+    out.push_str(&crate::switchboard::rail("06", "Request path", "This request"));
+    out.push_str(r#"<ol class="sb-legs">"#);
+    out.push_str(&leg("edge", "You to the data centre", &edge_leg(r.edge.as_ref())));
+    out.push_str(&leg("database", "On to the database", &branch(r.database, r.kept.map(kept_says))));
+    out.push_str(&leg("room", "On to the room", &branch(r.room, r.open.map(open_says))));
+    out.push_str("</ol><p class=\"sb-key\">");
+    out.push_str(&crate::html::escape(key(r)));
+    out.push_str("</p></div>");
+    out
+}
+
+/// One destination's state on the station: the word under its terminal, the reading beside it,
+/// and what it said, where it said anything.
+struct Terminal {
+    /// `answered`, `silent`, `unplugged` or `unsaid`. The face gives each its own shape.
+    state: &'static str,
+    /// The measured figure, where there is one. `None` is drawn as a dash and never as a zero.
+    ms: Option<u64>,
+    /// The same state in words, for a reader who cannot see the shape.
+    word: &'static str,
+    /// One short line of what the destination said. Empty unless it answered.
+    said: String,
+}
+
+/// The reader's own hop. The page is in their hands, so this one answered; Cloudflare does not
+/// give a round trip on every hostname, and where it gives none the reading stays unsaid.
+fn edge_leg(edge: Option<&Edge>) -> Terminal {
+    let said = match (edge, where_it_ran(edge)) {
+        (Some(e), Some(place)) => {
+            let carried: Vec<&str> = [e.http.trim(), e.tls.trim(), e.cipher.trim()].into_iter().filter(|s| !s.is_empty()).collect();
+            if carried.is_empty() { place } else { format!("{place} · {}", carried.join(" · ")) }
+        }
+        _ => "it did not say which".to_string(),
+    };
+    match edge.and_then(|e| e.rtt_ms) {
+        Some(ms) => Terminal { state: "answered", ms: Some(ms), word: "round trip", said },
+        None => Terminal { state: "unsaid", ms: None, word: "round trip not given", said },
+    }
+}
+
+/// One of the two hops the page asks for while it is being written.
+fn branch(hop: Hop, said: Option<String>) -> Terminal {
+    match hop {
+        Hop::Answered(ms) => Terminal { state: "answered", ms: Some(ms), word: "answered", said: said.unwrap_or_default() },
+        Hop::Silent => Terminal { state: "silent", ms: None, word: "asked, no answer", said: String::new() },
+        Hop::Unplugged => Terminal { state: "unplugged", ms: None, word: "plug out, not asked", said: String::new() },
+    }
+}
+
+/// A terminal block, its connector strip and its reading. The strip and the lamp carry no
+/// information that is not also in the words beside them.
+fn leg(name: &str, lead: &str, t: &Terminal) -> String {
+    let reading = match t.ms {
+        Some(0) => "<b>&lt;1<span>ms</span></b>".to_string(),
+        Some(ms) => format!("<b>{ms}<span>ms</span></b>"),
+        None => "<b>&mdash;</b>".to_string(),
+    };
+    let said = if t.said.is_empty() { String::new() } else { format!("<small>{}</small>", crate::html::escape(&t.said)) };
+    format!(
+        r#"<li class="sb-leg" data-leg="{name}" data-state="{}"><span class="sb-term" aria-hidden="true"></span><b>{}</b><span class="sb-strip" aria-hidden="true"></span><span class="sb-read">{reading}<i>{}</i></span>{said}</li>"#,
+        t.state,
+        crate::html::escape(lead),
+        crate::html::escape(t.word),
+    )
+}
+
+/// One sentence under the face, saying what this particular drawing is of.
+fn key(r: &Route) -> &'static str {
+    match (r.database, r.room) {
+        (Hop::Unplugged, Hop::Unplugged) => "Both branches are open at the plug, so neither was asked.",
+        (Hop::Unplugged, _) | (_, Hop::Unplugged) => "A branch that is open at the plug was not asked at all.",
+        (Hop::Silent, _) | (_, Hop::Silent) => "A branch that was asked and said nothing keeps its connector and loses its reading.",
+        _ => "Both branches were asked while this page was written, one after the other, and both answered.",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -821,5 +908,40 @@ mod tests {
         let t = page.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(t.contains("you pulled its plug for this request") && t.contains("Plug it back in"), "{t}");
         assert!(t.contains("https://example.test/guestbook.txt") && t.contains("https://example.test/route.txt"), "{t}");
+    }
+
+    #[test]
+    fn the_station_draws_only_what_this_request_measured() {
+        // Answered: the measured figure, and the hop's own words beside it.
+        let both = station(&route(Hop::Answered(27), Hop::Answered(58)));
+        assert!(both.contains(r#"<b class="sb-rail"><i aria-hidden="true">06</i>Request path<small>This request</small></b>"#), "{both}");
+        assert!(both.contains(r#"data-leg="database" data-state="answered""#), "{both}");
+        assert!(both.contains("<b>27<span>ms</span></b>") && both.contains("<b>58<span>ms</span></b>"), "{both}");
+        assert!(both.contains("17.9 g of dry ice in the pot") && both.contains("2 windows open"), "{both}");
+        assert_eq!(both.matches(r#"class="sb-leg""#).count(), 3);
+
+        // Silence, a pulled plug and a reading that was never given are three different
+        // states, each with its own word, and none of them invents a figure.
+        let quiet = station(&route(Hop::Silent, Hop::Unplugged));
+        assert!(quiet.contains(r#"data-leg="database" data-state="silent""#), "{quiet}");
+        assert!(quiet.contains(r#"data-leg="room" data-state="unplugged""#), "{quiet}");
+        assert!(quiet.contains("asked, no answer") && quiet.contains("plug out, not asked"), "{quiet}");
+        assert_eq!(quiet.matches("<b>&mdash;</b>").count(), 2);
+        // Only the reader's own hop is left with a figure; neither branch invents one.
+        assert_eq!(quiet.matches("<span>ms</span>").count(), 1, "a hop that said nothing gets no milliseconds: {quiet}");
+        // Only a hop that answered reports what it said.
+        assert!(!quiet.contains("dry ice in the pot") && !quiet.contains("windows open"), "{quiet}");
+
+        let mut unsaid = route(Hop::Answered(1), Hop::Answered(0));
+        unsaid.edge = Some(Edge { rtt_ms: None, ..edge() });
+        let face = station(&unsaid);
+        assert!(face.contains(r#"data-leg="edge" data-state="unsaid""#), "{face}");
+        assert!(face.contains("round trip not given") && face.contains("Newark (EWR)"), "{face}");
+        assert!(face.contains("<b>&lt;1<span>ms</span></b>"), "under a millisecond is not rounded to zero: {face}");
+
+        // Nothing a hop says is ever written into the page as markup.
+        let mut rude = route(Hop::Answered(2), Hop::Answered(2));
+        rude.edge = Some(Edge { http: "<script>".into(), ..edge() });
+        assert!(!station(&rude).contains("<script>"));
     }
 }

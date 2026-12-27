@@ -411,6 +411,11 @@ async fn route_page(v: &Visit, env: &Env) -> Result<Response> {
         let mut value = doc.json(&v.ctx);
         value["route"] = hops::json(&route);
         respond(value.to_string(), 200, "/route", v)?
+    } else if v.format == Format::Html {
+        // Station 06 is drawn from the route already in hand, above the page's own words.
+        let body = hops::station(&route) + &doc.html_fragment(&v.ctx);
+        let page = site_core::html::plain_page(&doc.title, &doc.description, &doc.path, &body, &v.ctx);
+        respond(page, 200, &doc.path, v)?
     } else {
         respond_doc(&doc, 200, v)?
     };
