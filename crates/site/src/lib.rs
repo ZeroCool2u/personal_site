@@ -512,14 +512,15 @@ fn ice_and_processor(v: &Visit, f: Format) -> String {
     )
 }
 
-/// A ladder goes up from the wire on the home page, which a reader of text is told in one
-/// line under what they are told about the wire.
+/// A ladder goes up on the home page. A reader of text is told so in one line under the lamp,
+/// near the top, because it is the part of this site a program can do the most with; what the
+/// ring on the wire does is told further down, where the wire hangs.
 fn with_ladder(text: &str, v: &Visit) -> String {
     let ladder = match v.format {
         Format::Markdown => format!("[A ladder goes up.]({})", v.ctx.url("/roof", Format::Markdown)),
         _ => format!("A ladder goes up: {}", v.ctx.url("/roof", v.format)),
     };
-    text.replacen(latch::UNDER_GLASS, &format!("{}\n\n{ladder}", latch::UNDER_GLASS), 1)
+    latch::with_city(text, &ladder)
 }
 
 async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Response> {
@@ -550,7 +551,7 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     // The home page has the lamp and the wire together, and in a browser the two are joined:
     // a reader of text is told so, under the lamp.
     let city = has_lamp && page.id == world::ENTRANCE && world::SITE.presence;
-    let told = |text: String| if city { with_ladder(&latch::with_city(&text), v) } else { text };
+    let told = |text: String| if city { with_ladder(&text, v) } else { text };
     let body = match v.format {
         Format::Html => html::page(page, &v.ctx),
         Format::Markdown => told(page::markdown(page, &v.ctx)),

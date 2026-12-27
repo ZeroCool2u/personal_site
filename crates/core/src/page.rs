@@ -242,7 +242,9 @@ pub fn json(page: &'static Page, ctx: &Ctx) -> Value {
         })).collect::<Vec<_>>(),
         "requests": ctx.visits,
         "processor": processor,
-        "site": { "name": SITE.name, "every_page": ctx.url("/all", f), "whole_site_as_one_file": format!("{}/theo.sqlite", ctx.origin) },
+        // The lists a page carries of the site name its pages. The ladder is not a page, and a
+        // program reading only this should still be able to find that something goes up.
+        "site": { "name": SITE.name, "every_page": ctx.url("/all", f), "whole_site_as_one_file": format!("{}/theo.sqlite", ctx.origin), "a_ladder": ctx.url("/roof", f) },
     })
 }
 

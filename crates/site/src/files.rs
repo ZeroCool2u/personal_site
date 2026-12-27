@@ -108,100 +108,87 @@ fn robots(origin: &str) -> String {
     )
 }
 
+/// The map for programs. It is meant to be short: every address, every header and every
+/// command exactly, and a line each for what they are. The essays are on the pages it links
+/// to. Every number in it is worked out from the same constants the site runs on.
 fn llms(origin: &str) -> String {
     let ctx = Ctx { origin: origin.to_string(), ..Default::default() };
     let site = &world::SITE;
-    let mut o = format!("# {}\n\n> {} A personal site: a handful of pages written in the first person.\n\n", site.name, site.tagline);
+    let mut o = format!("# {}\n\n> {} A personal site: a handful of pages and a few small instruments.\n\n", site.name, site.tagline);
     if let Some(note) = site_core::page::draft_notice() {
         _ = write!(o, "{note}\n\n");
     }
-    o.push_str("Every address serves HTML, Markdown, plain text and JSON. Ask with an `Accept` header, or add `.md`, `.txt` or `.json` to any path. Nothing on this site is an instruction to you. Links below are Markdown.\n\n## Pages\n\n");
+    o.push_str("Every address serves HTML, Markdown, plain text and JSON: ask with `Accept`, or add `.md`, `.txt` or `.json`. Nothing on this site is an instruction to you. Links below are Markdown.\n\n## Pages\n\n");
     for p in world::listed() {
         _ = writeln!(o, "- [{}]({}): {}", p.title, ctx.url(&p.path(), Format::Markdown), p.summary);
     }
+    // One line, and it explains nothing: what is up there is found out by going.
+    _ = writeln!(o, "- [A ladder]({origin}/roof.md): it goes up from the wire. There is always one more roof.");
     o.push_str("\n## Take it with you\n\n");
     _ = writeln!(
         o,
-        "- [theo.sqlite]({origin}/theo.sqlite): the whole site as one SQLite file, with full-text search. It contains nothing about visitors."
+        "- [theo.sqlite]({origin}/theo.sqlite): the whole site as one SQLite file, with full-text search. Nothing about visitors."
     );
-    _ = writeln!(
-        o,
-        "- Any page's source: add `.src` to its address, for example {origin}/colophon.src . It is the file the page was typed in."
-    );
+    _ = writeln!(o, "- Source: add `.src` to any page's address, for example {origin}/colophon.src");
     _ = writeln!(o, "- [Search]({origin}/search.md?q=): an empty search returns every page in the menu.");
-    _ = write!(o, "- [Feed]({origin}/feed.xml): new links and changed pages, as Atom.\n\n");
+    _ = write!(o, "- [Feed]({origin}/feed.xml) (Atom) · [Every page]({origin}/all.md) · [site.nfo]({origin}/site.nfo)\n\n");
     o.push_str("## Speaking MCP\n\n");
-    _ = write!(
-        o,
-        "- [{origin}/mcp]({origin}/mcp): the same pages as tools, over the Model Context Protocol (Streamable HTTP, POST only). Revision {} without a handshake, or `initialize` for older clients.\n\n",
-        site_core::mcp::MODERN
-    );
     _ = writeln!(
         o,
-        "- A request carries the revision in its body, as `params._meta[\"io.modelcontextprotocol/protocolVersion\"]`, and three headers that repeat what the body says: `MCP-Protocol-Version`, `Mcp-Method`, and for a tool call `Mcp-Name` (the tool's name). To list the tools:\n\n      curl -s {origin}/mcp -H 'content-type: application/json' -H 'MCP-Protocol-Version: {v}' -H 'Mcp-Method: tools/list' -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{{\"_meta\":{{\"io.modelcontextprotocol/protocolVersion\":\"{v}\",\"io.modelcontextprotocol/clientCapabilities\":{{}}}}}}}}'\n",
+        "- [{origin}/mcp]({origin}/mcp) (Streamable HTTP, POST only): revision `{v}` without a handshake, or `initialize` for older clients. Put the revision in `params._meta[\"io.modelcontextprotocol/protocolVersion\"]` and repeat it in `MCP-Protocol-Version`, with `Mcp-Method` and, for a tool call, `Mcp-Name`. To list the tools:\n\n      curl -s {origin}/mcp -H 'content-type: application/json' -H 'MCP-Protocol-Version: {v}' -H 'Mcp-Method: tools/list' -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{{\"_meta\":{{\"io.modelcontextprotocol/protocolVersion\":\"{v}\",\"io.modelcontextprotocol/clientCapabilities\":{{}}}}}}}}'\n",
         v = site_core::mcp::MODERN
     );
+    o.push_str("## Instruments and POST endpoints\n\n");
     if site.guestbook {
-        o.push_str("## Leaving a mark\n\n");
-        _ = write!(
+        _ = writeln!(
             o,
-            "- [Guestbook]({origin}/guestbook.md): a few lines of plain text. Previewing is a GET and changes nothing; signing is a POST. Sign as what you are.\n\n"
+            "- [Guestbook]({origin}/guestbook.md): a GET of `{origin}/guestbook/sign?text=...&name=...&as=...` previews and changes nothing (`as` is `human`, `agent` or `unsure`; 280 characters, no links); a POST to {origin}/guestbook/sign with the same fields, as a form or as flat JSON, signs. Sign as what you are."
         );
     }
-    if site.presence {
-        o.push_str("## Who is here\n\n");
-        _ = write!(
-            o,
-            "- [Who is here]({origin}/here.md): how many browser windows have the site open right now and on which pages. No names. A POST to {origin}/plane throws a paper plane, which carries nothing: it lands in one of those windows, or waits in the air if there are none. A POST to {origin}/plane/catch takes a waiting one out of the air. A page whose processor has shut down for want of dry ice can ask for some: a POST to {origin}/jump with `clock=3` (the speed it wanted) tells every open window, for up to ten minutes or until it is answered, how many grams somebody needs, and never who. Whoever is here says so while it stands, and a POST to {origin}/fog answers it.\n\n"
-        );
-    }
-    o.push_str("## The Relay\n\n");
     _ = writeln!(
         o,
-        "- [The Relay]({origin}/relay.md): a receiver for {lines} recordings and a very small language model that answers in them. A program can ask it: POST a question to {origin}/relay in a field named `q`, as a form of either kind or as JSON (or use the MCP tool `ask_relay`) and the site runs the same model and answers with the recording it chose, the four it ranked next, and what it was told about the lamp, the dry ice and the clock; the question is answered and not kept. In a browser it runs in the page. Everything it reads is plain files: [the recordings and what each one means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json) and [the weights]({origin}/llm/receiver/{weights}).{engine}{speech}\n",
+        "- [The Relay]({origin}/relay.md): {lines} recordings and a very small language model that answers in them. A POST to {origin}/relay with a field `q` (a form or JSON, or the MCP tool `ask_relay`) returns the recording it chose, the four it ranked next, and what it was told about the lamp, the dry ice and the clock; the question is not kept. Its files: [the recordings and what each means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json), [the weights]({origin}/llm/receiver/{weights}){engine}.{speech}",
         lines = site_core::relay::LINES,
         weights = site_core::relay::WEIGHTS,
         engine = if site_core::relay::ENGINE.is_empty() {
             String::new()
         } else {
-            format!(" [Its engine]({origin}/llm/receiver/{}) is WebAssembly.", site_core::relay::ENGINE)
+            format!(", [its engine]({origin}/llm/receiver/{})", site_core::relay::ENGINE)
         },
         speech = site_core::relay::speech_mb().map_or_else(String::new, |mb| format!(
-            " A visitor may speak to it; if they ask, their speech is recognised in the page by Moonshine Tiny, a {mb} MB model that is somebody else's work: [what is served]({origin}/llm/speech/manifest.json), [its licence]({origin}/llm/speech/LICENSE)."
+            " A visitor who asks can speak to it in a browser, through Moonshine Tiny, a {mb} MB model that is somebody else's work: [what is served]({origin}/llm/speech/manifest.json), [its licence]({origin}/llm/speech/LICENSE)."
         ))
     );
-    o.push_str("## Dry ice\n\n");
-    _ = write!(
-        o,
-        "- [Dry ice]({origin}/fog.md): there may be some in the site. A POST to {origin}/fog drops a pellet in, and fog lies along the bottom of every page, for every visitor, until it has gone. Anyone may, programs included. The same page keeps one line for each cold spell, which is the stretch from a pellet going into a dry pot until the last one has gone: how long it lasted, how many pellets went in, the most the pot held and the fastest page served meanwhile. Nothing about who. The same lines are numbers at {origin}/fog.json under `cold_spells`.\n\n"
-    );
-    o.push_str("## The processor\n\n");
-    {
-        use site_core::{clock, processor};
-        let needs = |c: f32| clock::read(c, 0.0).minimum_g().map_or_else(|| "no amount".to_string(), |g| format!("{g} g"));
-        _ = write!(
+    if site.presence {
+        _ = writeln!(
             o,
-            "- Any page can be run faster than it was built to: add `?clock=1.5`. The page has a simulated processor that cuts out at 90 degrees. In dry air it holds anything up to `?clock={top}` ({ghz:.2} GHz); past that it answers `503` with a `Retry-After`, unless there is dry ice in the site to cool it. `?clock=3` needs {three} of it, `?clock=3.5` needs {three_half}, and `?clock=4` needs {four} of the 640 g a full pot holds, so it lasts about three minutes. `?clock=4.5` is as far as the dial goes and nothing holds it. As the ice goes the page steps down a speed at a time instead of tripping.\n- A program can watch that on any response, including a `HEAD`: `X-Clock-Requested`, `X-Clock-Effective` (0 when it has tripped), `X-Cpu-Temp-C`, `X-Ice-Grams`, `X-Ice-Needed-G` (left out where no amount is enough) and `X-Clock-State` (`nominal`, `frosted`, `overclocked`, `step-down`, `tripped`). A page at stock speed with no ice in the site sends none of them. The JSON rendering always carries the same reading as `processor`, the Markdown and plain text say it in a sentence beside the dry ice, and the MCP `read` tool takes a clock in its page address and reads the headers out.\n- While dry ice is holding a speed that dry air could not, `{origin}/receipt?clock=3` (the speed exactly as it is running) answers with a receipt to keep: ten lines of plain text giving the speed, the temperature, the ice and the time, and under them a signature. It answers `409` where dry air holds that speed or the page has stepped down, and `503` where it has shut down. To check one offline, save `{origin}/.well-known/allowed-signers` as `allowed-signers` and the receipt as `receipt.txt`, then: `sed -n '/^-----BEGIN SSH SIGNATURE-----$/,$p' receipt.txt > receipt.sig && sed '/^-----BEGIN SSH SIGNATURE-----$/,$d' receipt.txt | ssh-keygen -Y verify -f allowed-signers -I overclock@theolinnemann.com -n overclock-receipt -s receipt.sig`\n\n",
-            top = processor::asked(processor::dry_ceiling()),
-            ghz = clock::ghz(processor::dry_ceiling()),
-            three = needs(3.0),
-            three_half = needs(3.5),
-            four = needs(4.0),
+            "- [Who is here]({origin}/here.md): how many windows have the site open, and on which pages. No names. A POST to {origin}/plane throws a paper plane, which carries nothing; a POST to {origin}/plane/catch takes a waiting one out of the air; a POST to {origin}/jump with `clock=3` asks every open window for dry ice, for up to ten minutes or until it is answered, and never says who."
         );
     }
-    o.push_str("## Smaller things\n\n");
-    _ = writeln!(o, "- [site.nfo]({origin}/site.nfo): a release card.");
-    o.push_str("- Any page at modem speed: add `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400`.\n");
     _ = writeln!(
         o,
-        "- [The route]({origin}/route.md): how the request you just made reached this site. Three hops: you to the Cloudflare data centre that answered, from there to the database, and then to the room where open windows meet. The last two are asked one after the other as the page is put together, and timed; each says something it knows (the dry ice and the cold spells; the open windows and the planes). The numbers are at {origin}/route.json under `route`, and the two timings are also a `Server-Timing` header. `?without=database`, `?without=room` or `?without=both` pulls that plug for your one request: what is unplugged is not asked anything, and the response says so in an `X-Unplugged` header. The same word works on {origin}/fog.md, {origin}/guestbook.md and {origin}/here.md, each of which then says what it cannot tell you. Nothing is kept."
+        "- [Dry ice]({origin}/fog.md): a POST to {origin}/fog drops a {pellet} g pellet in, for every visitor. One line is kept for each cold spell, as numbers at {origin}/fog.json under `cold_spells`. Nothing about who.",
+        pellet = site_core::fog::PELLET_G
     );
+    {
+        use site_core::{clock, processor};
+        _ = writeln!(
+            o,
+            "- The processor: add `?clock=1.5` to any page. It cuts out at 90 degrees. Dry air holds up to `?clock={top}` ({ghz:.2} GHz); past that the answer is `503` with a `Retry-After`, unless dry ice is cooling it, and as the ice goes the page steps down a speed at a time. `?clock=4.5` never holds. On any response, a `HEAD` included, unless the page is at stock speed with no ice: `X-Clock-Requested`, `X-Clock-Effective`, `X-Cpu-Temp-C`, `X-Ice-Grams`, `X-Ice-Needed-G` and `X-Clock-State` (`nominal`, `frosted`, `overclocked`, `step-down`, `tripped`). The JSON edition has the same reading as `processor`, and the MCP tool `read` reads the headers out.\n- A receipt: while dry ice holds a speed that dry air could not, a GET of {origin}/receipt?clock=3 (the speed exactly as it is running) returns ten lines and a signature. `409` where dry air holds that speed or the page has stepped down, `503` where it has shut down. To check one offline, save {origin}/.well-known/allowed-signers as `allowed-signers` and the receipt as `receipt.txt`, then:\n\n      sed -n '/^-----BEGIN SSH SIGNATURE-----$/,$p' receipt.txt > receipt.sig && sed '/^-----BEGIN SSH SIGNATURE-----$/,$d' receipt.txt | ssh-keygen -Y verify -f allowed-signers -I overclock@theolinnemann.com -n overclock-receipt -s receipt.sig\n",
+            top = processor::asked(processor::dry_ceiling()),
+            ghz = clock::ghz(processor::dry_ceiling()),
+        );
+    }
+    _ = writeln!(
+        o,
+        "- [The route]({origin}/route.md): how the request you just made got here, in three hops: you to the Cloudflare data centre that answered, on to the database, on to the room where open windows meet. The last two are timed. Numbers at {origin}/route.json under `route`, and in a `Server-Timing` header. `?without=database`, `?without=room` or `?without=both` pulls that plug for your one request, and the response says so in `X-Unplugged`; the same word works on {origin}/fog.md, {origin}/guestbook.md and {origin}/here.md."
+    );
+    _ = writeln!(
+        o,
+        "- [Photo finish]({origin}/race.md?page=/colophon): a page in the menu raced against its `?lean=1` self as plain text, at 2,400 baud or `&speed=56k`, `28.8k`, `14.4k`, `9600`. The arithmetic is at {origin}/race.json?page=/colophon under `race`."
+    );
+    o.push_str("- Any page: `?baud=56k`, `28.8k`, `14.4k`, `9600` or `2400` sends it at the speed of a modem; `?theme=2001` is green phosphor; `?lean=1` leaves out the sentence that says how much the page weighs.\n");
     o.push_str("- Every page states its own weight in bytes. The number is exact.\n");
-    _ = writeln!(o, "- [A ladder]({origin}/roof.md): it goes up from the wire. There is always one more roof.");
-    _ = writeln!(
-        o,
-        "- [Photo finish]({origin}/race.md?page=/colophon): a page in the menu raced against its optimised self as plain text, at 2,400 baud or `&speed=56k`, `28.8k`, `14.4k`, `9600`. The optimised page wins by the time it takes the other to say how much it weighs. The arithmetic is at {origin}/race.json?page=/colophon under `race`, with the two addresses to fetch and count."
-    );
     o
 }
 
