@@ -485,7 +485,6 @@ export function receiveIce(next,at){
 }
 
 function start(host) {
-  const dark = matchMedia("(prefers-color-scheme: dark)");
   const green = document.documentElement.classList.contains("y2k");
   const lamp = document.querySelector(".lamp-line .lamp, .latch .lamp");
   const lit = lamp && lamp.classList.contains("on");
@@ -710,7 +709,7 @@ function start(host) {
   // Four rolling scales of noise bend two sheets of vapour in opposite
   // directions. Optical depth is independent of the page's colour scheme.
   function draw(amount,depth,fade) {
-    const rgba=picture.data,night=dark.matches||green;
+    const rgba=picture.data;
     const unit=Math.min(1.25,Math.max(.57,Math.min(w,h)/700));
     const xstep=w/cw/unit,ystep=h/ch/unit;
     const top=origin?origin[2]:1;
@@ -777,13 +776,13 @@ function start(host) {
     // paths through the banks and a short path for the silver lining.
     beam.fill(0); fill.fill(0);
     const soft=clamp(ystep/27),soft2=clamp(ystep/14);
-    const darkR=green?5:night?23:42, darkG=green?51:night?38:65, darkB=green?35:night?57:88;
+    const darkR=green?5:9, darkG=green?51:25, darkB=green?35:39;
     const r=green?164:247,g=green?255:249,bl=green?186:253;
     const gain=(.79+amount*.27)*fade;
     const xMargin=Math.max(19,margin);
     for(let i=0;i<cw;i++){
       const edge=ease((xMargin-Math.min(i,cw-1-i)*w/cw+24)/Math.min(72,xMargin+24));
-      veil[i]=gain*(night ? .255+edge*.74 : .32+edge*.67);
+      veil[i]=gain*(.255+edge*.74);
     }
     for(let j=first;j<ch;j++){
       for(let i=cw-1;i>=0;i--){
@@ -819,7 +818,7 @@ function start(host) {
       const size=small ? .62 : 1, theta=lastRock*.105;
       try {
         soap.updateAndDraw({
-          w,h,t,margin,noise,tray,delta:lastDelta,amount,depth,fade,small,green,dark:dark.matches,
+          w,h,t,margin,noise,tray,delta:lastDelta,amount,depth,fade,small,green,dark:true,
           still:reduce.matches||paused,px,py,wake,down,gust,surfaceY,
           buoy:{
             x:buoyX+Math.sin(theta)*41*size,
@@ -933,7 +932,7 @@ function start(host) {
   listen(soapBtn,"click",addSoap);
   listen(hold,"click",()=>{paused=!paused;if(paused)document.querySelector(".cool-scan")?.remove();hold.textContent=paused?"Resume fog":"Pause fog";prev=0;request();});
   listen(nozzle,"pointerenter",fan);listen(nozzle,"pointerdown",fan);
-  listen(dark,"change",request);listen(reduce,"change",()=>{prev=0;request();});
+  listen(reduce,"change",()=>{prev=0;request();});
   host.dataset.engine="canvas";
   frame(performance.now());
   if(!closed && !reduce.matches) engine().then(s=>{

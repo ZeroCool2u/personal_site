@@ -1,17 +1,12 @@
-/* Soundings. The page, skyline and river share one set of inks. */
-:root{color-scheme:light dark;
- --bg:#f2f7f5;--surface:#e2eeec;--ink:#102f43;--muted:#415966;--rule:#b1cbc9;
- --accent:#005f9f;--ok:#146146;--src:#17528e;--word:#70466c;
- --far:#b0d3d7;--middle:#6ca7af;--near:#28627b;--front:#10374f;--cloud:#c5e3e6;
- --sun:#ffdb72;--tide:#83c8cb;--pane:#ffea9f;--pennant:#c92b59;--plate:#074e79;
---serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
-@media (prefers-color-scheme:dark){:root{
- --bg:#10283d;--surface:#19374f;--ink:#eff8f5;--muted:#bdd2da;--rule:#416481;
+/* Blackwater. The water and the page meet at black, even on a light device. */
+:root{color-scheme:dark;
+ --bg:#000;--surface:#0e171e;--ink:#e5eeef;--muted:#a8bfc9;--rule:#425e6d;
  --accent:#77e5df;--ok:#94edb2;--src:#9bc8ff;--word:#ffc2dd;
- --far:#355977;--middle:#5286a2;--near:#081b33;--front:#07162a;--cloud:#254960;
- --sun:#ffefb9;--tide:#438a9c;--pane:#ffde80;--pennant:#ff6792;--plate:#0b6283}}
+ --far:#254762;--middle:#487e99;--near:#102740;--front:#071625;--cloud:#162d40;
+ --sun:#ffefb9;--tide:#317d91;--pane:#ffde80;--pennant:#ff6792;--plate:#0b6283;
+ --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.62 var(--sans)}
 .wrap{position:relative;z-index:1;--space:clamp(1.25rem,4vw,6rem);padding:1.25rem var(--space) 4rem}
 a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px}
@@ -91,7 +86,7 @@ hr{border:0;border-top:1px solid var(--rule);margin:2rem 0}
 .cell pre{border:0;padding:0;margin:0;background:none;white-space:pre-wrap;word-break:break-word;font:inherit}
 form{margin:0 0 1.25rem;padding:.9rem;background:var(--surface);border:1px solid var(--rule)}
 label{display:block;font:.8125rem/1.4 var(--mono);color:var(--muted);margin-bottom:.7rem}
-input[type=text],textarea,select{display:block;width:100%;margin-top:.25rem;padding:.5rem .6rem;font:1rem/1.4 var(--sans);color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:3px}
+input[type=text],textarea,select{display:block;width:100%;margin-top:.25rem;padding:.5rem .6rem;font:1rem/1.4 var(--sans);color:var(--ink);background:var(--bg);border:1px solid var(--muted);border-radius:3px}
 button{font:.875rem/1 var(--mono);padding:.65rem 1rem;color:var(--bg);background:var(--ink);border:0;border-radius:3px;cursor:pointer}
 button:hover{background:var(--accent)}
 .links{list-style:none;padding:0}
@@ -134,8 +129,7 @@ img[src^="/static/badges/"]{display:inline;width:88px;height:31px;vertical-align
 
 /* A still bank remains behind the paper until the canvas has actually painted.
    No backdrop filters, fixed descendants of transforms, masks or giant surfaces. */
-:root{--mist:102,145,165;--crest:152,186,192}
-@media(prefers-color-scheme:dark){:root{--mist:136,184,202;--crest:188,206,211}}
+:root{--mist:106,163,185;--crest:172,200,207}
 .y2k{--mist:45,179,112;--crest:91,220,120}
 .fog{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .fog i{position:absolute;left:0;bottom:0;width:100%;height:23vh;height:calc(13vh + 25vh * var(--fog));
@@ -457,22 +451,13 @@ main>h1:first-child,.greeting h1{margin-top:1.12rem}
 .flyway+h2,.flyway+.site-foot{margin-top:0;border-top:0}
 .flyway+.site-foot{padding-top:1rem}
 .flyway {
-  --air:var(--far); --sky:#fcf4cc; --water:var(--tide); --sun:#fff7d5;
-  --ridge:var(--middle); --haze:var(--cloud); --brick:var(--near); --roof:var(--front);
-  --rivets:#d6975b; --cord:#243943; --feather:#16354b; --bib:#fff9e8;
-  --wing:#3e6977; --light:#ffda78; --glint:#f9edd4; --shadow:#614036;
-  --outline:#fbf6e3; --beam:#ffe198;
-  margin:1.8rem 0 0;position:relative;isolation:isolate;container-type:inline-size;color:var(--ink);
-  font:.78rem/1.3 var(--mono);font-variant-numeric:tabular-nums;
-}
-@media(prefers-color-scheme:dark){
- .flyway{
-  --air:var(--front); --sky:var(--middle); --water:var(--far); --sun:#ffebba;
+  --air:var(--bg); --sky:#315675; --water:var(--far); --sun:#ffebba;
   --ridge:var(--far); --haze:var(--near); --brick:var(--bg); --roof:var(--front);
   --rivets:#8ea3ac; --cord:#f2d4a9; --feather:#0d202d; --bib:#fae8ca;
   --wing:#45637e; --light:#ffc572; --glint:#edb08a; --shadow:#362b3b;
   --outline:#efcfaa; --beam:#fcd39b;
- }
+  margin:1.8rem 0 0;position:relative;isolation:isolate;container-type:inline-size;color:var(--ink);
+  font:.78rem/1.3 var(--mono);font-variant-numeric:tabular-nums;
 }
 .y2k .flyway {
  --air:#022012;--sky:#136430;--water:#06311c;--sun:#edff95;--haze:#39994c;
@@ -484,9 +469,7 @@ main>h1:first-child,.greeting h1{margin-top:1.12rem}
  display:block;width:100%;height:108px;overflow:hidden;pointer-events:none;
  border-radius:3px;background:linear-gradient(to bottom,var(--air),var(--sky));
 }
-.fw-sky .fw-night,.y2k .fw-sky .fw-day{display:none}
-@media(prefers-color-scheme:dark){.fw-sky .fw-day{display:none}.fw-sky .fw-night{display:inline}}
-.y2k .fw-sky .fw-night{display:inline}
+.fw-sky .fw-day{display:none}
 .fw-sky .fw-red {--top:#fff3ee;--back:#ff8a98;--front:#df2754;--fold:#930e45;--edge:#51102d}
 .fw-sky .fw-post {--top:#fffdee;--back:#80e3da;--front:#1aabae;--fold:#10687b;--edge:#101c37}
 .fw-sky .fw-old {--top:#fff1f6;--back:#e4aebe;--front:#b5517e;--fold:#812345;--edge:#441a33}
@@ -548,7 +531,7 @@ main>h1:first-child,.greeting h1{margin-top:1.12rem}
 .modem{margin:.75rem 0 0;padding:.4rem .75rem;border:1px solid var(--rule);font:.75rem/1.5 var(--mono);color:var(--muted)}
 
 @media (max-width:30rem){.wrap{padding:1rem 1rem 3rem}}
-@media print{.bench,.site-nav,.site-foot,.draft,.skip,.fog{display:none}body{background:#fff;color:#000}}
+@media print{html{background:#fff}.bench,.site-nav,.site-foot,.draft,.skip,.fog{display:none}body{background:#fff;color:#000}}
 
 /* The 2001 edition: add ?theme=2001 to any address. */
 .y2k{--bg:#010a03;--surface:#04180a;--rule:#0c5c2c;--ink:#b6ffc0;--muted:#55c777;--accent:#e6ff4a;--ok:#39ff14;--src:#8dffbf;--word:#ffe14a;color-scheme:dark}
@@ -797,14 +780,11 @@ main>h1:first-child,.greeting h1{margin-top:1.12rem}
 
 /* From the ladder, a view across the water. Its windows share the bit. */
 .quay{display:none;pointer-events:none}
-.greeting .twilight{display:none}
-@media(prefers-color-scheme:dark){.greeting .twilight{display:inline}}
 .greeting:has(+.prose .lamp.unknown) .sleeping{fill:var(--middle)}
 .greeting:has(+.prose .lampette .lamp.on){--pane:#ffdf51}
 .greeting:has(+.prose .lampette .lamp:not(.on,.unknown)){--pane:var(--middle)}
 .y2k{--tide:#097730;--sun:#edff95;--pane:#8dffbf;--far:#0b4724;--middle:#168646;
  --near:#0a3117;--front:#042912;--cloud:#0b4724;--plate:#155231;--pennant:#e6ff4a}
-.y2k .greeting .twilight{display:inline}
 .bench-brand>span>a{font-weight:700;color:var(--ink)}
 .site-nav .draft{margin-left:auto}
 .site-nav a:hover,.move.quiet:hover{color:var(--accent);border-color:currentColor}
@@ -823,7 +803,7 @@ main :where(h1,h2){text-wrap:balance}
  .quay{display:block;grid-area:1/2;overflow:visible;width:100%;max-width:6.4rem;align-self:center;justify-self:center}
  .quay>g{display:none}
  .quay>.tender{display:inline}
- @media(prefers-color-scheme:dark){.quay>.tender{--near:var(--middle);--cloud:var(--middle)}}
+ .quay>.tender{--near:var(--middle);--cloud:var(--middle)}
 }
 @media screen and (min-width:48rem){
  .bench{align-items:center}
@@ -921,8 +901,8 @@ main :where(h1,h2){text-wrap:balance}
 }
 
 /* Switchboard. Slotted rails and the enamel blue of the quay. */
-:root{--sb-body:#1c4357;--sb-rim:#49758a;--sb-glass:#0a2334;--sb-line:#356175;
- --sb-type:#effbf9;--sb-note:#bed9dc;--sb-light:#79f3de;--sb-brass:#ffdb82;--sb-trip:#ff84a1}
+:root{--sb-body:#102431;--sb-rim:#4c788b;--sb-glass:#02090e;--sb-line:#2f5567;
+ --sb-type:#e4f2f1;--sb-note:#b6cfd5;--sb-light:#79f3de;--sb-brass:#ffdb82;--sb-trip:#ff84a1}
 .y2k{--sb-body:#0a2915;--sb-rim:#389d56;--sb-glass:#011109;--sb-line:#1d6335;
  --sb-type:#ddffe2;--sb-note:#96ffb1;--sb-light:#61ff8e;--sb-brass:#e6ff4a;--sb-trip:#fff}
 :is(.sb-bay,.lamp-line:not(.pg),.fog-line){
@@ -1180,4 +1160,12 @@ main>.prose:has(>.sb-watch)>form.act{
  .sb-term{border-color:CanvasText;background:CanvasText}
  .sb-leg:is([data-state=silent],[data-state=unplugged]) .sb-term{background:Canvas}
  .sb-strip{background:repeating-linear-gradient(116deg,CanvasText 0 3px,transparent 3px 6px)}
+}
+
+/* Keep the paper edition legible when the printer drops backgrounds. */
+@media print{
+ :root:not(.y2k){color-scheme:light;--bg:#fff;--surface:#f2f7f5;--ink:#000;--muted:#304955;--rule:#607681;
+  --accent:#005f87;--ok:#145439;--src:#17528e;--word:#70466c;
+  --sb-body:#fff;--sb-glass:#fff;--sb-type:#000;--sb-note:#304955;--sb-light:#005b60;--sb-brass:#714309;--sb-trip:#991838}
+ :root:not(.y2k) :is(.sb-rail i,.prose .move,.prose button,.hits b){background:#fff!important;color:#000!important;box-shadow:none}
 }

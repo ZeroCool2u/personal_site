@@ -11,11 +11,11 @@
 .case{
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:28px 56px 1fr;
   height:202px;gap:10px;padding:11px 17px 17px;
-  border:1px solid #182c25;border-radius:18px;
+  border:1px solid #477168;border-radius:18px;
   background:
     repeating-linear-gradient(97deg,#ffffff03 0 1px,#0e211e05 1px 3px),
-    radial-gradient(ellipse at 15% 0%,#527369,transparent 85%),
-    linear-gradient(164deg,#304f46,#1a332f);
+    radial-gradient(ellipse at 15% 0%,#40665b,transparent 85%),
+    linear-gradient(164deg,#26443b,#102721);
   box-shadow:inset 0 2px 1px #c0d8c577,inset 0 -3px 1px #10211da1,0 3px 0 #10251f,
     0 6px 5px #17211d22,0 12px 24px -13px #04191466;
 }
@@ -38,10 +38,10 @@ button{font-weight:650;font-size:15px;cursor:pointer;touch-action:manipulation;g
 button:hover{filter:brightness(1.07)}
 button:active{transform:translateY(1px);box-shadow:inset 0 2px 3px #060c0a42}
 button:disabled{opacity:.55;cursor:default}
-input{flex:1 1 12em;width:100%;height:46px;padding:0 13px;color:#102921;
-  font:400 16px/1.25 system-ui,sans-serif;background:#faf7eb;caret-color:#0f736f;
-  box-shadow:inset 0 2px 4px #15181335,inset 0 0 0 1px #12271a66}
-input::placeholder{color:#586259;opacity:1}
+input{flex:1 1 12em;width:100%;height:46px;padding:0 13px;color:#ecfff3;
+  font:400 16px/1.25 system-ui,sans-serif;background:#061512;caret-color:#91efdf;
+  box-shadow:inset 0 0 0 1px #79a595,inset 0 2px 4px #0009}
+input::placeholder{color:#afcbbf;opacity:1}
 .send,.accept,[data-state=listening] .speak{background:linear-gradient(#9ff5ed,#62d6ce);color:#092c33;
   box-shadow:inset 0 1px #dcfffa,0 2px #227772,0 3px 4px #0b181c85}
 .send{min-width:102px}

@@ -23,6 +23,9 @@ pub fn escape(s: &str) -> String {
     o
 }
 
+const BLACK_BAR: &str = r##"<meta name="theme-color" content="#000000">"##;
+const GREEN_BAR: &str = r##"<meta name="theme-color" content="#010a03">"##;
+
 pub const STYLE: &str = include_str!("style.css");
 
 /// Where the stylesheet lives. The name carries a hash of its contents, so it can be cached
@@ -96,7 +99,7 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     o.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     _ = writeln!(o, "<title>{}</title>", escape(title));
     _ = writeln!(o, "<meta name=\"description\" content=\"{}\">", escape(description));
-    o.push_str("<meta name=\"color-scheme\" content=\"light dark\">\n");
+    _ = writeln!(o, "<meta name=\"color-scheme\" content=\"dark\">\n{BLACK_BAR}");
     if SITE.draft {
         o.push_str("<meta name=\"robots\" content=\"noindex, nofollow\">\n");
     }
@@ -373,8 +376,8 @@ pub fn plain_page(title: &str, description: &str, path: &str, body_html: &str, c
     o
 }
 
-/// The 2001 edition: the same page in green phosphor. It is a class on `<html>` and nothing
-/// else, so it costs no script and stores nothing. To carry the choice from page to page,
+/// A class on `<html>` and a matching browser bar give the page green phosphor.
+/// No script or storage. To carry the choice from page to page,
 /// every link that stays on the site is given the same `?theme=2001`.
 #[must_use]
 pub fn year_2001(page: &str, back: &str) -> String {
@@ -384,6 +387,11 @@ pub fn year_2001(page: &str, back: &str) -> String {
     out.push_str(&page[..at]);
     out.push_str("<html lang=\"en\" class=\"y2k\">");
     let mut rest = &page[at + OPEN.len()..];
+    if let Some((head, after)) = rest.split_once(BLACK_BAR) {
+        out.push_str(head);
+        out.push_str(GREEN_BAR);
+        rest = after;
+    }
     while let Some(i) = rest.find("href=\"/") {
         let start = i + 6;
         out.push_str(&rest[..start]);
@@ -574,6 +582,18 @@ mod tests {
         let h = year_2001(&page(world::entrance(), &context), "/");
         assert!(h.contains(r#"href="/receipt?clock=3.5""#));
         assert!(h.contains(r#"href="/?clock=4.0&amp;theme=2001""#));
+    }
+
+    #[test]
+    fn the_sky_and_browser_bar_agree_without_a_device_preference() {
+        let normal = page(world::entrance(), &ctx());
+        let green = year_2001(&normal, "/");
+        for (doc, bar) in [(&normal, BLACK_BAR), (&green, GREEN_BAR)] {
+            assert!(doc.contains(r#"<meta name="color-scheme" content="dark">"#));
+            assert!(doc.contains(bar));
+            assert_eq!(doc.matches(r#"name="theme-color""#).count(), 1);
+        }
+        assert!(!STYLE.contains("prefers-color-scheme"));
     }
 
     #[test]
