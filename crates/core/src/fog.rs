@@ -224,7 +224,7 @@ pub fn json(pool: &Pool, origin: &str) -> Value {
 }
 
 /// Why it behaves the way it does, in plain words.
-pub const HOW: &str = "Here a pellet starts at 10 grams and lasts 20 minutes. In this model the radius of a sphere shrinks steadily. Its remaining mass falls with the cube of its radius, so half the ice is gone just over four minutes in. Dry ice turns directly into gas. What you see in real fog is water condensing in the cold air. Here the air spills off the page and a little buoy rides the surface. The lamp at the top of the page powers its lantern.";
+pub const HOW: &str = "Here a pellet starts at 10 grams and lasts 20 minutes. In this model the radius of a sphere shrinks steadily. Its remaining mass falls with the cube of its radius, so half the ice is gone just over four minutes in. Dry ice turns directly into gas. What you see in real fog is water condensing in the cold air. Here the air spills off the page and a little buoy rides the surface. The one-bit lamp powers its lantern.";
 
 #[cfg(test)]
 mod tests {

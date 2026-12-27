@@ -119,9 +119,17 @@ pub async fn book(v: &Visit, env: &Env) -> Result<Response> {
     let now = state::now_ms();
     let mut doc = Doc::new("Guestbook", "/guestbook");
     doc.description = "Sign it. People and programs are both welcome.".into();
-    doc = doc.para("Sign it. People and programs are both welcome. Everything below the form was written by visitors.");
+    doc = doc.para("Sign it. People and programs are both welcome. The entries below were written by visitors.");
     let (to, button, fields) = form("", "", "");
     doc = doc.ask(to, button, fields);
+    // A browser's form previews and then signs. A reader of the other editions is shown only
+    // the preview's address, so it is told how the signing itself is sent.
+    if v.format != Format::Html {
+        doc = doc.para(format!(
+            "To sign, send a POST to {}/guestbook/sign with the same fields, as a form or as a flat JSON object.",
+            v.ctx.origin
+        ));
+    }
     if rows.is_empty() {
         doc = doc.para(if before.is_some() {
             "There is nothing older than that."

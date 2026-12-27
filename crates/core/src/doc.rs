@@ -141,7 +141,8 @@ fn href(to: &str, format: Format, ctx: &Ctx) -> String {
         Some((p, q)) => (p, Some(q)),
         None => (to, None),
     };
-    let is_file = path.rsplit('/').next().is_some_and(|last| last.contains('.'));
+    // A file has an extension, or lives under `/.well-known/`, where names have none.
+    let is_file = path.starts_with("/.well-known/") || path.rsplit('/').next().is_some_and(|last| last.contains('.'));
     // In HTML a link to this site is relative to it, as the navigation's links are: a browser
     // knows where it is, and only a link that leaves the site is marked as leaving.
     if format == Format::Html {
@@ -409,9 +410,10 @@ impl Doc {
                 Block::Action { label, to, fields } => {
                     _ = write!(
                         o,
-                        "{label}, with a POST. Reading this page has sent nothing.\n\n```\ncurl -X POST {}{to} -d '{}'\n```\n\nA reader that cannot send a POST can still pass this page's address on: it opens the same draft in a person's browser, with a button.\n\n",
+                        "{label}, with a POST. Reading this page has sent nothing.\n\n```\ncurl -X POST {}{to} -d '{}'\n```\n\nA reader that cannot send a POST can pass {} to a person's browser, where there is a button.\n\n",
                         ctx.origin,
-                        form_body(fields)
+                        form_body(fields),
+                        ctx.url(&self.path, Format::Html)
                     );
                 }
                 Block::Acts(acts) => {
@@ -462,9 +464,10 @@ impl Doc {
                 Block::Action { label, to, fields } => {
                     _ = write!(
                         o,
-                        "{label}, with a POST. Reading this page has sent nothing.\n\n    curl -X POST {}{to} -d '{}'\n\nA reader that cannot send a POST can still pass this page's address on:\nit opens the same draft in a person's browser, with a button.\n\n",
+                        "{label}, with a POST. Reading this page has sent nothing.\n\n    curl -X POST {}{to} -d '{}'\n\nA reader that cannot send a POST can pass\n{}\nto a person's browser, where there is a button.\n\n",
                         ctx.origin,
-                        form_body(fields)
+                        form_body(fields),
+                        ctx.url(&self.path, Format::Html)
                     );
                 }
                 Block::Acts(acts) => {
@@ -612,6 +615,10 @@ mod tests {
         assert_eq!(href("/route?without=room", Format::Html, &c), "/route?without=room");
         assert_eq!(href("/", Format::Html, &c), "/");
         assert_eq!(href("/theo.sqlite", Format::Markdown, &c), "https://example.test/theo.sqlite");
+        // A file under `/.well-known/` has no extension and is still a file: it comes in one edition.
+        for format in [Format::Markdown, Format::Text, Format::Json] {
+            assert_eq!(href("/.well-known/allowed-signers", format, &c), "https://example.test/.well-known/allowed-signers");
+        }
         assert_eq!(href("/study-hall/wall?before=9", Format::Text, &c), "https://example.test/study-hall/wall?before=9&format=txt");
         assert_eq!(href("https://news.ycombinator.com/", Format::Json, &c), "https://news.ycombinator.com/");
     }
@@ -629,6 +636,10 @@ mod tests {
             let out = d.render(f, &ctx());
             assert!(out.contains("curl -X POST https://example.test/guestbook/sign -d 'as=agent&text=a+b%26c'"), "{out}");
             assert!(!out.contains("](https://example.test/guestbook/sign?"), "no link may publish");
+            // A reader that cannot send a POST is given the address a browser opens, by name,
+            // and nothing in the sentence depends on the site being a draft.
+            assert!(out.contains("https://example.test/guestbook/sign") && out.contains("where there is a button"), "{out}");
+            assert!(!out.contains("draft in a person's browser"), "{out}");
         }
         assert_eq!(d.json(&ctx())["blocks"][0]["method"], "POST");
     }

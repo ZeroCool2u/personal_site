@@ -145,7 +145,7 @@ fn not_found(v: &Visit) -> Result<Response> {
     let doc = Doc::new("Not found", v.path.clone())
         .para(format!("There is nothing at {}. These are here:", v.path))
         .links(links)
-        .links(vec![Link::new("Search", "/search?q=", "an empty search lists everything")]);
+        .links(vec![Link::new("Search", "/search?q=", "an empty search lists every page in the menu")]);
     respond_doc(&doc, 404, v)
 }
 
@@ -171,6 +171,10 @@ fn all(v: &Visit) -> Result<Response> {
         Link::new("The route", "/route", "how the request you just made reached this site, measured"),
         Link::new("Photo finish", "/race", "a page raced against its optimised self at the speed of a modem"),
         Link::new("A ladder", "/roof", "it goes up"),
+        Link::new("Dry ice", "/fog", "how much is in the site, and the record of cold spells"),
+        Link::new("Who is here", "/here", "open windows, paper planes, and calls for dry ice"),
+        // An address that answers a POST and nothing else has no other format to be linked in.
+        Link::new("MCP", format!("{}/mcp", v.ctx.origin), "the same pages as tools, over the Model Context Protocol (POST only)"),
         Link::new("theo.sqlite", "/theo.sqlite", "the whole site as one SQLite file, to keep"),
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
         Link::new("llms.txt", "/llms.txt", "a short map for programs"),

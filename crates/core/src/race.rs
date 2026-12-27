@@ -129,7 +129,7 @@ pub fn doc(r: &Race) -> Doc {
     doc.description = "A page raced against its optimised self at the speed of a modem.".into();
     doc = doc
         .para(format!(
-            "Two copies of {} race here as plain text at {}, which carried {} bytes a second. One is the page as it is. The other is the same page optimised, by the link at the foot of every page.",
+            "Two copies of {} race here as plain text at {}, which carried {} bytes a second. One is the page as it is. The other is the same page optimised: add `?lean=1` to its address, or use the link at the foot of its HTML and Markdown editions.",
             name(r),
             speed(r.baud),
             r.rate()
