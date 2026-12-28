@@ -2,15 +2,15 @@ import {createTalkController} from './talk_controller.js';
 import {pageState} from './page.js';
 
 const body=`
-<section class="case" aria-label="Talk to the Relay">
+<section class="case" aria-label="Speak into the Void">
   <header>
-    <strong><svg viewBox="0 0 34 22" width="28" height="20" aria-hidden="true">
-      <path fill="none" stroke="currentColor" stroke-width="3" d="M0 12H5L9 3L14 19L19 3L24 19L29 10H34"/>
-    </svg>RELAY</strong>
-    <i></i><a class="full" href="/relay">Full receiver <span aria-hidden="true">→</span></a>
+    <h2><svg viewBox="0 0 34 22" width="28" height="20" aria-hidden="true">
+      <circle cx="22" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="3"/><path fill="currentColor" d="M0 9h4v4H0zm6-5h3v14H6zm5 6h10v2H11z"/>
+    </svg>Speak into the Void</h2>
+    <i></i><a class="full" href="/void">Open dial <span aria-hidden="true">→</span></a>
   </header>
   <form>
-    <label class="sr" for="question">Ask the Relay</label>
+    <label class="sr" for="question">Message to the Void</label>
     <input id="question" type="text" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" maxlength="200"
       placeholder="Is anybody there?" enterkeyhint="send" aria-describedby="hint">
     <button type="button" class="speak" aria-describedby="hint">
@@ -74,7 +74,7 @@ function connect(root,fragment,readState,speechConfig){
   const mark=$('.meter i');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   // Carry the site's own link (including clock and edition), never a query.
-  const link=document.querySelector('.site-nav a[href="/relay"],.site-nav a[href^="/relay?"]');
+  const link=document.querySelector('.site-nav a[href="/void"],.site-nav a[href^="/void?"]');
   if(link)$('.full').href=link.href;
   let oldLine, oldState, ctrl, ui, presets;
   // Only our own microphone gives us levels. Never request a second
@@ -101,7 +101,7 @@ function connect(root,fragment,readState,speechConfig){
     $('form').hidden=$('.tube').hidden=asking;
     if(asking){
       panel.dataset.state='asking';
-      write($('#route'),offer?.heading||'Speak to the Relay');
+      write($('#route'),offer?.heading||'Speak into the Void');
       write($('#notice'),note);
       accept.hidden=state!=='ready';
       $('.browser').hidden=state!=='ready'||!offer?.canSwitch;
@@ -123,7 +123,7 @@ function connect(root,fragment,readState,speechConfig){
         $('.caption').scrollTop=0;
       }
       if(!playing || reduced.matches)mark.hidden=true;
-      const caption=mic?note:line?.meaning||note||'Ask a question. The Relay has 121 answers.';
+      const caption=mic?note:line?.meaning||note||'Will the Void speak back?';
       const info=mic?'Type to cancel.':line?
         [note,ui.channel(line.id)+(item.repeat?' · heard before':''),ui.score(v.ranked,v.rankIndex)+ui.outside(v.unknown)].filter(Boolean).join(' · ')
         :busy?'Using the local model.':note?'':'Typing stays here. Replies play aloud.';

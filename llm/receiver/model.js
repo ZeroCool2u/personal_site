@@ -5,7 +5,7 @@
 const MAX = 64;
 const V = 512;
 
-function check(ok, msg = 'Invalid Relay TLM3 input') {
+function check(ok, msg = 'Invalid TLM3 input') {
   if (!ok) throw Error(msg);
 }
 
@@ -61,7 +61,7 @@ export async function createWasmEngine(wasmBytes, modelBytes, { boundedBracketRe
   new Uint8Array(ex.memory.buffer, ptr, raw.length).set(raw);
   const rc = ex.load_tlm3(ptr, raw.length);
   ex.dealloc(ptr, raw.length);
-  check(rc === 0, 'Invalid Relay TLM3 weight file');
+  check(rc === 0, 'Invalid TLM3 weight file');
 
   const info = {
     d: ex.model_info(0),

@@ -86,6 +86,10 @@ pub fn hear(text: &str) -> Option<Said> {
 #[must_use]
 pub fn page_for(path: &str) -> Option<String> {
     let path = path.split(['?', '#']).next().unwrap_or("");
+    // A bookmark in either spelling puts the reader in the same room.
+    if matches!(path.trim_end_matches('/'), "/relay" | "/void" | "/relay.html" | "/void.html") {
+        return Some("/void".to_string());
+    }
     // The roofs have no end, so they are one place: whoever is on any roof is on the roofs.
     if crate::roof::parse(path).is_some() {
         return Some("/roof".to_string());

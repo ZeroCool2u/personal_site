@@ -99,7 +99,7 @@ fn robots(origin: &str) -> String {
          # Reading never changes anything. A few things do, and each is a POST: signing the\n\
          # guestbook, dropping dry ice into the site, throwing or catching a paper plane,\n\
          # asking the open windows for dry ice, and what can be done on the roofs. Asking the\n\
-         # Relay a question is a POST as well, and changes nothing.\n\
+         # Void a question is a POST as well, and changes nothing.\n\
          \n\
          {rules}\
          \n\
@@ -147,7 +147,7 @@ fn llms(origin: &str) -> String {
     }
     _ = writeln!(
         o,
-        "- [The Relay]({origin}/relay.md): {lines} recordings and a very small language model that answers in them. A POST to {origin}/relay with a field `q` (a form or JSON, or the MCP tool `ask_relay`) returns the recording it chose, the four it ranked next, and what it was told about the lamp, the dry ice and the clock; the question is not kept. Its files: [the recordings and what each means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json), [the weights]({origin}/llm/receiver/{weights}){engine}.{speech}",
+        "- [Speak into the Void]({origin}/void.md) chooses from {lines} recordings. POST a form or JSON with field `q` to {origin}/void or call the MCP tool `speak_into_the_void` with `question`. The reply includes the recording, the next four choices and the lamp, fog, soap and clock readings. A JSON POST response puts those under `void`. The question is not kept. Its files: [the recordings and what each means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json), [the weights]({origin}/llm/receiver/{weights}){engine}.{speech}",
         lines = site_core::relay::LINES,
         weights = site_core::relay::WEIGHTS,
         engine = if site_core::relay::ENGINE.is_empty() {

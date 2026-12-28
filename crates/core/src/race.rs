@@ -79,7 +79,11 @@ impl Race {
 pub fn named(asked: &str) -> String {
     let asked = asked.trim().trim_matches('/');
     let bare = [".md", ".txt", ".json", ".html", ".src"].iter().find_map(|suffix| asked.strip_suffix(suffix)).unwrap_or(asked);
-    if bare.is_empty() || bare == "index" { "/".to_string() } else { format!("/{bare}") }
+    match bare {
+        "" | "index" => "/".to_string(),
+        "relay" => "/void".to_string(),
+        _ => format!("/{bare}"),
+    }
 }
 
 /// 31467 as "31.467".

@@ -7,8 +7,8 @@ for(const host of document.querySelectorAll('[data-relay]')) {
     else await (await import('./relay.js')).mountRelay(host);
   } catch {
     const link=document.createElement('a');
-    link.href=home?'/relay':location.href;
+    link.href=home?'/void':location.href;
     link.textContent=home?'Open the full receiver':'Reload the receiver';
-    (host.shadowRoot||host).replaceChildren('The Relay could not load. ',link);
+    (host.shadowRoot||host).replaceChildren('Speak into the Void could not load. ',link);
   }
 }

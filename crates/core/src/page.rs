@@ -156,6 +156,9 @@ pub fn markdown(page: &'static Page, ctx: &Ctx) -> String {
     let f = Format::Markdown;
     let mut o = String::with_capacity(page.markdown.len() + 2048);
     _ = write!(o, "# {}\n\n", page.title);
+    if page.id == crate::relay::PAGE {
+        _ = write!(o, "{}\n\n", page.summary);
+    }
     if let Some(note) = draft_notice() {
         _ = write!(o, "*{note}*\n\n");
     }
@@ -178,6 +181,9 @@ pub fn text(page: &'static Page, ctx: &Ctx) -> String {
     let mut o = String::with_capacity(page.text.len() + 2048);
     let rule = "=".repeat(60);
     _ = write!(o, "{}\n{rule}\n\n", page.title.to_uppercase());
+    if page.id == crate::relay::PAGE {
+        _ = write!(o, "{}\n\n", page.summary);
+    }
     if let Some(note) = draft_notice() {
         _ = write!(o, "[{note}]\n\n");
     }
@@ -217,6 +223,16 @@ pub fn text(page: &'static Page, ctx: &Ctx) -> String {
 pub fn json(page: &'static Page, ctx: &Ctx) -> Value {
     let f = Format::Json;
     let path = page.path();
+    // Replace the receiver inside the Markdown string before JSON escaping.
+    let mut markdown = absolutise(page.markdown, "](", ')', ctx, f);
+    if markdown.contains(crate::relay::MARKER) {
+        let guide = if page.id == world::ENTRANCE {
+            crate::relay::says_home(&ctx.origin, &ctx.url(crate::relay::PATH, f), true)
+        } else {
+            crate::relay::says(&ctx.origin, true)
+        };
+        markdown = markdown.replacen(crate::relay::MARKER, &guide, 1);
+    }
     // The processor: the reading the instrument draws. A program is told it is there at all.
     let cpu = crate::clock::read(ctx.clock, ctx.fog.grams());
     let processor = crate::processor::json(cpu);
@@ -235,7 +251,7 @@ pub fn json(page: &'static Page, ctx: &Ctx) -> Value {
             "json": ctx.here(&path, Format::Json),
             "source": format!("{}{}.src", ctx.origin, if page.id == world::ENTRANCE { "/index".to_string() } else { path.clone() }),
         },
-        "markdown": absolutise(page.markdown, "](", ')', ctx, f),
+        "markdown": markdown,
         "checks": page.checks.iter().map(|c| json!({ "claim": c.claim, "run": command(c.run, ctx), "expect": c.expect })).collect::<Vec<_>>(),
         "elsewhere": world::listed().filter(|p| p.id != page.id).map(|to| json!({
             "id": to.id, "title": to.title, "summary": to.summary, "url": ctx.url(&to.path(), f),

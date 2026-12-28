@@ -8,8 +8,8 @@ const panel=`
   <header>
     <div class="brand">
       <svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true">
-        <path stroke="currentColor" fill="none" stroke-width="2.8" d="M0 12H5L9 3L14 19L19 3L24 19L29 10H34"/>
-      </svg>RELAY
+        <circle cx="22" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="3"/><path fill="currentColor" d="M0 9h4v4H0zm6-5h3v14H6zm5 6h10v2H11z"/>
+      </svg>THE VOID
     </div>
     <div class="vents"></div><span class="dial-count" hidden></span>
   </header>
@@ -35,7 +35,7 @@ const panel=`
     <button class="play"><i></i><span>Play</span></button>
   </div>
   <form>
-    <label class="sr" for="signal">Message to the receiver</label>
+    <label class="sr" for="signal">Message to the Void</label>
     <input id="signal" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Is anybody there?" enterkeyhint="send">
     <button class="send" type="submit" title="Send and hear the reply">Send <span aria-hidden="true">→</span></button>
   </form>
@@ -368,7 +368,7 @@ export async function mountRelay(host,{readState=()=>pageState(host)}={}){
   window.addEventListener('pagehide',()=>{++job;busy(false);stop();},{signal:events.signal});
   $('details').ontoggle=()=>{if(!lineUp.childNodes.length) describe(readState());};
   tune(channel);
-  say('Ask a question. The Relay has 121 answers.');
+  say('Ask a question or tune through '+n+' recordings.');
   describe(readState());
   return ()=>{++job;events.abort();speaker.close();root.replaceChildren();};
 }

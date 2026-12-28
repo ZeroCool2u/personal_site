@@ -302,9 +302,9 @@ pub static TOOLS: &[Tool] = &[
         op: |_| Ok(get("/guestbook")),
     },
     Tool {
-        name: "ask_relay",
-        title: "Ask the Relay",
-        description: "Asks the very small language model on this site a question. It answers by choosing one of its recorded lines, and this returns the line's meaning, the four it ranked next, and the address of the recording. It is the same model a browser runs, so the answers are terse and often oblique. The lamp, the dry ice in the site and the clock are part of what it is told. The question is answered and not kept. Changes nothing.",
+        name: "speak_into_the_void",
+        title: crate::relay::TITLE,
+        description: "Will the Void speak back? Asks the very small language model on this site a question. It answers by choosing one of its recorded lines, and this returns the line's meaning, the four it ranked next, and the address of the recording. It is the same model a browser runs, so the answers are terse and often oblique. The lamp, the dry ice in the site and the clock are part of what it is told. The question is answered and not kept. Changes nothing.",
         read_only: true,
         schema: || {
             json!({ "type": "object", "properties": {
@@ -316,7 +316,7 @@ pub static TOOLS: &[Tool] = &[
         op: |a| {
             Ok(Op {
                 post: true,
-                path: "/relay".into(),
+                path: crate::relay::PATH.into(),
                 fields: vec![
                     ("q".into(), a.get("question").and_then(Value::as_str).unwrap_or("").into()),
                     ("h".into(), arg(a, "history").into()),
@@ -369,6 +369,8 @@ pub static TOOLS: &[Tool] = &[
 
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static Tool> {
+    // Existing clients may still call the former name. Only advertise one tool.
+    let name = if name == "ask_relay" { "speak_into_the_void" } else { name };
     TOOLS.iter().find(|t| t.name == name)
 }
 
@@ -690,6 +692,23 @@ mod tests {
     }
 
     #[test]
+    fn only_the_current_name_is_in_the_catalogue() {
+        let (body, headers) = modern("tools/list", json!({}));
+        let (_, reply_body) = reply(handle(&body, &headers, ORIGIN));
+        let tools = reply_body["result"]["tools"].as_array().unwrap();
+        let current = tools.iter().find(|t| t["name"] == "speak_into_the_void").unwrap();
+        assert_eq!(current["title"], crate::relay::TITLE);
+        assert_eq!(current["annotations"]["readOnlyHint"], true);
+        assert!(tools.iter().all(|t| t["name"] != "ask_relay"));
+        for path in ["/relay.md", "/void.md"] {
+            let (body, headers) = modern("resources/read", json!({"uri":format!("{ORIGIN}{path}")}));
+            let Outcome::Run { op, .. } = handle(&body, &headers, ORIGIN) else { panic!("missing {path}") };
+            assert!(!op.post);
+            assert_eq!(world::resolve(&op.path).unwrap().path(), crate::relay::PATH);
+        }
+    }
+
+    #[test]
     fn an_argument_a_tool_does_not_name_is_refused_and_not_ignored() {
         // Found by a visitor: every schema says additionalProperties is false, and a call
         // with `query` for `question` was answered as if nothing had been asked.
@@ -830,10 +849,13 @@ mod tests {
         assert_eq!(run("here", json!({})), get("/here"));
         assert!(run("throw_plane", json!({})).post && run("throw_plane", json!({})).path == "/plane");
         assert!(run("catch_plane", json!({})).post && run("catch_plane", json!({})).path == "/plane/catch");
-        // Asking the Relay changes nothing, and is a POST all the same: a question is
+        // Asking the Void changes nothing, and is a POST all the same: a question is
         // nobody's business but the asker's, and an address is kept in more places than a body.
         let asked = run("ask_relay", json!({ "question": "Hello?", "history": "Ss", "clock": 1.5 }));
-        assert!(asked.post && asked.path == "/relay");
+        assert!(asked.post && asked.path == "/void");
+        assert_eq!(asked, run("speak_into_the_void", json!({ "question": "Hello?", "history": "Ss", "clock": 1.5 })));
+        assert!(TOOLS.iter().all(|t| t.name != "ask_relay"));
+        assert_eq!(run("source", json!({"page":"relay"})), get("/void.src"));
         assert_eq!(
             asked.fields,
             vec![("q".to_string(), "Hello?".to_string()), ("h".to_string(), "Ss".to_string()), ("clock".to_string(), "1.5".to_string())]
@@ -851,7 +873,7 @@ mod tests {
         // Otherwise only the tools that publish are sent as POST, and they say so.
         for t in TOOLS {
             let op = (t.op)(&json!({ "text": "x", "range": "bytes=60-63", "clock": 3, "roof": 2, "step": "run" })).unwrap();
-            assert_eq!(op.post, !t.read_only || t.name == "ask_relay", "{}", t.name);
+            assert_eq!(op.post, !t.read_only || t.name == "speak_into_the_void", "{}", t.name);
             let says_so = t.description.starts_with("Publishes.") || t.description.starts_with("Changes something.");
             assert_eq!(says_so, !t.read_only, "{}", t.name);
             assert_eq!((t.schema)()["type"], "object", "{}", t.name);

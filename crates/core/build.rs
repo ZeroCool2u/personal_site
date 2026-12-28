@@ -46,7 +46,7 @@ fn main() {
         .unwrap_or_else(|| std::fs::read_to_string(&delivered).expect("scripts/relay_home/mount.html is part of the site"));
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     std::fs::write(out.join("relay_home_mount.html"), mount.trim()).unwrap();
-    // The Relay's authors say how many recordings there are; the site repeats their number.
+    // The receiver's authors say how many recordings there are; the site repeats their number.
     let lines = manifest.join("../../llm/receiver/utterances.json");
     println!("cargo:rerun-if-changed={}", lines.display());
     let count = std::fs::read_to_string(&lines)

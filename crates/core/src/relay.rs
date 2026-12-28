@@ -1,10 +1,15 @@
-//! The Relay: a receiver for a bank of recordings and a very small language model that answers
+//! Speak into the Void. A receiver for a bank of recordings and a very small language model that answers
 //! in them, all of it running in the visitor's browser.
 //!
 //! The model, the meanings of its recordings, its receiver and its voices are other
 //! authors' work. It is delivered whole in `llm/`, checked against its own manifest, and
 //! served unchanged under `/llm/`. This module only says where the receiver goes on a
 //! page, and tells a reader without a browser where the same things can be read.
+
+/// The title in the menu, on the instrument and on an answer.
+pub const TITLE: &str = "Speak into the Void";
+pub const PAGE: &str = "void";
+pub const PATH: &str = "/void";
 
 /// How many recordings the receiver has, as its authors' own index says.
 pub const LINES: &str = env!("SITE_RELAY_LINES");
@@ -14,7 +19,7 @@ pub const LINES: &str = env!("SITE_RELAY_LINES");
 pub const WEIGHTS: &str = env!("SITE_RELAY_WEIGHTS");
 pub const ENGINE: &str = env!("SITE_RELAY_ENGINE");
 
-/// What the Relay said to a question: the recording it chose and the four it nearly chose.
+/// What the Void said to a question: the recording it chose and the four it nearly chose.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reply {
     /// The question as it was put to the model: what was asked, or the receiver's own
@@ -32,7 +37,7 @@ pub struct Reply {
     pub ranked: Vec<Said>,
 }
 
-/// One recording as the Relay ranked it.
+/// One recording as the Void ranked it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Said {
     pub channel: u16,
@@ -62,7 +67,7 @@ std::thread_local! {
     };
 }
 
-/// Ask the Relay. The model is the one in the browser's receiver and so is its answer;
+/// Ask the Void. The model is the one in the browser's receiver and so is its answer;
 /// only the place it runs is different. `lamp` is the bit if it has been set either way,
 /// `ice_g` the dry ice in the site, and `clock` the speed the page is running at.
 ///
@@ -138,7 +143,7 @@ pub fn says(origin: &str, markdown: bool) -> String {
     [
         format!("In a browser there is a receiver here. Its dial tunes through {LINES} recordings, each drawn as a waveform with what it means written under it. Typing a question asks a language model of about 590,000 parameters, which runs in the page: in one voice it chooses a whole recording, in the other it makes up a sentence a word at a time. Nothing typed leaves the page."),
         String::new(),
-        format!("A program can ask it too: POST a question to {origin}/relay as `q` and the site runs the same model and answers with the recording it chose. The question is answered and not kept. A program cannot turn the dial, but it can read what the receiver reads:").replace('`', if markdown { "`" } else { "" }),
+        format!("A program can POST a question to {origin}{PATH} in the field `q`. The same model runs on the server and picks a recording. A JSON answer carries that choice and the next four under `void`. The site does not keep the question. These are the files the receiver reads.").replace('`', if markdown { "`" } else { "" }),
         String::new(),
         file("utterances.json", &format!("The {LINES} recordings and what each one means")),
         file("vocab.json", "The model's vocabulary"),
@@ -152,20 +157,41 @@ pub fn says(origin: &str, markdown: bool) -> String {
 
 /// The same for the entrance, where the receiver is only a question box. A program reading
 /// the home page came to read about a person, so this is two sentences and the way to the
-/// rest: the dial, the files and how it works are on the Relay's own page, not here.
+/// rest: the dial, the files and how it works are on the full page.
 /// `relay` is that page in the format being read.
 #[must_use]
 pub fn says_home(origin: &str, relay: &str, markdown: bool) -> String {
-    let page = if markdown { format!("[the Relay's own page]({relay})") } else { format!("the Relay's own page, {relay}") };
+    let page = if markdown { format!("[{TITLE}]({relay})") } else { format!("{TITLE} ({relay})") };
     let field = if markdown { "`q`" } else { "q" };
     format!(
-        "In a browser there is a small receiver here: ask it a question by typing or by speaking, and a very small language model answers with one of {LINES} recordings. A program can ask it too, with a POST to {origin}/relay carrying the question as {field}. Its dial, its files and how it works are on {page}."
+        "{page}\n\nWill the Void speak back? Type or speak a question in a browser and a small language model chooses one of {LINES} recordings. A program can ask with a POST to {origin}{PATH} carrying the question as {field}."
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_invitation_is_present_in_every_edition() {
+        use crate::{html, page, world};
+        let ctx = page::Ctx { origin: "https://example.test".into(), ..Default::default() };
+        let dial = world::page(PAGE).unwrap();
+        assert_eq!(dial.title, TITLE);
+        assert_eq!(dial.summary, "Will the Void speak back?");
+        assert_eq!(dial.path(), PATH);
+        let body = html::page(dial, &ctx);
+        assert!(body.contains(&format!("<h1>{TITLE}</h1>")));
+        for edition in [body, page::markdown(dial, &ctx), page::text(dial, &ctx)] {
+            assert!(edition.contains(dial.summary));
+            assert!(!edition.contains("The Relay"));
+        }
+        for page in [world::entrance(), dial] {
+            let json = page::json(page, &ctx);
+            let md = json["markdown"].as_str().unwrap();
+            assert!(md.contains("POST") && md.contains("https://example.test/void") && !md.contains(MARKER));
+        }
+    }
 
     #[test]
     fn a_reader_without_a_browser_gets_the_receivers_own_answer() {
@@ -222,15 +248,16 @@ mod tests {
     fn the_entrance_gets_the_small_receiver_and_a_way_to_the_whole_one() {
         assert!(MOUNT_HOME.starts_with("<div class=\"relay-slot\"><div data-relay=\"home\""), "{MOUNT_HOME}");
         assert!(
-            MOUNT_HOME.contains("<a href=\"/relay\">The Relay</a>") && MOUNT_HOME.ends_with("src=\"/llm/receiver/mount.js\"></script>")
+            MOUNT_HOME.contains("<a href=\"/void\">Speak into the Void</a>")
+                && MOUNT_HOME.ends_with("src=\"/llm/receiver/mount.js\"></script>")
         );
-        let md = says_home("https://example.test", "https://example.test/relay.md", true);
-        assert!(md.contains("on [the Relay's own page](https://example.test/relay.md)."));
-        assert!(md.contains("a POST to https://example.test/relay carrying the question as `q`"));
-        // The entrance is about a person. The parts list lives on the Relay's own page.
+        let md = says_home("https://example.test", "https://example.test/void.md", true);
+        assert!(md.contains("[Speak into the Void](https://example.test/void.md)"));
+        assert!(md.contains("a POST to https://example.test/void carrying the question as `q`"));
+        // The entrance is about a person. The parts list lives on the full page.
         assert!(!md.contains("/llm/receiver/") && md.split_whitespace().count() < 70, "{md}");
-        let txt = says_home("https://example.test", "https://example.test/relay.txt", false);
-        assert!(txt.contains("the Relay's own page, https://example.test/relay.txt.") && !txt.contains("](") && !txt.contains('`'));
+        let txt = says_home("https://example.test", "https://example.test/void.txt", false);
+        assert!(txt.contains("Speak into the Void (https://example.test/void.txt)") && !txt.contains("](") && !txt.contains('`'));
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use site_core::doc::{Doc, Link};
 use site_core::negotiate::{self, Format};
 use site_core::page::{self, Ctx};
+use site_core::relay;
 use site_core::{audit, clock, fog, html, latch, live, mcp, processor, search, world};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -73,7 +74,7 @@ fn allowed(path: &str) -> &'static str {
         return "POST, OPTIONS";
     }
     match path {
-        "/guestbook/sign" | "/fog" | "/relay" => "GET, HEAD, POST, OPTIONS",
+        "/guestbook/sign" | "/fog" | relay::PATH | "/relay" => "GET, HEAD, POST, OPTIONS",
         "/plane" | "/plane/catch" | "/jump" | "/guestbook/remove" => "POST, OPTIONS",
         _ => "GET, HEAD, OPTIONS",
     }
@@ -361,7 +362,7 @@ async fn race_page(v: &Visit, env: &Env, ctx: &Context) -> Result<Response> {
     let baud = v.query.get("speed").and_then(|s| site_core::dialup::parse(s)).unwrap_or(race::DEFAULT_BAUD);
     // Both are put together for the same reader at the same moment: the next one to read the
     // page. So the two differ by what optimising the page does, and by nothing else.
-    let seen = state::peek(env, page.id).await.map(|n| n + 1);
+    let seen = state::peek(env, page.counter_id()).await.map(|n| n + 1);
     let full = text_edition(v, env, ctx, page, false, seen).await?;
     let lean = text_edition(v, env, ctx, page, true, seen).await?;
     let race = Race {
@@ -533,7 +534,7 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         return not_found(v);
     };
     if v.method == Method::Get {
-        v.ctx.visits = state::hit(env, ctx, page.id).await;
+        v.ctx.visits = state::hit(env, ctx, page.counter_id()).await;
     }
     // One page has a circuit on it, and any page may carry its lamp. The state is the history
     // in the address and nothing else.
@@ -614,19 +615,15 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         f => body.replacen("{{live:fog}}", &ice_and_processor(v, f), 1),
     };
     // And a page may carry the receiver for the small model, which its authors deliver whole.
-    // The entrance gets the small one, a question box; the Relay's own page gets all of it.
+    // The entrance gets the small one, a question box; the full page gets all of it.
     let entrance = page.id == world::ENTRANCE;
     let body = match v.format {
-        Format::Html => {
-            body.replacen("<p>{{live:relay}}</p>", if entrance { site_core::relay::MOUNT_HOME } else { site_core::relay::MOUNT }, 1)
-        }
+        Format::Html => body.replacen("<p>{{live:relay}}</p>", if entrance { relay::MOUNT_HOME } else { relay::MOUNT }, 1),
         Format::Json => body,
-        f if entrance => body.replacen(
-            site_core::relay::MARKER,
-            &site_core::relay::says_home(&v.ctx.origin, &v.ctx.url("/relay", f), f == Format::Markdown),
-            1,
-        ),
-        f => body.replacen(site_core::relay::MARKER, &site_core::relay::says(&v.ctx.origin, f == Format::Markdown), 1),
+        f if entrance => {
+            body.replacen(relay::MARKER, &relay::says_home(&v.ctx.origin, &v.ctx.url(relay::PATH, f), f == Format::Markdown), 1)
+        }
+        f => body.replacen(relay::MARKER, &relay::says(&v.ctx.origin, f == Format::Markdown), 1),
     };
     // The few facts that are only known now. They are numbers and addresses, so they are
     // safe to write into any of the four renderings as they stand.
@@ -815,7 +812,7 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         }
         _ => {
             let mut res = Response::ok(
-                "This site answers GET and HEAD everywhere, and POST in a few places: signing the guestbook, dropping dry ice, throwing or catching a paper plane, asking for dry ice, asking the Relay a question, and the buttons on the roofs.\n",
+                "This site answers GET and HEAD everywhere, and POST in a few places: signing the guestbook, dropping dry ice, throwing or catching a paper plane, asking for dry ice, asking the Void a question, and the buttons on the roofs.\n",
             )?
             .with_status(405);
             res.headers_mut().set("allow", allowed(&v.path))?;
@@ -830,6 +827,10 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
 /// writes the speed it is running at into its own links, so that reading on never trips it.
 /// `whole` is false for a HEAD, which is owed the headers and nothing more.
 async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Response> {
+    // The original read address shares links, lamp, counter and race with /void.
+    if v.path == "/relay" {
+        v.path = relay::PATH.into();
+    }
     let cpu = clock::read(v.ctx.clock, v.ctx.fog.grams());
     if cpu.state == "step-down" {
         v.query.insert("clock".into(), cpu.effective.to_string());
@@ -902,7 +903,7 @@ async fn read(v: &mut Visit, env: &Env, ctx: &Context, whole: bool) -> Result<Re
     if whole { finish(res, v).await } else { Ok(res) }
 }
 
-/// A question put to the Relay by a reader who cannot run it in a page: the site runs the
+/// A question put to the Void by a reader who cannot run it in a page: the site runs the
 /// same model on the same files and says what it chose. What the model is told about the
 /// site is what is true of it now: the dry ice there is, and the lamp and clock the
 /// request carries. Nothing that is sent is kept.
@@ -910,8 +911,8 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
     let given = |key: &str| fields.get(key).or_else(|| v.query.get(key)).map(String::as_str).filter(|s| !s.trim().is_empty());
     let cpu = clock::read(clock::parse(given("clock")), v.ctx.fog.grams());
     if cpu.tripped() {
-        let doc = Doc::new("The Relay", "/relay")
-            .para("The page's processor has shut down at that speed, and the Relay with it. Ask at a speed it can hold.");
+        let doc = Doc::new(relay::TITLE, relay::PATH)
+            .para("The page's processor has shut down at that speed, and the receiver with it. Ask at a speed it can hold.");
         return respond_doc(&doc, 503, v);
     }
     // A question goes in a field named q. If something else was sent and no q, saying
@@ -919,8 +920,8 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
     let named_q = fields.contains_key("q") || v.query.contains_key("q");
     let other = fields.keys().any(|k| !matches!(k.as_str(), "q" | "h" | "soap" | "clock"));
     if !named_q && other {
-        let doc = Doc::new("The Relay", "/relay").para(
-            "The Relay was sent something, but no question. The question goes in a field named q: as a form, either kind, or as JSON such as {\"q\": \"Is anybody there?\"}. Nothing was asked.",
+        let doc = Doc::new(relay::TITLE, relay::PATH).para(
+            "The Void received something, but no question. The question goes in a field named q: as a form, either kind, or as JSON such as {\"q\": \"Is anybody there?\"}. Nothing was asked.",
         );
         return respond_doc(&doc, 422, v);
     }
@@ -930,11 +931,11 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
         _ => None,
     });
     let soap = given("soap").is_some_and(|s| matches!(s, "1" | "on" | "true"));
-    let reply = match site_core::relay::ask(given("q").unwrap_or(""), lamp, v.ctx.fog.grams(), soap, cpu.effective) {
+    let reply = match relay::ask(given("q").unwrap_or(""), lamp, v.ctx.fog.grams(), soap, cpu.effective) {
         Ok(reply) => reply,
         Err(why) => {
-            console_error!("the relay could not answer: {why}");
-            let doc = Doc::new("The Relay", "/relay").para("The Relay could not answer just now.");
+            console_error!("the receiver could not answer: {why}");
+            let doc = Doc::new(relay::TITLE, relay::PATH).para("The Void could not answer just now.");
             return respond_doc(&doc, 503, v);
         }
     };
@@ -945,17 +946,17 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
     // A share of the model's preference across every recording. It is not the chance that
     // the answer is right.
     let percent = |share: f64| format!("{:.1}%", share * 100.0);
-    let doc = Doc::new("The Relay", "/relay")
+    let doc = Doc::new(relay::TITLE, relay::PATH)
         .para(if reply.defaulted {
-            format!("You sent no question, so the Relay was asked what an empty box asks when Send is pressed: {asked}")
+            format!("You sent no question, so the Void was asked what an empty box asks when Send is pressed: {asked}")
         } else {
             format!("You asked: {asked}")
         })
-        .para(format!("The Relay answered: {}", first.meaning))
+        .para(format!("The Void answered: {}", first.meaning))
         .para(format!(
             "That is channel {} of {}, and it took {} of the model's preference across all of them. Before it answered it was told that the lamp is {}, that {}, that there is {}, and that the processor is {}.",
             first.channel,
-            site_core::relay::LINES,
+            relay::LINES,
             percent(first.share),
             reply.lamp,
             match reply.fog {
@@ -979,10 +980,11 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
                 .collect(),
         )
         .para("It is the same model a browser runs on this site, so it answers in one of its recorded lines and nothing else. Your question was answered and not kept.")
-        .links(vec![Link::new("The Relay", "/relay", "the receiver, and how it works")]);
+        .links(vec![Link::new(relay::TITLE, relay::PATH, "the receiver, and how it works")]);
     if v.format == Format::Json {
         let mut out = doc.json(&v.ctx);
-        out["relay"] = serde_json::json!({
+        // Do not redirect a POST or change the field used by the original clients.
+        out[if v.path == "/relay" { "relay" } else { "void" }] = serde_json::json!({
             "question": asked,
             "given": !reply.defaulted,
             "answer": { "channel": first.channel, "meaning": first.meaning, "recording": recording(&first.media), "share": first.share },
@@ -991,7 +993,7 @@ fn relay_answers(v: &Visit, fields: &HashMap<String, String>) -> Result<Response
             })).collect::<Vec<_>>(),
             "told": { "lamp": reply.lamp, "fog": reply.fog, "soap": reply.soap, "clock": reply.clock },
         });
-        return respond(out.to_string(), 200, "/relay", v);
+        return respond(out.to_string(), 200, relay::PATH, v);
     }
     respond_doc(&doc, 200, v)
 }
@@ -1024,7 +1026,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/fog" => fog_drop(v, env, fields.get("back").cloned()).await,
             "/plane" => room::throw(v, env).await,
             "/plane/catch" => room::catch(v, env).await,
-            "/relay" => relay_answers(v, &fields),
+            relay::PATH | "/relay" => relay_answers(v, &fields),
             // The speed may be in the form or in the address; a script tends to use the address.
             "/jump" => {
                 let clock = fields.get("clock").or_else(|| v.query.get("clock")).cloned();
@@ -1032,7 +1034,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             }
             _ => {
                 let doc = Doc::new("Nothing to post here", v.path.clone())
-                    .para("This address only answers GET. These addresses take a POST: /guestbook/sign, /fog, /plane, /plane/catch, /jump and /relay, and the buttons on the roofs.");
+                    .para("This address only answers GET. These addresses take a POST: /guestbook/sign, /fog, /plane, /plane/catch, /jump and /void, and the buttons on the roofs.");
                 let mut res = respond_doc(&doc, 405, v)?;
                 res.headers_mut().set("allow", allowed(&v.path))?;
                 Ok(res)

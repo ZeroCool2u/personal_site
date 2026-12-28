@@ -14,11 +14,11 @@
   grid-template-rows:32px 48px 1fr;
   border:1px solid var(--edge);background:#000;
 }
-header,strong,.full,form,button,.tube,.actions,.options,.gate{display:flex;align-items:center}
+header,h2,.full,form,button,.tube,.actions,.options,.gate{display:flex;align-items:center}
 header{margin-left:calc(-1 * var(--pad));gap:0}
-strong{font:900 18px/1 system-ui,sans-serif;letter-spacing:-.012em;gap:10px;
+h2{margin:0;text-transform:uppercase;white-space:nowrap;font:900 18px/1 system-ui,sans-serif;letter-spacing:-.012em;gap:10px;
   height:100%;background:var(--signal);color:#000;padding-right:7px}
-strong svg{background:#000;color:var(--signal);height:100%;width:34px;padding:3px}
+h2 svg{background:#000;color:var(--signal);height:100%;width:34px;padding:3px}
 header i{height:100%;flex:1;margin-right:8px;
   background:repeating-linear-gradient(90deg,#343d48 0 1px,transparent 1px 9px) 52px 50%/calc(100% - 52px) 6px no-repeat,
     linear-gradient(118deg,var(--signal) 14px,transparent 14px 17px,
@@ -92,7 +92,7 @@ input:focus-visible{outline:2px solid #c0ff60;outline-offset:1px}
   .case:is([data-state=playing],[data-state=reply]){
     grid-template-rows:32px 98px minmax(96px,auto) auto
   }
-  strong{font-size:16px}.full{font-size:11px}
+  h2{font-size:16px}.full{font-size:11px}
   form{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px}
   input{grid-column:1/-1}
   .tube{padding:4px 10px}
@@ -108,9 +108,14 @@ input:focus-visible{outline:2px solid #c0ff60;outline-offset:1px}
   .prompt{font-size:15px}
   .prompt b{display:block;margin-bottom:4px}
 }
+@container talk (max-width:365px){
+  h2{font-size:14px;gap:6px}
+  .full{gap:4px;font-size:10px}
+}
 @container talk (max-width:305px){
   .case{--pad:8px}
-  strong{font-size:14px;gap:5px}
+  h2{font-size:13px;padding-inline:6px}
+  h2 svg{display:none}
   button{font-size:13px;padding-inline:8px}
   .meter{display:none}
   .full{gap:4px;font-size:10px}

@@ -49,7 +49,7 @@ so nothing is stored and an address is a bit.
 - `crates/site` — the Worker: routing, D1 (hit counts, the guestbook, the dry ice, one line per cold spell, and where each thing on the roofs is), headers, and the room where open windows meet.
 - `crates/fog` — the dry-ice fog: a small heavy-gas simulation compiled to WebAssembly for the browser. Anyone can drop a pellet into the site (`POST /fog`); while there is any, fog pours down every page for every visitor.
 - `crates/site/web`, `crates/fog/web` — the modules that run in the browser: presence and paper planes, sound, the fog's renderer and its soap.
-- `llm/` — the Relay: a small language model and its receiver, delivered whole by their authors and checked against their manifest at every build. Its recordings are not in git.
+- `llm/` — Speak into the Void, a small language model and its receiver, delivered whole by their authors and checked against their manifest at every build. Its recordings are not in git.
 - `legacy/` — the 2019 site, kept for reference.
 
 ## Building and deploying

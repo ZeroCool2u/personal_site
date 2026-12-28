@@ -48,7 +48,7 @@ const axes = [
 ];
 
 function check(ok, what) {
-  if (!ok) throw new Error('Relay v2: ' + what);
+  if (!ok) throw new Error('Receiver input: ' + what);
 }
 
 export function makeInputs(vocab, aliases) {

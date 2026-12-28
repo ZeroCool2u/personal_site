@@ -1,4 +1,4 @@
-// Browser speech-to-text adapter for The Relay.
+// Browser speech-to-text adapter for Speak into the Void.
 // Zero work, zero network, and zero permission prompts on import or page load.
 // Prefers on-device recognition (`processLocally = true`) wherever supported,
 // enforces half-duplex ordering (`onend` before `onFinal`) for iOS Safari audio-session safety,
@@ -236,7 +236,7 @@ export function createSpeechInput({
       }
     }
 
-    // Stop any playing Relay audio synchronously before taking the microphone.
+    // Stop any playing receiver audio synchronously before taking the microphone.
     onBeforeListen();
     if (disposed || mySession !== session) return { started: false, reason: 'cancelled' };
 

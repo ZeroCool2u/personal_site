@@ -268,7 +268,7 @@ fn close(updated: Option<&str>, ctx: &Ctx) -> String {
             env!("SITE_FOG_V")
         );
     }
-    // Page effects start disabled. The Relay handles its own playback.
+    // Page effects start disabled. The receiver handles its own playback.
     if SITE.sound {
         _ = writeln!(o, "<script type=\"module\" src=\"/static/sound/sound.js?v={}\"></script>", env!("SITE_SOUND_V"));
     }

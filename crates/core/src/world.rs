@@ -109,6 +109,8 @@ pub const NEGOTIATED: &[&str] = &[
 
 #[must_use]
 pub fn page(id: &str) -> Option<&'static Page> {
+    // Old source URLs and MCP resource links still address this same page.
+    let id = if id == "relay" { crate::relay::PAGE } else { id };
     PAGES.iter().find(|p| p.id == id)
 }
 
@@ -128,6 +130,12 @@ pub fn list(id: &str) -> Option<&'static List> {
 }
 
 impl Page {
+    /// Keep the existing count across a change of address.
+    #[must_use]
+    pub fn counter_id(&self) -> &'static str {
+        if self.id == crate::relay::PAGE { "relay" } else { self.id }
+    }
+
     /// Site-relative address. The home page lives at `/`.
     #[must_use]
     pub fn path(&self) -> String {
@@ -150,6 +158,20 @@ pub fn resolve(path: &str) -> Option<&'static Page> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_void_has_one_entry_and_one_counter() {
+        let new = resolve("/void").unwrap();
+        assert_eq!(new.path(), "/void");
+        assert_eq!(new.counter_id(), "relay");
+        assert!(std::ptr::eq(new, resolve("/relay").unwrap()));
+        assert!(std::ptr::eq(new, page("relay").unwrap()));
+        assert_eq!(listed().filter(|p| p.counter_id() == "relay").count(), 1);
+        for route in ["/relay", "/void", "/void.html", "/relay.html"] {
+            assert_eq!(crate::presence::page_for(route).as_deref(), Some("/void"));
+            assert_eq!(crate::race::named(route), "/void");
+        }
+    }
 
     #[test]
     fn paths_resolve() {

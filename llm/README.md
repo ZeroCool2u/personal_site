@@ -1,4 +1,6 @@
-# The Relay · two-voice preview
+# Speak into the Void · two-voice preview
+
+Will the Void speak back?
 
 Draft candidate for joint review. The home question and full receiver share a 590,088-parameter model trained for the 121 recordings. Its SHA-256 is `4180fc8c0f950428d46ea6bc35e5b14539088644722a324e583cf2dcfb78e080`.
 
@@ -9,13 +11,13 @@ The model is Rhythm seed 1, trained for 4,500 steps with quarter-strength select
 Use `{{live:relay}}` on a line by itself after the welcome and before the lamp on home. Mount one instance per page, outside any other form. The home snippet follows.
 
 ```html
-<div class="relay-slot"><div data-relay="home"><a href="/relay">The Relay</a> needs JavaScript to answer.</div></div>
+<div class="relay-slot"><div data-relay="home"><a href="/void">Speak into the Void</a>. Will the Void speak back? Enable JavaScript to ask.</div></div>
 <script type="module" src="/llm/receiver/mount.js"></script>
 ```
 
 For **on-device speech first**, generate this snippet with `notes/visuals/home/speech_mount.py` and the validated speech folder. The helper binds one `data-speech` attribute to the exact two public paths, sizes and SHA-256 digests. Without the attribute, Speak offers the browser route if available. Append the matching `slot.css` to the existing site CSS. It reserves 202 px, or 266 px in columns at most 455 px wide.
 
-Keep the navigation entry and existing full mount on `/relay`. Its dial, explanations, Free mode, scores and inspector stay there. The compact receiver links to it.
+Keep the navigation entry and existing full mount on `/void`. Its dial, explanations, Free mode, scores and inspector stay there. The compact receiver links to it.
 
 ```html
 <div class="relay-slot"><div data-relay>Switch on JavaScript to use the receiver.</div></div>
@@ -35,7 +37,7 @@ shasum -a 256 -c MANIFEST.sha256
 if [ -d speech ]; then (cd speech && shasum -a 256 -c MANIFEST.sha256); fi
 ```
 
-1. Copy the 29 files in the root manifest, including the hidden `.gitignore`, plus the manifest itself into the site's guarded `llm/`. This README may travel with it. Remove the retired `receiver/relay.tlm2`. Replace the weights links in the text renderings, tests and /llms.txt with `/llm/receiver/relay.tlm3`. Revalidate both that file and `/llm/receiver/tlm3_wasm.wasm` on each load. The two binaries are fetched together on demand and SHA-256 checked before instantiation. Keep this pair separate from the optional speech files.
+1. Copy the 31 files in the root manifest, including the hidden `.gitignore`, plus the manifest itself into the site's guarded `llm/`. This README may travel with it. Remove the retired `receiver/relay.tlm2`. Replace the weights links in the text renderings, tests and /llms.txt with `/llm/receiver/relay.tlm3`. Revalidate both that file and `/llm/receiver/tlm3_wasm.wasm` on each load. The two binaries are fetched together on demand and SHA-256 checked before instantiation. Keep this pair separate from the optional speech files.
 2. Keep the entire `audio/` folder outside that working tree. Stage all 122 M4A files (121 `theboard_*.m4a` recordings plus `reeds-82cd6e09c538.m4a` for Free) directly from disk as deploy-time assets at **`/llm/audio/`**. Do not put them in Git. The two manifest files and ignore file in that folder are local upload checks. Existing site audio ignore patterns omit M4A. If staging in a public directory on disk, ignore that directory first. Upload the files unmodified.
 3. Stage Neon's separate validated speech bundle and notice at `/llm/speech/` outside Git. Verify its own MANIFEST.sha256 first. The generator accepts one content-hashed Wasm engine and one content-hashed MST1 with at least twelve hex digits of each digest in the filename. Serve as application/wasm and application/octet-stream respectively, with immutable caching. Keep the worker and worklet JS beside the other receiver scripts, revalidating. No CSP change or cross-origin isolation needed. English [Moonshine Tiny](https://huggingface.co/moonshine-ai/moonshine-tiny/tree/390624ed33d594443aa4aa221f5b9f283b545b5a) is MIT, by Moonshine AI. Retain its notice with the weights. The speech pair has a separate release and is outside the code and audio manifests.
 
@@ -75,12 +77,12 @@ Typed prompts and transcripts stay in the tab. Playback requests a recording by 
 
 | Step | Bytes | Independent gzip estimate |
 | --- | ---: | ---: |
-| Home arrival, four JS modules and a stylesheet | 25,029 | 9,873 |
-| Home first answer, additional modules and metadata | 141,589 | 55,192 |
-| Home Speak, controls and browser adapter | 16,873 | 5,357 |
+| Home arrival, four JS modules and a stylesheet | 25,845 | 9,913 |
+| Home first answer, additional modules and metadata | 147,882 | 57,938 |
+| Home Speak, controls and browser adapter | 16,886 | 5,365 |
 | Configured local option, additional mic and client code | 10,738 | 4,036 |
 | Worker and worklet JS on local use | 4,446 | 1,841 |
-| Full /relay arrival, dial and all 121 waveforms | 166,590 | 65,006 |
+| Full /void arrival, dial and all 121 waveforms | 172,554 | 67,498 |
 | Weights on first Send, final speech, sample or Free | 356,275 | 315,776 |
 | WebAssembly engine at the same time | 55,902 | 21,989 |
 | **Weights and engine combined** | **412,177** | **337,765** |
@@ -88,7 +90,7 @@ Typed prompts and transcripts stay in the tab. Playback requests a recording by 
 | First Free playback | 721,438 | One shared AAC instrument |
 | Complete bank on disk, just the M4A files | 7,654,262 | Never fetched as a group |
 
-The separately staged speech pair is additional only after explicit approval. The root code manifest covers 635,907 bytes, including the two preview documents and the ignore file. Actual transfer depends on host compression and caching.
+The separately staged speech pair is additional only after explicit approval. The root code manifest covers 642,701 bytes, including the two preview documents and the ignore file. Actual transfer depends on host compression and caching.
 
 ## Full receiver and limits
 
