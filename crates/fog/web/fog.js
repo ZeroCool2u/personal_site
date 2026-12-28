@@ -167,7 +167,7 @@ function fittings(node) {
 <div class="cool-read"><div>CPU<b class="cool-rate"></b></div>
 <div>Dry<b class="cool-dry"></b></div>
 <svg class="cool-path" aria-hidden="true" focusable="false" viewBox="0 0 200 26" preserveAspectRatio="none">
-<defs><linearGradient id="cpu-drop"><stop stop-color="#ffcc89"/><stop offset=".64" stop-color="#94edff"/></linearGradient></defs>
+<defs><linearGradient id="cpu-drop"><stop stop-color="#ffcc89"/><stop offset=".64" stop-color="#a3c4ff"/></linearGradient></defs>
 <path d="M2 4H43C82 4 72 22 123 22H198"/></svg>
 <div>On ice<b class="cool-now"> °C</b></div></div><div class="cool-miss" hidden></div></div>`);
     document.querySelector(".cool-read").prepend(fan.cloneNode(true));
@@ -223,7 +223,7 @@ function cooler(node) {
     const die=Math.min(pot.limit-.1,Math.sign(raw)*Math.round(Math.abs(raw)*10)/10);
     const band=die<0?"cold":die>=80?"hot":die>=60?"warm":"normal";
     if(node.dataset.band!==band)node.dataset.band=band;
-    needles(s,die,mass,now);
+    scales(s,die,mass,now);
     text(idle?"span":".cpu-temp b",die.toFixed(1)+" °C");
     const fill=mass/(mass+pot.half);
     percent("--fill",fill);
@@ -319,16 +319,16 @@ let offer=source?.querySelector(".cool-offer"),trialEnd=0;
 // Rust sends the unrounded mass threshold for each clock key.
 const rack=source?.querySelector(".sb-rack");
 const drive=document.querySelector(".sb-drive");
-function needles(s,die,mass,now) {
+function scales(s,die,mass,now) {
   if(!drive)return;
   const set=(sel,label)=>{
     const item=drive.querySelector(sel);
     if(item.textContent!==label)item.textContent=label;
   };
-  const angle=(face,degrees)=>drive.querySelector(face+" .sb-needle")
-    .setAttribute("transform","rotate("+degrees.toFixed(2)+")");
-  angle(".sb-speed",parseFloat(s.speed)*24-120);
-  angle(".sb-heat",die*120/90);
+  const point=(face,percent)=>drive.querySelector(face+" .sb-ruler")
+    .style.setProperty("--at",percent.toFixed(2)+"%");
+  point(".sb-speed",parseFloat(s.speed)*10);
+  point(".sb-heat",(die+90)*100/180);
   set(".sb-speed b",s.speed.split(" ")[0]);
   set(".sb-heat b",die.toFixed(1));
   set(".sb-current",s.held);
@@ -510,17 +510,15 @@ function start(host) {
 @media (min-width:315px) and (max-width:840px) {
   .fog.live ~ .wrap .fog-line{
     display:grid;
-    grid-template-columns:minmax(0,1fr) max-content max-content;
+    grid-template-columns:repeat(2,minmax(0,1fr));
     background:var(--surface);
     background:linear-gradient(to right,transparent,color-mix(in srgb,var(--surface) 94%,transparent) 50%),
                linear-gradient(var(--surface) calc(100% - 6rem),transparent);
   }
   .fog.live ~ .wrap .fog-line span{grid-column:1/-1}
-  .fog.live ~ .wrap .fog-line>span{background:var(--surface);border-radius:3px}
-  .fog.live ~ .wrap .fog-line button[type=submit],
-  .fog.live ~ .wrap .fog-line .move + .mist-hold{grid-column:2}
-  .fog.live ~ .wrap .fog-line>a{grid-column:3}
-  .fog.live ~ .wrap .fog-line:not(:has([type=submit]))>a{grid-column:1;justify-self:end}
+  .fog.live ~ .wrap .fog-line>span{background:var(--surface)}
+  .fog.live ~ .wrap .fog-line:not(:has([type=submit]))>a,
+  .fog.live ~ .wrap .mist-hold:has(+ .mist-hold[hidden]){grid-column:1/-1}
   .fog.live ~ .wrap .fog-line>a,
   .fog.live ~ .wrap .fog-line .mist-hold{
     text-align:center;color:var(--ink);background:var(--surface);
@@ -670,7 +668,7 @@ function start(host) {
     }
     haze(1,-1,38,9,"rgba(7,20,31,.62)");
     p.rotate(.105*rock);
-    const red=green?["#285530","#eaffbd","#5fdb7a","#0d452e","#40b49e"]:
+    const red=green?["#285530","#eaffbd","#5fdb7a","#0d452e","#73b447"]:
       ["#973514","#ffb273","#f5622f","#cc3516","#882111","#481613","#762f27"];
     const steel=["#536167","#f1faff","#738187","#16232a","#394850"];
     const bands=enamel(14,red);

@@ -91,7 +91,7 @@ function backdrop(layer,L,r,scale){
     ["#08152e","#104b60","#437b92","#eca482"],
     ["#180e35","#40316f","#b65489","#ffa783"],
     ["#101d49","#3e538b","#aa7baf","#ffb193"],
-    ["#04081a","#151942","#453d7a","#49a9b0"]
+    ["#04081a","#151942","#453d7a","#6c80c9"]
   ];
   box(0,0,w,h,grad(0,0,0,h*.78,...skies[band]));
   halo(w*.68,h*.61,w*.51,"#ff986c60");
@@ -194,7 +194,7 @@ function backdrop(layer,L,r,scale){
       line(`M${-2*R} 0q${2*R} ${1.05*R} ${4*R} 0`,"#f9868977",3);pop();
       for(let i=0;i<4;i++){
         const x=ri()*w;
-        halo(x,h*.58,120,"#50efea39");
+        halo(x,h*.58,120,"#9fb6ff39");
         star(x,h*ri(),ri()*7+3,"#ddf9ff");
       }
     }
@@ -265,8 +265,8 @@ function brush(t){
     shape("M-7-56C22-72 29-44 43-31Q7-12-7-56","#50557b",ink);
     line("M8-48l9 13m1-16l10 13","#d4ccc3",3);
     at(-19,-57,1,nod*.46);
-    shape("M-16 12Q-9 31 8 24Q28 20 20-8Q2-36-16-19Z","#228882",ink);
-    line("M-12 9Q8 20 16 3","#65cfac",4);
+    shape("M-16 12Q-9 31 8 24Q28 20 20-8Q2-36-16-19Z","#3565a6",ink);
+    line("M-12 9Q8 20 16 3","#9bb8ff",4);
     oval(0,-14,23,21,"#555578",ink,2.7);
     shape("M-19-17L-38-8L-18-5Z",gold,ink);
     dot(-10,-14,7,ink,paper);dot(-12,-16,2.4,paper);
@@ -352,7 +352,7 @@ function brush(t){
   // Small clockwork. All parts use the same local coordinates, whether
   // you're looking across the gap, over the chimney or into a boot.
   function toy(key,h){
-    const copper="#d77c42",red="#ff5842",iron="#577287",pink="#ff83a4",glass="#85d9ec",teal="#2ea799";
+    const copper="#d77c42",red="#ff5842",iron="#577287",pink="#ff83a4",glass="#9ebeff",teal="#537ad6";
     const brass=grad(-42,0,38,0,"#ab5637",gold,paper,"#b76b3c");
     const tin=grad(-38,0,40,0,"#4c6781","#e1fdff","#9cc1d7","#355668");
     function slab(x,y,w,l,c=copper){
@@ -375,7 +375,7 @@ function brush(t){
     const lid=(y,c=red)=>{slab(-33,y,66,11,c);dot(0,y-5,6,gold,ink);};
     const foot=()=>{base();slab(-6,-65,12,55,brass);};
     const crank=(x,y)=>{at(x,y,1,4*h);peg(0,0,19,18);dot(20,18,7,red,ink);pop();};
-    const ways=["#fff9cc","#7ccee0","#dd6041","#68b29d"];
+    const ways=["#fff9cc","#98b5ea","#dd6041","#89bb61"];
     switch(key){
     case "water_valve":
       at(-14,0,.8);tank(h);pop();
@@ -422,7 +422,7 @@ function brush(t){
       pop();break;
     case "lantern":case "lamp_hood":
       line("M-29-78Q0-148 29-78",ink,6);
-      slab(-37,-84,74,77,tin);slab(-25,-71,50,58,"#127665");
+      slab(-37,-84,74,77,tin);slab(-25,-71,50,58,"#4a731d");
       halo(0,-41,55+h*36,h>.3?"#5cff84de":"#b4ff76aa");
       dot(0,-41+12*h,12+6*h,"#d8ff8e",ink);lid(-90,iron);base();break;
     case "toaster":case "typewriter":case "floppy_drive":
@@ -611,7 +611,7 @@ function brush(t){
     case "thermos":
       slab(-24,-91,48,86,tin);
       slab(-26,-11,52,11,iron);
-      slab(-26,-68,52,45,"#258285");
+      slab(-26,-68,52,45,"#4f6095");
       line("M-1-62v33M-16-54l30 17m0-17l-30 17",paper,3);
       for(let i=0;i<4;i++)dot(-16+11*i,-78+sin(i*5)*4,2,glass,paper);
       at(0,-94-26*h,1,h*.45);
@@ -662,7 +662,7 @@ function brush(t){
     case "bubble_pipe":
       peg(-34,-13,11,-74,copper,9);
       dot(19,-85,20,"#b2faff66",gold,6);
-      for(let i=0;i<3;i++)dot(19+h*(114-i*42),-89-h*(22+i*29),6+i*5,"#91ebef41",paper,2);
+      for(let i=0;i<3;i++)dot(19+h*(114-i*42),-89-h*(22+i*29),6+i*5,"#adc8ff41",paper,2);
       break;
     case "clockwork_bird":
       base();at(-6,-13-57*h,2.4);bird(0,0,.31+h,-1);pop();
@@ -918,9 +918,9 @@ function brush(t){
       oval(0,0,164,30,"#27304d20",brass,4);dot(98,23,10,trim);
       if(kind==="orrery"){
         g.rotate(.57);oval(0,0,186,32,"#27294133",blue,3);
-        dot(177,10,17,"#8dd4ca",dark,3);dot(0,0,40,ink,brass,5);
+        dot(177,10,17,"#abbafd",dark,3);dot(0,0,40,ink,brass,5);
       }
-      halo(0,0,63,"#47e4e694");star(0,0,29,paper);pop();spine(0);
+      halo(0,0,63,"#a9bdff94");star(0,0,29,paper);pop();spine(0);
     }else{
       arches();
       if(kind==="arcade"){
@@ -1259,7 +1259,7 @@ function brush(t){
     for(let j=-5;j<=5;j++){
       const x=22*j;
       at(x,-174+low*(1-(x/134)**2),1,-j*.08+hit*.12);
-      const c=["#cb4253","#ffc36c","#449193"][(j+6)%3];
+      const c=["#cb4253","#ffc36c","#537ab7"][(j+6)%3];
       shape("M-10 0H10L7 10L-3 31Z",c,ink,1.7);
       line("M-7 3L5 3L2 11","#ffefbd99",2);pop();
     }
@@ -1282,7 +1282,7 @@ function brush(t){
       box(x-1,-h-2,12,2*h+4,ink);box(x+1,-h,8,h*2,rim);
     }
     oval(56,0,9,20,"#d28c47",ink,3);
-    oval(57,0,7,16,"#27546d",ink,2);oval(59,-5,3.5,7,"#8ce6dc");
+    oval(57,0,7,16,"#27546d",ink,2);oval(59,-5,3.5,7,"#a1bfff");
     star(59,-7,3+6*hit,paper);
     dot(-9,0,19,rim,ink,3);dot(-9,0,12,dark);dot(-9,0,7,rim);
     at(-9,0,1,hit*3.5);line("M-5 0H6",ink,2);pop();pop();pop();
@@ -1407,7 +1407,7 @@ function brush(t){
       box(j,-39,9,31,ink);box(j,-38,9,8,"#e54837");
       for(let k=0;k<4;k++)dot(j+5-3*k*k,-47-k*5,5+k,"#ffd8cb4a");
     }
-    line("M-65 13h112m-98 7h35m-62 4h18","#98dfe5",2);
+    line("M-65 13h112m-98 7h35m-62 4h18","#a1bfff",2);
     pop();pop();
   }
   function wire(L,dip,wave,pulses,birds,t,up,f,r){
@@ -1658,7 +1658,7 @@ function brush(t){
     r.lights.forEach((value,i)=>{
       if(value<=0)return;
       const px=w*(.225+.116*i),py=h*(.285-.079*i);
-      halo(px,py,38*value,i?"#8ffcffac":"#ffc559d1");
+      halo(px,py,38*value,i?"#c6ceffac":"#ffc559d1");
       star(px,py,12*value,i?blue:paper);
     });
     if(r.lost){
@@ -2086,16 +2086,16 @@ const skin=`
   position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  #roof .r-steps:has(.r-throw) button{padding-inline:.2rem;min-width:3.6em}
 }
-#roof .r-steps .r-take{color:#b2f3df;flex:1 1 0;min-width:0;text-wrap:balance}
+#roof .r-steps .r-take{color:#c0ff60;flex:1 1 0;min-width:0;text-wrap:balance}
 #roof .r-steps .r-inn[aria-pressed=true],#roof .r-steps .r-dash:first-child{margin-right:auto}
-#roof .r-steps .r-hang{color:#b2f3df;margin-right:auto}
+#roof .r-steps .r-hang{color:#c0ff60;margin-right:auto}
 #roof .r-steps .r-inn[aria-pressed=true]{color:#edbd91}
 #roof .r-steps .r-dash{border-inline:1px solid #634044;background:#38212f;min-width:5.8em}
 #roof .r-steps .r-inn:not([aria-pressed=true]){font-size:.76rem}
 #roof .r-steps .r-stretch{position:relative}
 #roof .r-stretch::before{content:"";position:absolute;bottom:4px;left:10%;width:80%;height:9px;
  border-bottom:2px solid #dc925a;border-radius:50%;border-inline:4px solid #f6c871}
-#roof.r-ice .r-stretch::before{border-color:#a4eaff;box-shadow:0 4px 6px -2px #73ebff}
+#roof.r-ice .r-stretch::before{border-color:#b2c9ff;box-shadow:0 4px 6px -2px #98afff}
 #roof .r-steps button:hover,#roof .r-steps button:focus-visible{background:#67364a;color:#fff7ce}
 #roof :is(.r-steps,.r-rail) [hidden]{display:none}
 @media(max-width:30rem){#roof .r-steps button{font-size:.76rem;padding:.4rem .55rem}}

@@ -239,17 +239,11 @@ fn plan(r: Reading, pool: &Pool) -> String {
 
 /// Small brass hub, six swept blades and the four mounting screws of a CPU fan.
 const FAN: &str = r##"<svg class="cpu-fan" aria-hidden="true" focusable="false" viewBox="0 0 40 40">
-<rect x="1" y="1" width="38" height="38" rx="5" fill="#263432" stroke="#64746d"/>
-<path d="M5 5h.1M35 5h.1M35 35h.1M5 35h.1" stroke="#d6b174" stroke-width="2.5" stroke-linecap="round"/>
-<circle cx="20" cy="20" r="16" fill="#0e1819" stroke="#71827a"/>
-<g class="rotor" fill="#bbc9b9">
-<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z"/>
-<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(60 20 20)"/>
-<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(120 20 20)"/>
-<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(180 20 20)"/>
-<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(240 20 20)"/>
-<path d="M18 18 Q12 10 17 7 Q21 5 25 7 Q20 9 22 18Z" transform="rotate(300 20 20)"/>
-<circle cx="20" cy="20" r="5" fill="#cb853e" stroke="#132420"/><path d="M18 20h4" stroke="#492a14" stroke-width="1.5"/>
+<path d="M2 12V2h10m16 0h10v10m0 16v10H28M12 38H2V28" stroke="#aab3c1" stroke-width="2" fill="none"/>
+<circle cx="20" cy="20" r="17" fill="#06080b"/>
+<g class="rotor" fill="#b4ff39">
+<path d="M16 17l2-11h10l-6 10zM23 16l11 2v10l-10-6zM24 23l-2 11H12l6-10zM17 24L6 22V12l10 6z"/>
+<circle cx="20" cy="20" r="3" fill="#fff"/>
 </g></svg>"##;
 
 // A deposit starts on the rim of the cold pot. The branches stay clear
@@ -342,7 +336,7 @@ pub(crate) fn cooling(r: Reading) -> String {
 <div class="cool-read">{FAN}<div>CPU<b class="cool-rate">{held}</b></div>
 <div>Dry<b class="cool-dry">{dry}</b></div>
 <svg class="cool-path" aria-hidden="true" focusable="false" viewBox="0 0 200 26" preserveAspectRatio="none">
-<defs><linearGradient id="cpu-drop"><stop stop-color="#ffcc89"/><stop offset=".64" stop-color="#94edff"/></linearGradient></defs>
+<defs><linearGradient id="cpu-drop"><stop stop-color="#ffcc89"/><stop offset=".64" stop-color="#a3c4ff"/></linearGradient></defs>
 <path d="M2 4H43C82 4 72 22 123 22H198"/></svg>
 <div>On ice<b class="cool-now">{now:.1} °C</b></div></div>{miss}</div>"##
     )

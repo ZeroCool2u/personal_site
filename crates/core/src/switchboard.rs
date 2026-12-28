@@ -1,6 +1,6 @@
 //! Switchboard. A set of faces for the same readings as the page controls.
 //! All snapshots work on their own. When ice is present the existing fog
-//! clock advances the needles, telltales, pellet rack and countdown together.
+//! clock advances the scales, telltales, pellet rack and countdown together.
 
 use crate::clock::{self, Reading};
 use crate::fog::{FULL, Pool};
@@ -55,33 +55,17 @@ pub(super) fn ceiling(grams: f64) -> f32 {
     clock::STEPS.into_iter().rev().find(|&c| clock::needed_g(c).is_some_and(|g| g == 0.0 || grams > g)).unwrap_or(1.0)
 }
 
-// Zero degrees points up. A pair of concentric broken strokes share their
-// endpoints with the pointer at both stops. The markings carry no information
-// that isn't also set in type.
+// Linear scale with equally spaced stops. Keep the exact reading as text
+// even when the printer or a contrast setting removes the bar.
 fn dial(v: f64, marks: &[i32], unit: &str, number: &str, class: &str) -> String {
+    let at = (v - f64::from(marks[0])) * 100.0 / f64::from(marks[marks.len() - 1] - marks[0]);
     let mut out = format!(
-        r#"<div class="sb-dial sb-{class}"><svg aria-hidden="true" viewBox="-80 -78 160 130" fill="none">
-<circle r="75" cy="0" class="sb-bezel"/>
-<path class="sb-rim" d="M-58.89 34A68 68 0 1 1 58.89 34" pathLength="240"/>
-<path class="sb-ticks" d="M-51.96 30A60 60 0 1 1 51.96 30" pathLength="240"/>"#
+        r#"<div class="sb-dial sb-{class}"><div><b>{number}</b> {unit}</div><div class="sb-ruler" aria-hidden="true" style="--at:{at:.2}%">"#
     );
-    let angle = (v - f64::from(marks[0])) * 240.0 / f64::from(marks[marks.len() - 1] - marks[0]) - 120.0;
-    _ = write!(out, r#"<path class="sb-needle" transform="rotate({angle:.2})" d="M0 -65L3 10H-3Z"/>"#);
-    let divisions = f64::from(u8::try_from(marks.len() - 1).unwrap());
-    for (i, mark) in (0_u8..).zip(marks) {
-        let a = 240.0 * f64::from(i) / divisions - 120.0;
-        let (sin, cos) = a.to_radians().sin_cos();
-        let (x, y) = (sin * 45.0, 4.0 - cos * 45.0);
-        _ = write!(
-            out,
-            r#"<path transform="rotate({a})" stroke="currentColor" stroke-width="2" d="M0 -54v-10"/><text x="{x:.1}" y="{y:.1}">{mark}</text>"#
-        );
+    for mark in marks {
+        _ = write!(out, "<i>{mark}</i>");
     }
-    _ = write!(
-        out,
-        r#"<circle r="6" class="sb-pin"/><circle r="2" fill="currentColor"/></svg>
-<div><b>{number}</b> {unit}</div></div>"#
-    );
+    out.push_str("</div></div>");
     out
 }
 
@@ -216,6 +200,16 @@ pub(super) fn lookout(now: &crate::presence::Now) -> String {
 mod tests {
     use super::*;
     use crate::{fog, latch, presence};
+
+    #[test]
+    fn scale_calibration() {
+        for (v, pos) in [(-90.0, "0.00"), (0.0, "50.00"), (36.0, "70.00"), (90.0, "100.00")] {
+            let scale = dial(v, &[-90, -45, 0, 45, 90], "°C", &format!("{v:.1}"), "heat");
+            assert!(scale.contains(&format!("--at:{pos}%")));
+            assert!(scale.contains("<i>-90</i><i>-45</i><i>0</i><i>45</i><i>90</i>"));
+        }
+        assert!(dial(3.6, &[0, 2, 4, 6, 8, 10], "GHz", "3.60", "speed").contains("--at:36.00%"));
+    }
 
     #[test]
     fn every_lit_key_really_runs_and_equality_is_not_enough() {

@@ -34,7 +34,7 @@ function paint(g){
     wash(-r*.63,-r*.4,r*.81,green?"#57ac693d":"#fd9e5633");
     for(let i=0;i<233;i++){
       const x=sin(i*17.657)*w, y=cos(i*39.67)*h;
-      if(i%22)dot(x,y,(.18+i%7*.092)*r/190,i%3?"#fff0c692":"#91dbe0ae");
+      if(i%22)dot(x,y,(.18+i%7*.092)*r/190,i%3?"#fff0c692":"#abbfffae");
       else star(x,y,3*r/190,"#ffe9b8");
     }
     g.save();g.scale(r/190,r/190);
@@ -77,20 +77,20 @@ function paint(g){
     g.save();
     g.beginPath();g.arc(0,r-100,r,-angle-Math.PI/2,angle-Math.PI/2);
     g.closePath();g.clip();
-    const blue=grad(g.createLinearGradient(0,-100,0,100),"#174255","#349394","#17627b","#0a354f","#122238");
+    const blue=grad(g.createLinearGradient(0,-100,0,100),"#174255","#506fa8","#2f477c","#0a354f","#122238");
     box(-320,-101,640,320,sea);
     g.globalAlpha*=within(bend,.04,.48);
     box(-320,-101,640,320,blue);
     // A curl of reflected lights runs round the waterline.
     g.save();g.translate(0,r-100);
-    g.strokeStyle="#9df1d5";g.lineWidth=1.9;
+    g.strokeStyle="#c5d6ff";g.lineWidth=1.9;
     g.beginPath();g.arc(0,0,r-2,0,tau);g.stroke();
     for(let i=0;i<174;i++){
       const a=sin(i*31.7)*Math.PI;
       const d=r-4-(i%19)**1.26;
       g.beginPath();g.arc(0,0,d,a,a+.016+(i%12)*.014);
       g.lineWidth=i%4 ? .76 : 1.4;
-      g.strokeStyle=lit&&i%3===0?"#ffdb86c7":i%4?"#c7f7e654":"#061e3844";g.stroke();
+      g.strokeStyle=lit&&i%3===0?"#ffdb86c7":i%4?"#ced7ff54":"#061e3844";g.stroke();
     }
     g.restore();
     g.globalAlpha*=within(bend,.29,.63);
@@ -101,7 +101,7 @@ function paint(g){
         const i=k*19+j;
         const x=j*21+sin(i*78.5)*9, y=k*7+3*sin(i*3.26);
         if(x*x+y*y>6500)continue;
-        g.fillStyle=i%3?"#07324d61":"#bafbe686";
+        g.fillStyle=i%3?"#07324d61":"#c4d2ff86";
         g.fillRect(x,y,3+6*(1+sin(i)),.8);
       }
     }
@@ -117,7 +117,7 @@ function paint(g){
   // The water carries a little procession. The position of each vessel
   // follows the angle of the ring, including while the visitor turns it.
   function vessel(i,wake){
-    line("M-63 6h31m-44 4h42m-24 4h27m56-3h16m-12-3h9","#c4ffe8",1.4);
+    line("M-63 6h31m-44 4h42m-24 4h27m56-3h16m-12-3h9","#dceaff",1.4);
     const sign=["#ef6a3abb","#ffe9b1a8","#ffe07bbb","#6cb9ddaa"][i];
     for(let k=0;k<8;k++)box(-29+sin(1.2*k+wake)*7,12+k*3,56-k*6,1.25,k%3?"#070e28a9":sign);
     if(i===0){
@@ -149,13 +149,13 @@ function paint(g){
       const sub="M-23-12H19C41-12 41 11 20 11H-24Q-42-1-23-12";
       fill(sub,"#ffbd30");line(sub,deep,2);
       for(const j of [-17,0,17]){dot(j,-2,6,deep);dot(j,-2,4,"#598899");dot(j-1,-3,1.6,cream);}
-      for(let j=0;j<4;j++)dot(-37+sin(wake+j)*6,-14-j*8,1+j*.6,"#acffedb6");
+      for(let j=0;j<4;j++)dot(-37+sin(wake+j)*6,-14-j*8,1+j*.6,"#d4dcffb6");
     }else{
       fill("M-41 4Q-34-2-42-19Q-36-20-31-11Q-30-24-20-26Q-20-15-28-7Q-24-3-16 0Q-7-20 21-17Q46-15 41 8H-41Z",deep);
-      fill("M4 8Q10 2 40-1L41 8Z","#9adbdc");
+      fill("M4 8Q10 2 40-1L41 8Z","#a1b6e7");
       line("M-13 0Q-4-14 9-14L0-3Z","#517ea0",2);
       dot(27,-8,2.5,cream);
-      line("M9-22q0-19-15-14m16 12q4-23 19-19M9-24q-4-14-2-19","#c9fcfa",2);
+      line("M9-22q0-19-15-14m16 12q4-23 19-19M9-24q-4-14-2-19","#e2eeff",2);
       dot(-5,-32,1.5,cream);dot(30,-39,1.8,cream);
     }
     line("M-8 11h29m-43 3h7m10 3h16","#fff0b2",1.6);

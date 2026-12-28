@@ -18,7 +18,7 @@ function start(list) {
   box.className = "race";
   const style = document.createElement("style");
   style.textContent = `
-  .race{margin:1rem 0;--case:#192f32;--face:#112126;--text:#f5f2da;--stock:#fcf4dd;--type:#233336;--fire:#ffa6bd;--sea:#82f1cd;--paint:#244144;font:.8125rem/1.3 var(--mono);container-type:inline-size}
+  .race{margin:1rem 0;--case:#192023;--face:#060a0b;--text:#f5f2da;--stock:#fcf4dd;--type:#233336;--fire:#ffe074;--sea:#c0ff60;--paint:#333f47;font:.8125rem/1.3 var(--mono);container-type:inline-size}
   .race-desk{border:1px solid #0c181b;border-radius:9px;background:var(--case);padding:6px;box-shadow:inset 0 1px #ffffff54,0 2px 0 #0007,0 4px 9px #13221f1f;color:var(--text)}
   .race-view{position:relative;isolation:isolate;height:160px;height:clamp(141px,28cqw,224px);overflow:hidden;border-radius:4px 4px 0 0;outline:1px solid #081417;background:#142534}
   .race-view svg{display:block;width:100%;height:100%;font:bold 13px var(--mono);forced-color-adjust:none}
@@ -43,12 +43,12 @@ function start(list) {
   .race-tape pre::after{content:attr(data-gap);visibility:hidden}
   .race-lane.is-home b::after{content:"1st";margin-left:auto;color:var(--lane)}
   .race-lane.is-home:has(pre[data-gap]) b::after{display:none}
-  .race-lane.is-home:has(pre[data-gap]) .race-tape::after{position:absolute;content:"FIRST";right:10%;bottom:7%;transform:rotate(-6deg);font:900 1.06rem/1.3 var(--mono);letter-spacing:.08em;color:#005741;background:var(--stock);border:3px double;padding:0 .5em;border-radius:3px}
+  .race-lane.is-home:has(pre[data-gap]) .race-tape::after{position:absolute;content:"FIRST";right:10%;bottom:7%;transform:rotate(-6deg);font:900 1.06rem/1.3 var(--mono);letter-spacing:.08em;color:#23457d;background:var(--stock);border:3px double;padding:0 .5em;border-radius:3px}
   .race-panel{display:flex;flex-wrap:wrap;gap:.3rem .8rem;align-items:center;justify-content:space-between;padding:.5rem .4rem .18rem;min-height:3.25rem}
   .race-strip{flex:1 1 12ch;overflow-wrap:anywhere;margin:0;font-size:.805rem}
   .race-strip:empty::before{content:"Weighing both editions…"}
-  .race-panel button{align-self:center;max-width:100%;overflow-wrap:anywhere;margin:0;flex:none;min-height:2.55rem;color:#182527;background:linear-gradient(#a9f4f1,#65d6cc);border-radius:4px;border:1px solid #0c1718;box-shadow:inset 0 1px #ffefce,0 2px #0a1619;font:700 .82rem/1.2 var(--mono);padding:.4rem .76rem}
-  .race-panel button:hover{background:#c3fff4}
+  .race-panel button{align-self:center;max-width:100%;overflow-wrap:anywhere;margin:0;flex:none;min-height:2.55rem;color:#101014;background:linear-gradient(#d0ff76,#97e51b);border-radius:4px;border:1px solid #0c1718;box-shadow:inset 0 1px #ffefce,0 2px #0a1619;font:700 .82rem/1.2 var(--mono);padding:.4rem .76rem}
+  .race-panel button:hover{background:#e5ffbc}
   .race-panel button:active{transform:translateY(1px);box-shadow:none}
   .race-panel button:focus-visible{outline:2px solid white}
   .race-panel button:disabled{background:var(--paint);color:#dfebea;box-shadow:none;cursor:wait}
@@ -411,7 +411,7 @@ function river() {
       ${repeat(14, i=>`<path d="M${-6-pick(28)} ${152+i*2}h${10+pick(38)}" opacity="${.94-i*.05}" stroke-width="1.6"/>`)}
     </g>
     <g class="rf-ripples">
-      ${repeat(110,()=>`<path d="M${pick(1030)} ${152+pick(27)}h${4+pick(25)}" stroke="${pick(4)?"#86c2bb":"#ffae62"}" opacity=".62"/>`)}
+      ${repeat(110,()=>`<path d="M${pick(1030)} ${152+pick(27)}h${4+pick(25)}" stroke="${pick(4)?"#8f9bc4":"#ffae62"}" opacity=".62"/>`)}
     </g>
     <g class="rf-post">
       <path d="M-4 12H13V163H-4Z" fill="#102331"/>
@@ -422,7 +422,7 @@ function river() {
       <path d="M-14 158H24l7 2-4 6h-33Z" fill="#142431"/>
     </g>
     ${plane(1,"#ffedf2","#ff537e","#931b46")}
-    ${plane(2,"#e3fff2","#52e6c0","#147665")}
+    ${plane(2,"#e3fff2","#b4ff39","#547819")}
     <g class="rf-gap"><path fill="none" stroke="#fff9e1" stroke-width="1.5"/>
       <rect width="76" y="72" height="21" rx="2" fill="#102331"/>
       <text text-anchor="middle" y="87" fill="#fff4cd"></text>

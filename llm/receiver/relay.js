@@ -70,20 +70,16 @@ function trace(canvas,levels,discrete=false){
   for(let i=0;i<101;i++){
     const x=i*w/100;
     const len=i%10===0?19:i%5===0?12:6;
-    ctx.strokeStyle=i%10===0?'#95c9aa9c':'#95c9aa69';
+    ctx.strokeStyle=i%10===0?'#c0ff609c':'#c0ff6069';
     ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,len);ctx.moveTo(x,h);ctx.lineTo(x,h-len);ctx.stroke();
   }
   const dx=w/levels.length;
-  const color=ctx.createLinearGradient(0,0,w,0);
-  color.addColorStop(0,'#68cbb3');color.addColorStop(.45,'#baffa6');color.addColorStop(1,'#6ee3c0');
-  ctx.shadowColor='#3af69aab';ctx.shadowBlur=9;
-  ctx.fillStyle=color;
+  ctx.fillStyle='#b4ff39';
   for(let i=0;i<levels.length;i++){
     const height=Math.max(2,levels[i]*134);
     ctx.fillRect(i*dx+1,(h-height)/2,Math.max(1,dx-(discrete?6:2)),height);
   }
-  ctx.shadowBlur=0;
-  ctx.fillStyle='#d5ffca99';ctx.fillRect(0,h/2-1,w,2);
+  ctx.fillStyle='#e5ffbc99';ctx.fillRect(0,h/2-1,w,2);
 }
 function fromBuffer(buf){
   const data=buf.getChannelData(0);

@@ -11,7 +11,7 @@ const style=document.createElement("style");
 style.textContent=`
 .cs{margin:.5rem 0 1rem;container:spells / inline-size;font:.78rem/1.5 var(--mono);font-variant-numeric:tabular-nums}
 .cs [hidden]{display:none}
-.cs-glass{--lamp:#a1f6dc;--frost:#9edff5;--foil:#ffc268;--sky:#102531;--type:#daefee;
+.cs-glass{--lamp:#c0ff60;--frost:#afcaff;--foil:#ffc268;--sky:#102531;--type:#daefee;
  color:var(--type);border:1px solid #0d1b1f;border-radius:.63rem;overflow:hidden;
  background:linear-gradient(125deg,#2d4947,#1c3332 55%,#172824);
  box-shadow:inset 0 1px #a6bfb967,inset 0 -2px #101c1e,0 2px 4px #152b2925}
@@ -21,7 +21,7 @@ style.textContent=`
 .cs-title{margin-right:auto;font-weight:650;color:#f2ffff;letter-spacing:.02em}
 .cs-title svg{width:1.1rem;height:1.1rem;color:var(--frost)}
 .cs-amber:before{content:"";width:1.1rem;height:.35rem;border-radius:1px;background:var(--foil);border-top:1px solid #fff4bc;box-shadow:0 0 5px #ffae414d}
-.cs-live:before,.cs-mark[data-live] .cs-stem:after{content:"";width:.48rem;height:.48rem;transform:rotate(45deg);background:var(--lamp);box-shadow:0 0 7px #70ffc674}
+.cs-live:before,.cs-mark[data-live] .cs-stem:after{content:"";width:.48rem;height:.48rem;transform:rotate(45deg);background:var(--lamp);box-shadow:0 0 7px #b4ff3974}
 .cs-face{position:relative;isolation:isolate;--rise:9rem;--bed:2.15rem;--edge:4.5rem;
  background:radial-gradient(ellipse at 72% 95%,#45808e44,transparent 65%),linear-gradient(transparent 60%,#45808e27),var(--sky);
  box-shadow:inset 0 2px 4px #0005,0 -1px #0c191b,0 1px #77978b77;
@@ -47,7 +47,7 @@ style.textContent=`
  linear-gradient(115deg,#fff5,transparent 35%) top/100% .75rem no-repeat,
  linear-gradient(90deg,#fff7,transparent 16% 70%,#002d4b30 80% 91%,#eefaff6e),
  linear-gradient(#ffffff39,#3177a850),var(--frost);
- box-shadow:inset 1px 1px #eeffffb3,inset -1px 0 #26455980,0 0 7px #80dfff23}
+ box-shadow:inset 1px 1px #eeffffb3,inset -1px 0 #26455980,0 0 7px #abc5ff23}
 .cs-stem i{position:absolute;inset:0;background:linear-gradient(154deg,transparent 43%,#ffffff36 44% 57%,transparent 58%) left bottom/100% var(--step)}
 .cs-stem i:after{content:"";position:absolute;inset:0;background:linear-gradient(to top,transparent calc(100% - 1.5px),#183542 calc(100% - 1px)) left bottom/100% var(--step)}
 .cs-mark[data-fine] .cs-stem i{display:none}
