@@ -946,3 +946,26 @@ if(document.getElementById("spells") || (location.pathname==="/fog" &&
     .catch(()=>null); // Leave the numbered list alone if the drawing is unavailable.
   document.addEventListener("live:ice",()=>chart.then(m=>m?.onIce()));
 }
+
+// Keep a visit in progress when opening the photo. The plain link works on its own.
+const portrait = document.querySelector(".greeting .portrait");
+if (portrait && typeof HTMLDialogElement !== "undefined" && HTMLDialogElement.prototype.showModal) {
+  portrait.setAttribute("aria-haspopup","dialog");
+  portrait.addEventListener("click",event=>{
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const view=document.createElement("dialog"), close=document.createElement("button"), photo=new Image(960,1280);
+    view.id="portrait-view";
+    view.setAttribute("aria-label","Larger photo");
+    close.type="button";
+    close.setAttribute("aria-label","Close photo");
+    close.textContent="×";
+    photo.alt="Two people smiling together at dusk, with glowing lanterns and a pagoda behind them.";
+    photo.src=portrait.href;
+    view.append(close,photo);
+    document.body.append(view);
+    view.addEventListener("click",e=>{if(e.target!==photo)view.close()});
+    view.addEventListener("close",()=>view.remove(),{once:true});
+    view.showModal();
+    event.preventDefault();
+  });
+}

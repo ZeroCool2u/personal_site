@@ -336,6 +336,12 @@ pub fn page(page: &'static Page, ctx: &Ctx) -> String {
             o.push_str("</p>\n");
             copy = rest;
         }
+        o.push_str(
+            r#"<a class="portrait" href="/portrait.jpg"><span class="fw-sr">Enlarge photo. </span>
+<img src="/portrait-240.webp" srcset="/portrait-240.webp 240w, /portrait-480.webp 480w" sizes="(min-width: 48rem) min(12vw, 16rem), min(26vw, 8rem)" width="240" height="240" alt="Two people smiling together under glowing lanterns at dusk.">
+<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2h6v6m0-6-5 5M8 14H2V8m0 6 5-5"/></svg></a>
+"#,
+        );
         o.push_str(include_str!("quay.svg"));
         o.push_str("</div>\n");
     } else {
@@ -406,6 +412,7 @@ pub fn year_2001(page: &str, back: &str) -> String {
             "/favicon.svg",
             "/favicon.ico",
             "/apple-touch-icon.png",
+            "/portrait.jpg",
             PREVIEW,
             "/theo.sqlite",
             "/robots.txt",
@@ -478,6 +485,23 @@ mod tests {
             assert!(!h.contains("{{") || h.contains("{{live:"), "{}: an unknown marker survived", p.id);
             assert!(h.len() < 40_000, "{}: {} bytes of HTML is too much for one page", p.id, h.len());
             assert_eq!(h.matches(WEIGHT_SLOT).count(), 1);
+        }
+    }
+
+    #[test]
+    fn the_photo_is_on_home_only_and_the_larger_print_is_a_plain_link_in_both_editions() {
+        for p in world::PAGES {
+            let h = page(p, &ctx());
+            let home = p.id == world::ENTRANCE;
+            for doc in [&h, &year_2001(&h, "/")] {
+                assert_eq!(doc.matches(r#"href="/portrait.jpg""#).count(), usize::from(home));
+                assert_eq!(doc.contains(r#"src="/portrait-240.webp""#), home);
+                assert_eq!(doc.contains("/portrait-480.webp 480w"), home);
+                assert!(!doc.contains(r#"src="/portrait.jpg"#));
+                if home {
+                    assert!(doc.contains(r#"width="240" height="240" alt="Two people smiling"#));
+                }
+            }
         }
     }
 

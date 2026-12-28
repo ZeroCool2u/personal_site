@@ -13,14 +13,16 @@ export default defineConfig({
 		},
 		compatibilityDate: "2026-12-17",
 		entrypoint,
-		// Pages are rendered by the Worker, and so is the SQLite file, because the Worker
-		// answers Range requests for it. Only /static, the Relay's files, the icons and the
-		// picture a pasted link is given come from storage. A file added to public/ that is
-		// not named here is never served: the Worker answers for its address first.
+		// The Worker renders pages and answers Range requests for the SQLite file.
+		// Only /static, the Relay, icons, link preview and portrait come from storage.
+		// A file in public/ that is not named here goes to the Worker first.
 		assets: {
 			htmlHandling: "none",
 			notFoundHandling: "none",
-			runWorkerFirst: ["/*", "!/static/*", "!/llm/*", "!/favicon.svg", "!/favicon.ico", "!/apple-touch-icon.png", "!/preview.png"],
+			runWorkerFirst: [
+				"/*", "!/static/*", "!/llm/*", "!/favicon.svg", "!/favicon.ico", "!/apple-touch-icon.png", "!/preview.png",
+				"!/portrait-240.webp", "!/portrait-480.webp", "!/portrait.jpg",
+			],
 		},
 		env: {
 			DB: bindings.d1({ name: "theo-site" }),
