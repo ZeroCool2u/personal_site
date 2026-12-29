@@ -14,7 +14,7 @@ pub fn rust(world: &World) -> String {
     writeln!(o, "// Generated from content/ by the press. Do not edit.").unwrap();
     writeln!(
         o,
-        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, draft: {}, guestbook: {}, presence: {}, sound: {}, edit_base: {}, waiting: {}, nfo: {}, links: &[{}] }};",
+        "pub static SITE: Site = Site {{ name: {}, tagline: {}, base_url: {}, email: {}, draft: {}, guestbook: {}, presence: {}, sound: {}, edit_base: {}, google_verification: {}, google_verification_file: {}, waiting: {}, nfo: {}, links: &[{}] }};",
         lit(&s.name),
         lit(&s.tagline),
         lit(&s.base_url),
@@ -24,6 +24,8 @@ pub fn rust(world: &World) -> String {
         s.presence,
         s.sound,
         lit(&s.edit_base),
+        lit(&s.google_verification),
+        lit(&s.google_verification_file),
         world.open.len(),
         lit(&s.nfo),
         s.links.iter().map(|l| format!("Link {{ label: {}, url: {} }}", lit(&l.label), lit(&l.url))).collect::<Vec<_>>().join(", "),

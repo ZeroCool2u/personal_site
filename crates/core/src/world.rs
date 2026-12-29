@@ -19,6 +19,10 @@ pub struct Site {
     pub sound: bool,
     /// Where the content files can be edited in a browser, or empty.
     pub edit_base: &'static str,
+    /// Proof to Google Search Console that the site is its author's: a token for a tag in the
+    /// home page's head, and the name of a file at the root. Either may be empty.
+    pub google_verification: &'static str,
+    pub google_verification_file: &'static str,
     /// How many passages are still waiting for the author to confirm them.
     pub waiting: usize,
     /// The release card, as written. See `live::nfo`.

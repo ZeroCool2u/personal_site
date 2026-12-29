@@ -103,6 +103,10 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
     if SITE.draft {
         o.push_str("<meta name=\"robots\" content=\"noindex, nofollow\">\n");
     }
+    // The home page says whose site this is to the one search console that asks it there.
+    if path == "/" && !SITE.google_verification.is_empty() {
+        _ = writeln!(o, "<meta name=\"google-site-verification\" content=\"{}\">", escape(SITE.google_verification));
+    }
     _ = writeln!(o, "<link rel=\"canonical\" href=\"{}\">", escape(&ctx.url(path, Format::Html)));
     o.push_str(&card(title, description, path, ctx));
     for f in [Format::Markdown, Format::Text, Format::Json] {
@@ -625,6 +629,20 @@ mod tests {
         let h = year_2001(&page(world::entrance(), &context), "/");
         assert!(h.contains(r#"href="/receipt?clock=3.5""#));
         assert!(h.contains(r#"href="/?clock=4.0&amp;theme=2001""#));
+    }
+
+    #[test]
+    fn the_home_page_alone_says_whose_site_this_is_to_the_search_console() {
+        let tag = format!(r#"<meta name="google-site-verification" content="{}">"#, SITE.google_verification);
+        let home = page(world::entrance(), &ctx());
+        // The site this one replaces carries the tag, so this one must, or the console
+        // stops recognising the site as its author's on the day it takes over.
+        assert!(!SITE.google_verification.is_empty(), "the proof carried over from the old site is gone from site.toml");
+        assert_eq!(home.matches(&tag).count(), 1, "the home page's head");
+        assert!(home.find(&tag) < home.find("</head>"));
+        for other in world::PAGES.iter().filter(|p| p.id != world::ENTRANCE) {
+            assert!(!page(other, &ctx()).contains("google-site-verification"), "{}", other.id);
+        }
     }
 
     #[test]

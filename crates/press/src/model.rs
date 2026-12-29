@@ -28,6 +28,14 @@ pub struct Site {
     /// The list of passages waiting for the author links each file there. May be empty.
     #[serde(default)]
     pub edit_base: String,
+    /// Proof to Google Search Console that the site is its author's, in the two forms the
+    /// site this one replaces already offers: the token of a tag in the home page's head,
+    /// and the name of a small file at the root. Either may be empty. Both are public by
+    /// nature: they only work by being published.
+    #[serde(default)]
+    pub google_verification: String,
+    #[serde(default)]
+    pub google_verification_file: String,
     #[serde(default)]
     pub links: Vec<Link>,
     /// The release card at `/site.nfo`, read from `content/site.nfo`. The words are the

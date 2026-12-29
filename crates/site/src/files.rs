@@ -320,6 +320,11 @@ pub fn serve(path: &str, origin: &str) -> Result<Option<Response>> {
         "/llms.txt" => text(llms(origin), "text/markdown; charset=utf-8"),
         "/sitemap.xml" => text(sitemap(origin), "application/xml; charset=utf-8"),
         "/site.nfo" | "/.well-known/site.nfo" => text(live::nfo(&facts(origin)), "text/plain; charset=utf-8"),
+        // The file a search console fetches to see that the site is its author's. It says its
+        // own name and nothing else, as the one on the site this replaces does.
+        p if !world::SITE.google_verification_file.is_empty() && p.strip_prefix('/') == Some(world::SITE.google_verification_file) => {
+            text(format!("google-site-verification: {}", world::SITE.google_verification_file), "text/html; charset=utf-8")
+        }
         #[allow(
             clippy::case_sensitive_file_extension_comparisons,
             reason = "part of a URL path, which is case-sensitive, not the name of a file on disk"

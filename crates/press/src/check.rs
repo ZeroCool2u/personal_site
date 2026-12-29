@@ -70,6 +70,18 @@ pub fn check(world: &World) -> Vec<String> {
             problems.push(format!("site.toml: {what} is empty"));
         }
     }
+    // Both go into a page or an address as they are, so they are held to the shapes Google
+    // gives them: a token of letters, digits, hyphens and underscores, and a file named
+    // google, some hexadecimal digits, .html.
+    let token = &world.site.google_verification;
+    if !token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        problems.push("site.toml: google_verification is a token of letters, digits, hyphens and underscores".to_string());
+    }
+    let file = &world.site.google_verification_file;
+    let named = file.strip_prefix("google").and_then(|rest| rest.strip_suffix(".html"));
+    if !file.is_empty() && !named.is_some_and(|hex| !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit())) {
+        problems.push("site.toml: google_verification_file is named google, hexadecimal digits, .html".to_string());
+    }
 
     for page in &world.pages {
         let f = &page.front;
@@ -192,6 +204,8 @@ mod tests {
                 presence: false,
                 sound: false,
                 edit_base: String::new(),
+                google_verification: String::new(),
+                google_verification_file: String::new(),
                 links: vec![],
                 nfo: String::new(),
             },
@@ -208,6 +222,26 @@ mod tests {
             page("work", "I work. [Home](/) and [home again](/index.md)"),
         ]);
         assert_eq!(check(&w), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_proof_of_ownership_is_held_to_its_shape() {
+        let mut w = world(vec![page(ENTRANCE, "Hello.")]);
+        w.site.google_verification = "5rTm-VWC_Gnc4".into();
+        w.site.google_verification_file = "google5c05f843f708ea4b.html".into();
+        assert!(check(&w).is_empty(), "{:?}", check(&w));
+        w.site.google_verification = "\"><script>".into();
+        w.site.google_verification_file = "../secrets.html".into();
+        let problems = check(&w).join(" | ");
+        assert!(
+            problems.contains("google_verification is a token") && problems.contains("google_verification_file is named"),
+            "{problems}"
+        );
+        for bad in ["google.html", "googleZZ.html", "google5c05.htm", "x/google5c05.html"] {
+            w.site.google_verification = String::new();
+            w.site.google_verification_file = bad.into();
+            assert_eq!(check(&w).len(), 1, "{bad}");
+        }
     }
 
     #[test]

@@ -236,6 +236,15 @@ WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside
   draft is published is still the old one, and a reader who runs them is checking that.
 - **Do not merge to `master`.** `master` deploys the old site's `public/` directory to
   the live domain; merging this branch would replace it.
+- **What the old site proves to Google, this one proves too.** The site this one replaces
+  shows Search Console that it is its author's in two ways: a tag in the home page's head
+  and a file at the root. The domain has no DNS record that does the same, so on the day of
+  the cutover those two are the whole proof. Both are carried over as settings in
+  `content/site.toml` (`google_verification`, `google_verification_file`), and a test fails
+  if the tag goes missing. Nothing else the old site serves is kept: its stylesheets,
+  scripts, fonts and pictures answer "not found" here, by design. Its older icon addresses
+  (`/favicon-32x32.png`, `/android-chrome-192x192.png`, `/site.webmanifest`) do too, and
+  whether to keep those alive is the designer's call.
 - The owner keeps a private check outside this repository that must pass before any
   deploy. If you do not have it, do not deploy.
 - `.secrets.env` is never committed, printed or copied.
