@@ -74,6 +74,15 @@ fn verify(path: &Path, world: &World) -> Result<(), String> {
     Ok(())
 }
 
+/// The address the offline copy says it came from, and that its commands ask. That is the
+/// site's own address, unless the copy is built for a draft that is served beside the site
+/// it will replace: built with `EDITION_ORIGIN` set, the copy names that address, so that
+/// the commands it carries check the site that handed it out.
+fn origin(world: &World) -> String {
+    let given = std::env::var("EDITION_ORIGIN").ok().filter(|o| !o.trim().is_empty());
+    given.as_deref().unwrap_or(&world.site.base_url).trim().trim_end_matches('/').to_string()
+}
+
 fn export(world: &World, out: &Path, snapshot: &str) -> rusqlite::Result<PathBuf> {
     std::fs::create_dir_all(out).ok();
     let path = out.join("theo.sqlite");
@@ -82,7 +91,7 @@ fn export(world: &World, out: &Path, snapshot: &str) -> rusqlite::Result<PathBuf
     db.execute_batch("PRAGMA page_size = 4096; PRAGMA journal_mode = OFF;")?;
     db.execute_batch(SCHEMA)?;
     let tx = db.transaction()?;
-    let base = world.site.base_url.trim_end_matches('/');
+    let base = &origin(world);
     let readme = format!(
         "This file is my whole site ({base}) as one SQLite database: every page as Markdown, as plain text, and as the file I typed. \
 It was built from the same files as the website and contains nothing about visitors. \

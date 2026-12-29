@@ -217,6 +217,10 @@ WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside
 
 - **Only ever deploy the draft** (`WORKER_NAME=corner`). Production, DNS and
   `draft = false` are the owner's to do or to ask for, each time.
+- **Build a draft with `EDITION_ORIGIN` set to the address it is served from**
+  (`EDITION_ORIGIN=https://… ./scripts/build-rust.sh`). The offline copy and the commands it
+  carries then name that address. Without it they name the real site, which until the
+  draft is published is still the old one, and a reader who runs them is checking that.
 - **Do not merge to `master`.** `master` deploys the old site's `public/` directory to
   the live domain; merging this branch would replace it.
 - The owner keeps a private check outside this repository that must pass before any
