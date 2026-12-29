@@ -22,6 +22,10 @@ export default defineConfig({
 			runWorkerFirst: [
 				"/*", "!/static/*", "!/llm/*", "!/favicon.svg", "!/favicon.ico", "!/apple-touch-icon.png", "!/preview.png",
 				"!/portrait-240.webp", "!/portrait-480.webp", "!/portrait.jpg",
+				// The icon addresses of the site this one replaces. A phone that put that site on
+				// its home screen years ago still asks for these.
+				"!/favicon-16x16.png", "!/favicon-32x32.png", "!/android-chrome-192x192.png", "!/android-chrome-512x512.png",
+				"!/site.webmanifest",
 			],
 		},
 		env: {

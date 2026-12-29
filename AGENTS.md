@@ -241,10 +241,11 @@ WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside
   and a file at the root. The domain has no DNS record that does the same, so on the day of
   the cutover those two are the whole proof. Both are carried over as settings in
   `content/site.toml` (`google_verification`, `google_verification_file`), and a test fails
-  if the tag goes missing. Nothing else the old site serves is kept: its stylesheets,
-  scripts, fonts and pictures answer "not found" here, by design. Its older icon addresses
-  (`/favicon-32x32.png`, `/android-chrome-192x192.png`, `/site.webmanifest`) do too, and
-  whether to keep those alive is the designer's call.
+  if the tag goes missing. Its five older icon addresses (`/favicon-16x16.png`,
+  `/favicon-32x32.png`, the two `/android-chrome-*.png` and `/site.webmanifest`) are kept
+  alive too, with this site's artwork, their designer's, for whoever put the old site on a
+  home screen. Nothing else the old site serves is kept: its stylesheets, scripts, fonts
+  and pictures answer "not found" here, by design.
 - The owner keeps a private check outside this repository that must pass before any
   deploy. If you do not have it, do not deploy.
 - `.secrets.env` is never committed, printed or copied.

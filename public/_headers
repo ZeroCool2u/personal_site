@@ -26,3 +26,7 @@
 
 /llm/speech/LICENSE
   Content-Type: text/plain; charset=utf-8
+
+# The older icon addresses, kept for whoever saved the earlier site to a home screen.
+/site.webmanifest
+  Content-Type: application/manifest+json
