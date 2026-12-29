@@ -490,7 +490,9 @@ async fn page(v: &mut Visit, env: &Env, n: u64) -> Result<Response> {
     } else if v.format == Format::Html {
         let (bit, _) = site_core::latch::play(v.query.get("h").map_or("", String::as_str));
         let mut html = roof::drawing(&seen, bit.latch.lamp());
+        html.push_str("<div class=\"roof-story\">\n");
         html.push_str(&doc.html_fragment(&v.ctx));
+        html.push_str("</div>\n");
         let page = site_core::html::plain_page(&doc.title, &doc.description, &doc.path, &html, &v.ctx);
         respond(page, 200, &doc.path, v)?
     } else {

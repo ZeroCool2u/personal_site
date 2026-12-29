@@ -921,6 +921,33 @@ function jumper(cpu){
 const stalled=document.querySelector(".cpu-jump");
 if(stalled)jumper(stalled);
 
+// The room can announce the first pellet back to the submitting tab while
+// its POST is in flight. WebKit cancels a new import on the redirect. Let
+// the destination draw its own snapshot. If we stay, use the latest event
+// with its original time, including after a return from the page cache.
+let dropTimer=0, pendingIce, iceWarning=0;
+function finishDrop(){
+  clearTimeout(dropTimer);
+  dropTimer=0;
+  const update=pendingIce;
+  pendingIce=null;
+  update?.();
+}
+window.addEventListener("submit",event=>{
+  const form=event.target;
+  if(event.defaultPrevented || !form.matches('form[method="post" i][action="/fog"]') ||
+     (form.target && form.target!=="_self") || document.querySelector('script[src^="/static/fog/fog.js?"]'))return;
+  clearTimeout(dropTimer);
+  dropTimer=setTimeout(finishDrop,1500);
+});
+window.addEventListener("pageshow",event=>{if(event.persisted)finishDrop()});
+// A slow POST can outlast the wait above. WebKit can reject its import
+// shortly before pagehide, while the outgoing page is still visible.
+window.addEventListener("pagehide",()=>{
+  clearTimeout(dropTimer);
+  clearTimeout(iceWarning);
+});
+
 // An ice message replaces the entire pot. Keep the time it arrived, including
 // on the first, dry load while the browser fetches the versioned fog module.
 let snowfall=0;
@@ -933,9 +960,22 @@ document.addEventListener("live:ice",({detail})=>{
   const v=document.querySelector("script[data-mist]")?.dataset.mist;
   const src=document.querySelector('script[src^="/static/fog/fog.js?"]')?.src
     || "/static/fog/fog.js?v="+encodeURIComponent(v||"dev");
-  import(src).then(module=>{
-    if(id===snowfall)module.receiveIce(ages,at);
-  }).catch(e=>console.warn("Couldn’t update the ice",e));
+  const update=async()=>{
+    let module;
+    try{module=await import(src);}
+    catch(e){
+      if(id!==snowfall)return;
+      iceWarning=setTimeout(()=>{
+        if(id===snowfall)console.warn("Couldn’t update the ice",e);
+      },750);
+      return;
+    }
+    if(id!==snowfall)return;
+    try{module.receiveIce(ages,at);}
+    catch(e){console.warn("Couldn’t update the ice",e);}
+  };
+  if(dropTimer)pendingIce=update;
+  else update();
 });
 
 // The history belongs to /fog even when the pot is dry. A first pellet can
@@ -945,6 +985,32 @@ if(document.getElementById("spells") || (location.pathname==="/fog" &&
   const chart=import(new URL("spells.js"+new URL(import.meta.url).search,import.meta.url))
     .catch(()=>null); // Leave the numbered list alone if the drawing is unavailable.
   document.addEventListener("live:ice",()=>chart.then(m=>m?.onIce()));
+}
+
+// Copy only the command, without the expectation, prompt or visual wraps.
+for(const code of document.querySelectorAll(".checks .slip pre>code")){
+  const button=document.createElement("button");
+  button.type="button";
+  button.className="copy-command";
+  button.setAttribute("aria-live","polite");
+  const reset=()=>{button.textContent="Copy command";};
+  reset();
+  let timer;
+  button.addEventListener("click",async()=>{
+    try{
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent="Copied";
+    }catch{
+      // A reader can still use the browser's Copy action without permission.
+      const selection=window.getSelection();
+      if(!selection)return;
+      selection.selectAllChildren(code);
+      button.textContent="Selected";
+    }
+    clearTimeout(timer);
+    timer=setTimeout(reset,2200);
+  });
+  code.parentElement.after(button);
 }
 
 // Keep a visit in progress when opening the photo. The plain link works on its own.

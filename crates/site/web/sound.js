@@ -94,12 +94,14 @@ function hush() {
   }
 }
 function update() {
-  button.textContent=enabled?"Effects: on":"Effects: off";
+  button.title="Site sound effects";
+  button.textContent=enabled?"Sounds: on":"Sounds: off";
   button.setAttribute("aria-pressed",String(enabled));
 }
 function fail() {
   hush(); enabled=false; update();
-  button.textContent="Effects unavailable";
+  button.textContent="No sound";
+  button.title="Sound unavailable";
   try { sessionStorage.removeItem(STORE); } catch {}
 }
 function play(kind, value=0) {

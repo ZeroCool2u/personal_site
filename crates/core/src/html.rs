@@ -163,9 +163,9 @@ fn open(title: &str, description: &str, path: &str, current: &str, source: Optio
         " &middot; <a href=\"{}\" rel=\"nofollow\" title=\"This page at the speed of a modem\">14.4k</a>",
         escape(&with("baud=14.4k"))
     );
-    // Reserve the effects switch before the script arrives.
+    // Reserve the sound switch before the script arrives.
     if SITE.sound {
-        o.push_str(" <button type=\"button\" class=\"mist-hold\" data-sound disabled>Effects: off</button>");
+        o.push_str(" <button type=\"button\" class=\"mist-hold\" data-sound disabled>Sounds: off</button>");
     }
     o.push_str("</span>\n");
     if !stock {
@@ -216,13 +216,12 @@ fn first_rung(query: &str) -> String {
     format!(
         r##"<a class="rungs" href="/roof{lamp}" aria-label="Climb the ladder" title="Climb the ladder">
 <svg viewBox="0 0 52 112" preserveAspectRatio="none" aria-hidden="true">
-<rect x="14" width="38" height="6" rx="3" fill="currentColor"/>
 <g transform="skewX(-7)" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <path stroke="#422f20" stroke-width="5" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
 <path stroke="#ffda63" stroke-width="2" d="M22 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21m-21 12h21"/>
-<path stroke="#422f20" stroke-width="6" d="M22 4v104M43 4v104"/>
-<path stroke="#dcab39" stroke-width="3" d="M22 4v98M43 4v98"/>
-<path stroke="#ffe193" d="M21 4v96M42 4v96"/>
+<path stroke="#422f20" stroke-width="6" d="M15 6a3.5 3.5 0 0 1 7 0v102M36 6a3.5 3.5 0 0 1 7 0v102"/>
+<path stroke="#dcab39" stroke-width="3" d="M15 6a3.5 3.5 0 0 1 7 0v96M36 6a3.5 3.5 0 0 1 7 0v96"/>
+<path stroke="#ffe193" d="M15 6a3 3 0 0 1 6 0v94M36 6a3 3 0 0 1 6 0v94"/>
 <path stroke="#30221c" stroke-width="4" d="M21 109h2m19 0h2"/>
 </g>
 <g class="up"><rect x="12" y="29" width="34" height="26" rx="4" fill="var(--plate)" stroke="var(--front)"/>
@@ -301,16 +300,26 @@ fn checks(page: &Page, ctx: &Ctx) -> String {
     o
 }
 
-// Keep the live mounts and the crossing as siblings. Only running copy
-// after a section heading can flow across columns on either bank of the wire.
+// The press emits top-level h2s on both banks of the wire. Balance each
+// section separately. WebKit can paint a fragment of the next paragraph
+// above a column-spanning heading when they share one column container.
 fn columns(out: &mut String, html: &str) {
-    if let Some(start) = html.find("<h2 ") {
-        out.push_str(&html[..start]);
+    let mut parts = html.split("<h2 ");
+    out.push_str(parts.next().unwrap_or_default());
+    if let Some(first) = parts.next() {
         out.push_str("<div class=\"reading\">\n");
-        out.push_str(&html[start..]);
+        for section in std::iter::once(first).chain(parts) {
+            out.push_str("<h2 ");
+            if let Some((heading, copy)) = section.split_once("</h2>") {
+                out.push_str(heading);
+                out.push_str("</h2>\n<div class=\"columns\">");
+                out.push_str(copy);
+                out.push_str("</div>\n");
+            } else {
+                out.push_str(section);
+            }
+        }
         out.push_str("</div>\n");
-    } else {
-        out.push_str(html);
     }
 }
 
@@ -531,6 +540,16 @@ mod tests {
                 assert_eq!(crate::audit::stated_weight(&weighed), Some(weighed.len()));
             }
         }
+    }
+
+    #[test]
+    fn the_next_heading_and_its_copy_start_outside_the_previous_columns() {
+        let mut out = String::new();
+        columns(&mut out, r#"<p>Lead</p><h2 id="a">A</h2><ul><li>List</li></ul><h2 id="b">B</h2><p>Last</p>"#);
+        assert!(out.starts_with("<p>Lead</p><div class=\"reading\">"));
+        assert!(out.contains("</ul></div>\n<h2 id=\"b\">B</h2>\n<div class=\"columns\"><p>Last</p></div>"));
+        assert_eq!(out.matches("<div class=\"columns\">").count(), 2);
+        assert_eq!(out.matches("Last").count(), 1);
     }
 
     #[test]

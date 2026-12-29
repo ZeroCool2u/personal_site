@@ -87,9 +87,13 @@ hr{border:0;border-top:1px solid var(--rule);margin:2rem 0}
 .rcpt>summary::before{content:"$";color:var(--muted)}
 .rcpt[open]>summary{border-color:var(--ink)}
 .slip{margin-top:.45rem;padding:.7rem .9rem;background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--ink);font:.8125rem/1.5 var(--mono)}
-.slip pre{border:0;padding:0;margin:0 0 .4rem;background:none}
-.slip p{margin:0}
-.slip code{background:var(--bg)}
+.slip pre{border:0;padding:0;margin:0 0 .4rem;background:none;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.slip pre code{display:block;font:inherit;user-select:all;-webkit-user-select:all}
+.slip p{margin:0;overflow-wrap:anywhere}
+.slip p code{background:var(--bg);font:inherit}
+.slip .copy-command{margin:0 0 .4rem;padding:.35rem .5rem;border:1px solid var(--rule);background:none;
+ color:var(--accent);font:inherit;line-height:1.3}
+.slip .copy-command:hover{border-color:currentColor}
 
 /* Things visitors wrote, and the forms they write them in. */
 .cell{margin:0 0 1rem;padding:.7rem .9rem;background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--src)}
@@ -558,7 +562,8 @@ main>h1:first-child,.greeting h1{margin-top:1.12rem}
 .y2k .hits b{color:#021205;background:#39ff14;text-shadow:none}
 .y2k .move{color:#012806;background:linear-gradient(#aaffb5,#39ff14);border:2px outset #9dffab}
 .y2k .move.quiet{color:var(--ink);background:none}
-.y2k button{color:#012806;background:linear-gradient(#aaffb5,#39ff14);border:2px outset #9dffab}
+.y2k button:where(:not([data-sound])){color:#012806;background:linear-gradient(#aaffb5,#39ff14);border:2px outset #9dffab}
+.bench [data-sound][aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .y2k a{text-shadow:0 0 .35rem rgba(109,255,154,.45)}
 .y2k .modem{text-align:center;border-style:dashed}
 @keyframes blink{50%{opacity:0}}
@@ -588,14 +593,14 @@ main>h1:first-child,.greeting h1{margin-top:1.12rem}
 }
 @media(max-width:26rem){
   .bench>span:nth-child(2){column-gap:.03rem}
-  .bench>span:nth-child(2) button[data-sound]{min-inline-size:calc(12ch + .3rem + 2px);padding-inline:.15rem}
+  .bench>span:nth-child(2) button[data-sound]{min-inline-size:calc(11ch + .3rem + 2px);padding-inline:.15rem}
 }
 /* Inline in the shared CSS. The three places live in the initial HTML.
    Each can be emitted only when the corresponding feature is enabled. */
 .bench [data-sound]:disabled,.flyway[data-crossing]{display:none}
 @media screen and (scripting:enabled){
   .bench [data-sound]:disabled{display:inline-block;visibility:hidden}
-  .bench [data-sound]{min-inline-size:calc(12ch + .9rem + 2px)}
+  .bench [data-sound]{min-inline-size:calc(11ch + .9rem + 2px)}
   .flyway[data-crossing]{display:block;height:calc(147px + .36rem)}
   .relay-slot{container:relay-slot / inline-size}
   .relay-slot>[data-relay]{
@@ -861,8 +866,7 @@ main :where(h1,h2){text-wrap:balance}
  .y2k .greeting h1{font-size:min(4vw,5rem)}
  h1{font-size:clamp(2.6rem,3.6vw,4.7rem)}
  h2{font-size:clamp(1.5rem,2vw,2.4rem)}
- .reading{columns:2;column-gap:var(--space)}
- .reading h2{column-span:all}
+ .reading>.columns{columns:2;column-gap:var(--space)}
  .flyway+.reading>h2:first-child{border-top:none;padding-top:0}
  .reading p,.reading ul,.reading li{break-inside:avoid}
  .reading li:first-child{margin-top:0}
@@ -889,8 +893,11 @@ main :where(h1,h2){text-wrap:balance}
  .lamp-line:not(.pg)>span,.fog-line>span{flex-basis:calc(100% - 3rem)}
  .lamp-line .move,.fog-line :is(button,.move){text-align:center;flex:auto}
  .reading h2{margin-top:2.35rem;padding-top:1.1rem}
- .prose:has(>[data-roof]){display:flow-root}
- .prose>#roof[data-roof]{float:left;width:59%;margin:0 var(--space) 1rem 0}
+ /* Keep the words and actions together even when the scene gains a reply. */
+ .prose:has(>#roof[data-roof]+.roof-story){display:grid;grid-template-columns:59% minmax(0,1fr);
+   column-gap:var(--space);align-items:start}
+ .prose>#roof[data-roof]{min-width:0}
+ .roof-story{max-inline-size:72ch;overflow-wrap:anywhere}
  .latch{max-width:40rem}
  .prose:has(>.bit),.lede+.prose:has(>.relay-slot){
    display:grid;grid-template-columns:minmax(0,1.65fr) minmax(22rem,1fr);column-gap:var(--space);
@@ -933,8 +940,8 @@ main :where(h1,h2){text-wrap:balance}
  .lede+.prose:has(>.relay-slot)>.sb-drive{grid-area:5/1;min-width:0;align-self:start;margin-top:.65rem}
 }
 @media screen and (min-width:80rem){.bench-brand{flex:1 1 auto;justify-content:flex-start;column-gap:1rem}}
-@media screen and (min-width:110rem){.reading{columns:3}}
-@media screen and (min-width:150rem){.reading{columns:32em}}
+@media screen and (min-width:110rem){.reading>.columns{columns:3}}
+@media screen and (min-width:150rem){.reading>.columns{columns:32em}}
 @media screen and (scripting:none){
  #roof[data-roof]{display:none}
 }
@@ -942,8 +949,7 @@ main :where(h1,h2){text-wrap:balance}
  .greeting+.prose>.relay-slot,.lede+.prose>.relay-slot{grid-area:1/1/2/-1;margin-bottom:1rem}
  .greeting+.prose>.lamp-line{grid-area:2/1;margin-bottom:0}
  .greeting+.prose>.sb-drive{grid-area:3/1/4/-1;margin-top:1rem}
- .prose:has(>[data-roof]){columns:2;column-gap:var(--space)}
- .prose:has(>[data-roof])>*{break-inside:avoid}
+ .prose:has(>#roof[data-roof]+.roof-story){display:block}
  .prose:has(>[data-roof]) form.act{display:inline-block;margin-inline-end:.5rem;padding:0;border:0}
  .lede+.prose:has(>.relay-slot){display:block;columns:2}
  .lede+.prose:has(>.relay-slot)>*{break-inside:avoid}
@@ -982,8 +988,10 @@ main :where(h1,h2){text-wrap:balance}
 :is(.lamp-line:not(.pg),.fog-line) :is(a.move,button){
  text-align:center;flex:auto;font:800 .87rem/1.2 var(--sans);letter-spacing:.035em;
  text-transform:uppercase;border-radius:0;padding:.64rem .65rem;border:1px solid var(--sb-light)}
-.lamp-line:not(.pg) .move:not(.quiet),.fog-line button[type=submit]{
+.lamp-line:not(.pg) .move:not(.quiet),.fog-line button[type=submit],.prose>form.act[action="/fog"] button[type=submit]{
  color:#000;background:var(--sb-light)}
+.prose>form.act[action="/fog"] button[type=submit]{font:800 .87rem/1.2 var(--sans);letter-spacing:.035em;text-transform:uppercase}
+.prose>form.act[action="/fog"] button[type=submit]:hover{background:var(--sb-brass)}
 .lamp-line:not(.pg) .move:nth-of-type(2):not(.quiet){color:var(--sb-light);background:var(--sb-body)}
 :is(.lamp-line:not(.pg),.fog-line) :is(a.move.quiet,button[type=button]){
  color:var(--sb-type);background:var(--sb-body);border-color:var(--sb-rim)}

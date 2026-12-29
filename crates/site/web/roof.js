@@ -2112,7 +2112,9 @@ const skin=`
 // Rebuild only the roof's paragraphs, links and forms, in the order the
 // page sent them. Text stays text. No ticket goes into the drawing.
 function story(blocks,n){
-  const fragment=document.createDocumentFragment();
+  // Keep the same column as the first server render when the room changes.
+  const fragment=document.createElement("div");
+  fragment.className="roof-story";
   const add=(parent,name,css,text)=>{
     const el=document.createElement(name);
     if(css)el.className=css;
