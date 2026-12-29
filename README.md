@@ -35,7 +35,7 @@ can be published by accident.
 - Its source at `.src`, exactly as typed.
 - Its own weight in bytes, stated on the page and counted to the byte, with an offer to optimise it away.
 - A hit counter.
-- A place in `/theo.sqlite` (the whole site as one SQLite file, served with Range support), the feed, the sitemap, `llms.txt`, and the MCP endpoint at `/mcp`.
+- A place in `/theo.sqlite` (the whole site as one SQLite file, served with Range support), the feed, the sitemap, `llms.txt`, and the MCP endpoint at `/mcp`. A program that knows only the domain finds that endpoint from `/.well-known/ai-catalog.json`, which points to its card at `/mcp/server-card`.
 - `?baud=2400` (the page at modem speed) and `?theme=2001` (green phosphor).
 
 One page is not prose: `/bit` is an SR latch (two cross-coupled NOR gates) simulated one
@@ -58,6 +58,9 @@ so nothing is stored and an address is a bit.
 cargo nextest run -p press -p core -p fog     # the tests (cargo-nextest)
 cargo clippy --workspace --all-targets          # pedantic; each exception says why
 ./scripts/build-rust.sh                                   # press, SQLite file, wasm
+# A draft is built with the address it will be served from, so that the SQLite copy and the
+# commands inside it name the draft and not the real site:
+EDITION_ORIGIN=https://corner.theo.workers.dev ./scripts/build-rust.sh
 WORKER_NAME=corner npx cf deploy --secrets-file .secrets.env   # a draft, beside the real site
 ```
 
