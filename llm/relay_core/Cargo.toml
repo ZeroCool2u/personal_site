@@ -1,0 +1,13 @@
+[package]
+name = "relay_core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Pure-Rust selector inference and tokenization crate for The Relay."
+
+[lib]
+name = "relay_core"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }

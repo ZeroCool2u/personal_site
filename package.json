@@ -1,0 +1,24 @@
+{
+	"name": "theolinnemann-com",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build:rust": "./scripts/build-rust.sh",
+		"dev": "./scripts/build-rust.sh && cf dev",
+		"build": "./scripts/build-rust.sh && cf build",
+		"deploy": "./scripts/build-rust.sh && cf deploy"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"cf": "^1.4.0",
+		"typescript": "^7.0.2",
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+		"vite-plus": "1.10.0"
+	},
+	"overrides": {
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
+	},
+	"engines": {
+		"node": "^22.19.0 || ^24.11.0 || >=26.0.0"
+	}
+}

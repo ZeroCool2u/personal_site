@@ -1,0 +1,46 @@
++++
+id = "home"
+title = "Hi, I'm Theo."
+summary = "Welcome to my corner of our internet."
+updated = "2026-12-26"
+order = 0
++++
+Welcome to my corner of our internet.
+
+{{live:relay}}
+
+{{live:lamp}}
+
+{{live:fog}}
+
+{{list:log:3:Lately}}
+
+## About me
+
+I'm an American-Dutch Software Engineer turned Data Scientist turned Product Manager, currently working at [Domino Data Lab](https://domino.ai). Before that I spent eight years at The Federal Reserve Bank of New York, where I started as a Cybersecurity intern on the Counter Threat Automation team. Outside of work, I love networks, cryptography, and overclocking.
+
+I was born in New York City, but I also spent much of my childhood in Iowa City, Santa Barbara, and Amsterdam.
+
+After graduating from Dos Pueblos High School in Santa Barbara, I enrolled in The University of Iowa's Computer Science program where I did research in Computer Security, designed [autonomous drone flight systems](#portfolio), and took as many machine learning courses as my schedule would allow. I graduated with my BS in 2017.
+
+While the line between my work and play is often blurred, in my free time I enjoy volley ball, running, hiking, swimming (I swam competitively for a decade), rock climbing, and reading.
+
+Enjoy your time here and feel free to contact me via the links at the bottom of the page if you have questions about my work, consulting, or just to say hi!
+
+{{live:wire}}
+
+## Portfolio
+
+Here are a few fun examples on my GitHub for you to check out!
+
+Keep in mind that due to the proprietary and confidential nature of a lot of my work, it often can't be made public. I know this is sort of a bummer, but if you're interested in learning more about my professional work, please feel free to reach out!
+
+- [Stride Compute](https://github.com/ZeroCool2u/StrideCompute): A simple pedometer app built for Android
+- [Logic Circuit Simulator](https://github.com/ZeroCool2u/LogicCircuit): An event driven circuit simulator
+- [Chatem](https://github.com/ZeroCool2u/Chatem): A toy chat server/client application
+- [SafeSwarm](https://github.com/ZeroCool2u/SafeSwarm): An autonomous drone system designed to both navigate to and follow a designated target in real time with built-in obstacle avoidance ([video](https://www.youtube.com/watch?v=TTUQ2x3RqP8))
+- [This site](https://github.com/ZeroCool2u/personal_site): Written in Rust and served from a Cloudflare Worker, for people and for programs
+
+## Expecting someone else?
+
+If you were expecting to find information about my grandfather, the painter, feel free to check out [the video](https://www.youtube.com/watch?v=GMQRlgZuhCU) created by my uncle.

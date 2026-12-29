@@ -1,0 +1,17 @@
+{
+  "captions": {
+    "wire": "A brass ring hangs from the wire.",
+    "unknown": "A city under glass. The bit is unknown. All twelve windows say X.",
+    "lit": "A city under glass. One bit lights all twelve windows.",
+    "dark": "A city under glass. One bit keeps all twelve windows dark."
+  },
+  "links": {
+    "pull": "Pull the ring",
+    "release": "Let go of the ring"
+  },
+  "marks": {
+    "unknown": "X",
+    "lit": "*",
+    "dark": "o"
+  }
+}

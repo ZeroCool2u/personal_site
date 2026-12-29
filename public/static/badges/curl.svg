@@ -1,0 +1,11 @@
+<svg id="badge-curl" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 31" width="88" height="31" role="img" aria-label="curl friendly">
+<rect width="88" height="31" fill="#1D1B18" shape-rendering="crispEdges"/>
+<rect x="1" y="1" width="86" height="29" fill="#191714" shape-rendering="crispEdges"/>
+<rect x="1" y="1" width="25" height="29" fill="#1F4E79" shape-rendering="crispEdges"/>
+<path d="M1 1h86v1H2v28H1Z" fill="#FFF" opacity=".35" shape-rendering="crispEdges"/>
+<path d="M86 2h1v28H2v-1h84Z" fill="#000" opacity=".4" shape-rendering="crispEdges"/>
+<rect x="26" y="1" width="1" height="29" fill="#1D1B18" shape-rendering="crispEdges"/>
+<text x="13" y="19" text-anchor="middle" fill="#F6F3EC" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" font-weight="700">&gt;_</text>
+<text x="57" y="13" text-anchor="middle" fill="#EDE8DF" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="7.4" font-weight="700">CURL</text>
+<text x="57" y="23" text-anchor="middle" fill="#7EB3E0" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="7.2" font-weight="700">FRIENDLY</text>
+</svg>

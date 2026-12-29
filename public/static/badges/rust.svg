@@ -1,0 +1,12 @@
+<svg id="badge-rust" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 31" width="88" height="31" role="img" aria-label="Made with Rust nightly">
+<rect width="88" height="31" fill="#1D1B18" shape-rendering="crispEdges"/>
+<rect x="1" y="1" width="86" height="29" fill="#23201B" shape-rendering="crispEdges"/>
+<rect x="1" y="1" width="25" height="29" fill="#9E3623" shape-rendering="crispEdges"/>
+<path d="M1 1h86v1H2v28H1Z" fill="#FFF" opacity=".35" shape-rendering="crispEdges"/>
+<path d="M86 2h1v28H2v-1h84Z" fill="#000" opacity=".45" shape-rendering="crispEdges"/>
+<rect x="26" y="1" width="1" height="29" fill="#1D1B18" shape-rendering="crispEdges"/>
+<path d="M13 8a7 7 0 1 0 7 11 5.5 5.5 0 1 1-7-11Z" fill="#E0A442"/>
+<path d="M17 9h2v2h-2ZM20 13h2v2h-2Z" fill="#EDE8DF" shape-rendering="crispEdges"/>
+<text x="57" y="13" text-anchor="middle" fill="#E0A442" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="6.8" font-weight="700">MADE WITH</text>
+<text x="57" y="23" text-anchor="middle" fill="#EDE8DF" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="6.5" font-weight="700">RUST NIGHTLY</text>
+</svg>

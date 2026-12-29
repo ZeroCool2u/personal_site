@@ -1,0 +1,187 @@
+{
+  "/index.json": {
+    "ring": {
+      "pulled": false,
+      "windowState": null,
+      "windows": null,
+      "drawing": "-------.                .-------\n        '------[]------'\n               ||\n              .--.\n             (    )\n              '--'",
+      "caption": "A brass ring hangs from the wire.",
+      "label": "Pull the ring",
+      "links": {
+        "pull": "/index.json?ring=1",
+        "release": "/index.json"
+      }
+    }
+  },
+  "/index.json?ring=1": {
+    "ring": {
+      "pulled": true,
+      "windowState": "unknown",
+      "windows": {
+        "rows": [
+          8,
+          9,
+          10
+        ],
+        "columns": [
+          9,
+          12,
+          15,
+          16,
+          19,
+          22
+        ],
+        "cells": [
+          [
+            null,
+            null,
+            "unknown",
+            "unknown",
+            null,
+            null
+          ],
+          [
+            "unknown",
+            null,
+            "unknown",
+            "unknown",
+            null,
+            "unknown"
+          ],
+          [
+            "unknown",
+            "unknown",
+            "unknown",
+            "unknown",
+            "unknown",
+            "unknown"
+          ]
+        ]
+      },
+      "drawing": "-------.                .-------\n        '------[]------'\n              _||_\n             /____\\\n          .---(??)---.\n       .-'            '-.\n     .'        /\\        '.\n    /    _    /  \\    _    \\\n   |    / \\  | XX |  / \\    |\n   |   | X |_| XX |_| X |   |\n    \\  | X |X| XX |X| X |  /\n     '.|___|_|____|_|___|.'\n       '-.____________.-'\n               ||\n              .--.\n             (    )\n              '--'",
+      "caption": "A city under glass. The bit is unknown. All twelve windows say X.",
+      "label": "Let go of the ring",
+      "links": {
+        "pull": "/index.json?ring=1",
+        "release": "/index.json",
+        "unknown": "/index.json?ring=1",
+        "lit": "/index.json?h=Ss&ring=1",
+        "dark": "/index.json?h=Rr&ring=1"
+      }
+    }
+  },
+  "/index.json?h=Ss&ring=1": {
+    "ring": {
+      "pulled": true,
+      "windowState": "lit",
+      "windows": {
+        "rows": [
+          8,
+          9,
+          10
+        ],
+        "columns": [
+          9,
+          12,
+          15,
+          16,
+          19,
+          22
+        ],
+        "cells": [
+          [
+            null,
+            null,
+            "lit",
+            "lit",
+            null,
+            null
+          ],
+          [
+            "lit",
+            null,
+            "lit",
+            "lit",
+            null,
+            "lit"
+          ],
+          [
+            "lit",
+            "lit",
+            "lit",
+            "lit",
+            "lit",
+            "lit"
+          ]
+        ]
+      },
+      "drawing": "-------.                .-------\n        '------[]------'\n              _||_\n             /____\\\n          .---(##)---.\n       .-'  /  ||  \\  '-.\n     .'   '    /\\    '   '.\n    /    _    /  \\    _    \\\n   |    / \\  | ** |  / \\    |\n   |   | * |_| ** |_| * |   |\n    \\  | * |*| ** |*| * |  /\n     '.|___|_|____|_|___|.'\n       '-.____________.-'\n               ||\n              .--.\n             (    )\n              '--'",
+      "caption": "A city under glass. One bit lights all twelve windows.",
+      "label": "Let go of the ring",
+      "links": {
+        "pull": "/index.json?h=Ss&ring=1",
+        "release": "/index.json?h=Ss",
+        "unknown": "/index.json?ring=1",
+        "lit": "/index.json?h=Ss&ring=1",
+        "dark": "/index.json?h=Rr&ring=1"
+      }
+    }
+  },
+  "/index.json?h=Rr&ring=1": {
+    "ring": {
+      "pulled": true,
+      "windowState": "dark",
+      "windows": {
+        "rows": [
+          8,
+          9,
+          10
+        ],
+        "columns": [
+          9,
+          12,
+          15,
+          16,
+          19,
+          22
+        ],
+        "cells": [
+          [
+            null,
+            null,
+            "dark",
+            "dark",
+            null,
+            null
+          ],
+          [
+            "dark",
+            null,
+            "dark",
+            "dark",
+            null,
+            "dark"
+          ],
+          [
+            "dark",
+            "dark",
+            "dark",
+            "dark",
+            "dark",
+            "dark"
+          ]
+        ]
+      },
+      "drawing": "-------.                .-------\n        '------[]------'\n              _||_\n             /____\\\n          .---(__)---.\n       .-'            '-.\n     .'        /\\        '.\n    /    _    /  \\    _    \\\n   |    / \\  | oo |  / \\    |\n   |   | o |_| oo |_| o |   |\n    \\  | o |o| oo |o| o |  /\n     '.|___|_|____|_|___|.'\n       '-.____________.-'\n               ||\n              .--.\n             (    )\n              '--'",
+      "caption": "A city under glass. One bit keeps all twelve windows dark.",
+      "label": "Let go of the ring",
+      "links": {
+        "pull": "/index.json?h=Rr&ring=1",
+        "release": "/index.json?h=Rr",
+        "unknown": "/index.json?ring=1",
+        "lit": "/index.json?h=Ss&ring=1",
+        "dark": "/index.json?h=Rr&ring=1"
+      }
+    }
+  }
+}

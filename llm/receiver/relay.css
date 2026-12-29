@@ -1,0 +1,122 @@
+:host {
+  display:block;
+  container:radio / inline-size;
+  color-scheme:dark;
+  --ivory:#f3f5f8;
+  --signal:#b4ff39;--edge:#828b97;
+  --phosphor:#e5ffbc;
+  --sans:system-ui,-apple-system,BlinkMacSystemFont,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font:15px/1.45 var(--sans);
+  text-align:left;
+}
+*,*::before,*::after{box-sizing:border-box}
+.sr{height:1px;width:1px;position:absolute;clip-path:inset(50%);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.set :focus-visible{outline-color:#e5ffbc}
+.set {
+  color:var(--ivory);
+  --pad:20px;padding:0 var(--pad) 15px;
+  border:1px solid var(--edge);background:#000;
+}
+header,.brand,.console,.play,.tune,.modes>div,.send,.samples,.scale{display:flex;align-items:center}
+header{min-height:38px;margin:0 0 16px calc(-1 * var(--pad));align-items:stretch}
+.brand{font:900 22px/1 var(--sans);letter-spacing:-.012em;gap:12px;
+  background:var(--signal);color:#000;padding-right:9px}
+.brand svg{background:#000;color:var(--signal);height:100%;width:44px;padding:4px}
+.vents{flex:1;background:repeating-linear-gradient(90deg,#343d48 0 1px,transparent 1px 9px) 54px 50%/calc(100% - 54px) 6px no-repeat,
+  linear-gradient(118deg,var(--signal) 17px,transparent 17px 20px,
+  var(--signal) 20px 26px,transparent 26px 29px,var(--signal) 29px 35px,transparent 35px)}
+.dial-count{align-self:center;padding-left:6px}
+.tube{padding:14px 16px;background:#06080b;border-block:1px solid #343d48;color:var(--phosphor)}
+.scale{flex-wrap:wrap;justify-content:space-between;gap:6px;text-transform:uppercase;letter-spacing:.07em;font:700 13px/1.35 var(--mono)}
+.ch{color:#c0ff60;text-transform:none}.medium{color:#c1cad3}.time{white-space:nowrap;color:#ffdc38}
+.plot{position:relative;margin:13px 0 10px;background-size:5% 25%;background-image:linear-gradient(90deg,#c0ff6014 1px,transparent 1px),linear-gradient(0deg,#c0ff6014 1px,transparent 1px);border-block:1px solid #b4ff3935}
+canvas{display:block;width:100%;height:clamp(68px,17cqi,108px)}
+.plot b{position:absolute;top:-3%;height:106%;width:2px;background:#ffdc38;pointer-events:none}
+.plot b::before{content:"";position:absolute;top:0;left:-4px;border:5px solid transparent;border-top:7px solid #ffeb7e}
+.speech{display:flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;min-height:2.5em;font:800 clamp(20px,4.3cqi,32px)/1.1 var(--sans);letter-spacing:-.012em;color:var(--ivory)}
+.console{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;margin:18px 0}
+.play{justify-self:end}.modes{justify-self:start}
+.speech .speaking{color:var(--signal);text-decoration:underline}
+.etched{color:#c1cad3;font:600 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;margin:0 0 8px}
+.modes>div[role]{gap:4px}
+.modes button,.play,.send{
+  font:800 14px/1 var(--sans);text-align:center;letter-spacing:.025em;text-transform:uppercase;
+  padding:0 13px;min-height:44px;justify-content:center;background:#000;color:var(--ivory);
+  border:1px solid var(--edge);border-radius:0;
+}
+.modes button[aria-pressed=true]{background:var(--ivory);color:#000}
+.play{gap:9px;width:105px;height:48px;border-color:var(--signal);color:var(--signal)}
+.play i{border-left:11px solid currentColor;border-block:7px solid transparent}
+.play.stop i{border:6px solid currentColor;border-radius:1px}
+.tune{gap:8px}
+.tune button{width:36px;height:42px;font:600 25px/1 var(--mono);border:1px solid var(--edge)}
+/* The radial scale follows the same pointer and arrow keys as the number. */
+.rim{
+  border-radius:50%;position:relative;display:grid;place-items:center;
+  width:94px;aspect-ratio:1;
+  background:conic-gradient(from 145deg,#000 0deg 70deg,transparent 70deg),
+    repeating-conic-gradient(from -1deg,var(--signal) 0 2deg,transparent 2deg 9deg);
+}
+.knob{
+  width:82%;aspect-ratio:1;border-radius:50%;position:relative;background:#000;
+  border:2px solid var(--signal);cursor:ns-resize;touch-action:none;user-select:none;
+}
+.knob::before{
+  content:attr(aria-valuenow);position:absolute;inset:12%;display:grid;place-items:center;
+  font:900 21px/1 var(--sans);letter-spacing:-.025em;font-variant-numeric:tabular-nums;
+}
+.knob::after{content:"";position:absolute;inset:39%;transform:rotate(var(--angle)) translateY(-228%);
+  background:#ffdc38;clip-path:polygon(0 0,100% 0,50% 100%);pointer-events:none}
+form{display:flex;gap:8px;margin:0}
+#signal{width:100%;min-width:0;border-radius:0;font:16px/1.3 var(--mono);color:#f0f5ec;
+  background:#06080b;caret-color:var(--signal);padding:11px 14px;border:1px solid var(--edge);
+  border-left:4px solid var(--signal)}
+#signal::placeholder{color:#c1cad3;opacity:1}
+.send{gap:10px;background:var(--signal);border-color:var(--signal);color:#000;padding:0 22px}
+.send span{font-size:20px}
+.note{font:12px/1.5 var(--mono);text-align:center;color:#e3ebdd;margin:6px 0 -6px;min-height:32px;display:flex;align-items:center;justify-content:center;gap:0 14px;flex-wrap:wrap}
+.set .presets{margin-top:14px}
+.other{color:#c0ff60;text-decoration:underline;text-underline-offset:.2em;min-height:32px}
+@media(hover:hover){
+  .set button:enabled:hover{background:#ffdc38;border-color:#ffdc38;color:#000}
+  .lower button:hover{text-decoration:underline}
+}
+.play:active,.send:active{background:#fff;color:#000}
+.lower{font-size:14px;color:var(--muted,#b6bbc5)}
+.samples{justify-content:center;flex-wrap:wrap;gap:0 16px;padding-block:16px 12px}
+.samples button{text-decoration:underline;text-underline-offset:.18em;min-height:36px;color:var(--accent,#c0ff60)}
+summary{font:600 13px/1.5 var(--mono);padding:12px 0;cursor:pointer}
+details{border-top:1px solid var(--rule,#444956)}
+p{margin:0 0 12px}
+.meta,.conditions,.choices{font:12px/1.5 var(--mono)}
+.choices button,.choices div{display:flex;width:100%;justify-content:space-between;gap:12px;padding:10px 0;text-align:left;white-space:pre-wrap;border-top:1px solid var(--rule,#444956)}
+.choices button{color:var(--accent,#c0ff60)}
+@container radio (max-width:590px){
+  .set{--pad:12px}
+  header{min-height:32px;margin-bottom:10px}.brand{font-size:17px;gap:6px}.brand svg{width:34px}
+  .tube{padding:12px}.scale{font-size:10px;letter-spacing:.02em}.medium{text-align:center}
+  .speech{font-size:20px;min-height:2.5em}
+  .console{display:grid;grid-template-columns:1fr auto;gap:14px 8px;margin:14px 0}
+  .modes{grid-column:1;grid-row:1}.modes button{min-height:44px;padding:0 6px;font-size:13px}
+  .modes .etched{display:none}.modes{justify-self:stretch}.modes button{flex:auto}
+  .tune{grid-area:2/1/3/3;justify-self:center;gap:23px}
+  .play{grid-area:1/2;width:86px;min-height:40px;height:44px}
+  .rim{width:78px}.tune button{width:42px}
+  .note{min-height:3em}
+  .send{padding:0 14px}.send span{display:none}#signal{padding:10px 9px}
+  .samples{gap:0 12px}
+}
+@container radio (max-width:335px){
+  .set{--pad:8px}.modes button{font-size:12px;padding:0 5px}
+  .play{width:70px;gap:4px;font-size:12px}.play i{border-left-width:8px}
+  .tune{gap:12px}.brand svg{display:none}
+  .scale{font-size:9px}.tube{padding:9px}
+}
+@media(prefers-reduced-motion:reduce){.plot b{display:none}}
+@media(forced-colors:active){.set,.knob,button,input,.tube{border:1px solid ButtonText}.modes button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}.knob::after{background:ButtonText}}
+

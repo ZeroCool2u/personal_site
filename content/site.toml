@@ -1,0 +1,42 @@
+name = "Theo Linnemann"
+tagline = "My corner of our internet."
+base_url = "https://www.theolinnemann.com"
+email = "theo@theolinnemann.com"
+
+# While draft is true the site says so on every page, asks search engines to stay away, and
+# marks every passage that somebody else drafted and I have not confirmed.
+# `cargo run -p press -- todo content` lists them. The build refuses draft = false while any remain.
+draft = true
+
+# Where the files in content/ can be edited in a browser. /todo links each file there.
+edit_base = "https://github.com/ZeroCool2u/personal_site/edit/corner/content"
+
+# Whether a page shows how many others are reading it right now and where on it they are,
+# and lets paper planes pass between them. No names, and no way to say anything.
+presence = true
+
+# Whether a reader can turn on small sounds for the things they do: the switch, the dry
+# ice, a soap bubble, the fan, a paper plane. Silent until they ask, on every page.
+sound = true
+
+# Whether visitors may sign the guestbook.
+guestbook = true
+
+# Proof to Google Search Console that this site is mine, carried over from the site this one
+# replaces, which offers the same two: a tag in the home page's head and a small file at the
+# root. Without them the console would stop recognising the site as mine the day this one
+# takes its place. Both are public by nature. Empty either to stop offering it.
+google_verification = "5rTmVWCGNc4XyEltOacIhgSpD6J_DGclMU-TGndSnys"
+google_verification_file = "google5c05f843f708ea4b.html"
+
+[[links]]
+label = "GitHub"
+url = "https://github.com/ZeroCool2u"
+
+[[links]]
+label = "LinkedIn"
+url = "https://www.linkedin.com/in/theolinnemann/"
+
+[[links]]
+label = "Bluesky"
+url = "https://bsky.app/profile/theolinnemann.com"
