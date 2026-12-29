@@ -94,6 +94,7 @@ pub const NEGOTIATED: &[&str] = &[
     "/all",
     "/search",
     "/todo",
+    "/files",
     "/duck",
     "/fog",
     "/here",

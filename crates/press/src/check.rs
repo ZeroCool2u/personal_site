@@ -37,6 +37,7 @@ pub const BUILT_IN: &[&str] = &[
     "sitemap.xml",
     "mcp",
     "todo",
+    "files",
 ];
 
 /// Site-relative link targets in a piece of Markdown: `](/work)` gives `work`.

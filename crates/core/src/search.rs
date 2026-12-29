@@ -175,6 +175,12 @@ pub const PLACES: &[Place] = &[
     },
     Place { title: "A ladder", path: "/roof", about: "it goes up from the wire", words: "roof roofs rooftop ladder boots climb wire" },
     Place { title: "site.nfo", path: "/site.nfo", about: "a release card", words: "nfo release card bytes javascript" },
+    Place {
+        title: "Files",
+        path: "/files",
+        about: "every file served from storage, and what each one weighs",
+        words: "files file size sizes bytes weigh weighs weight download downloads storage static images recordings",
+    },
     Place { title: "Feed", path: "/feed.xml", about: "new links and changed pages, as Atom", words: "atom rss subscribe" },
 ];
 

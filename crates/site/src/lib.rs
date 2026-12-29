@@ -150,6 +150,18 @@ fn not_found(v: &Visit) -> Result<Response> {
     respond_doc(&doc, 404, v)
 }
 
+/// Every file served straight from storage, and what each one weighs.
+fn stored_files(v: &Visit) -> Result<Response> {
+    let files = site_core::stored::parse(files::STORED);
+    let doc = site_core::stored::doc(&files, &v.ctx.origin);
+    if v.format == Format::Json {
+        let mut value = doc.json(&v.ctx);
+        value["stored"] = site_core::stored::json(&files, &v.ctx.origin);
+        return respond(value.to_string(), 200, "/files", v);
+    }
+    respond_doc(&doc, 200, v)
+}
+
 /// Every page, and the addresses that are not pages.
 fn all(v: &Visit) -> Result<Response> {
     let mut doc = Doc::new("Every page", "/all");
@@ -177,6 +189,7 @@ fn all(v: &Visit) -> Result<Response> {
         // An address that answers a POST and nothing else has no other format to be linked in.
         Link::new("MCP", format!("{}/mcp", v.ctx.origin), "the same pages as tools, over the Model Context Protocol (POST only)"),
         Link::new("theo.sqlite", "/theo.sqlite", "the whole site as one SQLite file, to keep"),
+        Link::new("Files", "/files", "every file served from storage, and what each one weighs"),
         Link::new("Feed", "/feed.xml", "new links and changed pages, as Atom"),
         Link::new("llms.txt", "/llms.txt", "a short map for programs"),
         Link::new("site.nfo", "/site.nfo", "a release card"),
@@ -1022,6 +1035,7 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
             "/all" => all(v),
             "/search" => search_page(v),
             "/todo" => todo(v),
+            "/files" => stored_files(v),
             "/duck" => duck(v, env).await,
             "/fog" => fog_page(v, env).await,
             "/route" => route_page(v, env).await,

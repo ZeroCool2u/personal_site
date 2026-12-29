@@ -11,6 +11,10 @@ use worker::{Method, Response, Result};
 /// The whole site as one SQLite file, carried inside the Worker.
 static EDITION: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/theo.sqlite"));
 
+/// What the build weighed: every file served straight from storage, an address and a size
+/// to a line. See `scripts/build-rust.sh`.
+pub static STORED: &str = include_str!(concat!(env!("OUT_DIR"), "/files.tsv"));
+
 pub fn offline_bytes() -> Option<u64> {
     (!EDITION.is_empty()).then_some(EDITION.len() as u64)
 }
@@ -132,6 +136,7 @@ fn llms(origin: &str) -> String {
     _ = writeln!(o, "- Source: add `.src` to any page's address, for example {origin}/colophon.src");
     _ = writeln!(o, "- [Search]({origin}/search.md?q=): an empty search returns every page in the menu.");
     _ = write!(o, "- [Feed]({origin}/feed.xml) (Atom) · [Every page]({origin}/all.md) · [site.nfo]({origin}/site.nfo)\n\n");
+    _ = writeln!(o, "- [Files]({origin}/files.md): what each file served from storage weighs, to the byte. A HEAD of one gives no size.\n");
     o.push_str("## Speaking MCP\n\n");
     _ = writeln!(
         o,
@@ -140,9 +145,8 @@ fn llms(origin: &str) -> String {
     );
     _ = writeln!(
         o,
-        "- Before connecting, a client can read who that server is and where to connect: [its card]({origin}{card}) (`{card_type}`), which [{origin}{catalog}]({origin}{catalog}) points to.\n",
+        "- Before connecting: [the server's card]({origin}{card}), which [this domain's catalogue]({origin}{catalog}) points to.\n",
         card = site_core::mcp::CARD_PATH,
-        card_type = site_core::mcp::CARD_TYPE,
         catalog = site_core::mcp::CATALOG_PATH
     );
     o.push_str("## Instruments and POST endpoints\n\n");

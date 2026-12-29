@@ -78,6 +78,20 @@ export SITE_JS_BYTES="$(cat "$root/public/static/live/live.js" "$root/public/sta
 # Its address changes whenever it does, so it can be cached for good.
 export SITE_FOG_V="$(cat "$root/public/static/fog/fog.wasm" "$root/public/static/fog/fog.js" "$root/public/static/fog/soap.js" "$root/public/static/fog/receipt.js" | cksum | cut -d' ' -f1)"
 
+# What the site serves straight from storage, and what each file weighs. A page states its
+# own weight; a stored file cannot be weighed without taking all of it, so every one is
+# weighed here, now that all of them are in place, for /files. The addresses are the ones
+# cloudflare.config.ts leaves to storage, so the list and the hosting cannot come to disagree.
+for served in $(grep -o '"!/[^"]*"' "$root/cloudflare.config.ts" | tr -d '"!'); do
+  case "$served" in
+    */\*) if [ -d "$root/public${served%/\*}" ]; then (cd "$root/public" && find ".${served%/\*}" -type f ! -name '.*' | sed 's|^\.||'); fi ;;
+    *) if [ -f "$root/public$served" ]; then echo "$served"; fi ;;
+  esac
+done | LC_ALL=C sort -u | while IFS= read -r f; do printf '%s\t%s\n' "$f" "$(wc -c < "$root/public$f" | tr -d ' ')"; done > "$root/target/edition/files.tsv"
+[ -s "$root/target/edition/files.tsv" ] || { echo "files: no stored file was listed; has cloudflare.config.ts changed shape?" >&2; exit 1; }
+export SITE_FILES_PATH="$root/target/edition/files.tsv"
+echo "files: $(wc -l < "$SITE_FILES_PATH" | tr -d ' ') stored files weighed"
+
 cd "$root/crates/site"
 worker-build --release
 rm -rf "$root/worker/pkg"
