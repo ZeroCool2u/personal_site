@@ -18,16 +18,20 @@ pub struct Stored<'a> {
 }
 
 /// Read the build's list: one file to a line, its address, a tab, its size in bytes. A line
-/// that is not that is not a file, and is left out.
+/// that is not that is not a file, and is left out. The files come back folder by folder,
+/// whatever order the list had them in, so that a folder is in one place on the page.
 #[must_use]
 pub fn parse(list: &str) -> Vec<Stored<'_>> {
-    list.lines()
+    let mut files: Vec<Stored<'_>> = list
+        .lines()
         .filter_map(|line| {
             let (path, bytes) = line.split_once('\t')?;
             Some(Stored { path, bytes: bytes.trim().parse().ok()? })
         })
         .filter(|file| file.path.starts_with('/') && !file.path.contains(char::is_whitespace))
-        .collect()
+        .collect();
+    files.sort_by_key(|file| (folder(file.path), file.path));
+    files
 }
 
 /// The folder a file is in, as it is written in an address: `/static/live/`.
@@ -93,13 +97,20 @@ mod tests {
     use crate::negotiate::Format;
     use crate::page::Ctx;
 
-    const LIST: &str = "/favicon.svg\t412\n/llm/audio/a.m4a\t61234\n/llm/audio/b.m4a\t1048576\n/static/live/live.js\t10482\n";
+    // As the build writes it: sorted by address, so the files at the top level are not together.
+    const LIST: &str =
+        "/favicon.svg\t412\n/llm/audio/a.m4a\t61234\n/llm/audio/b.m4a\t1048576\n/portrait.jpg\t90000\n/static/live/live.js\t10482\n";
 
     #[test]
     fn the_list_is_read_as_addresses_and_exact_sizes() {
         let files = parse(LIST);
-        assert_eq!(files.len(), 4);
-        assert_eq!(files[2], Stored { path: "/llm/audio/b.m4a", bytes: 1_048_576 });
+        assert_eq!(files.len(), 5);
+        // The two at the top level come first and together, then each folder.
+        assert_eq!(
+            files.iter().map(|file| file.path).collect::<Vec<_>>(),
+            ["/favicon.svg", "/portrait.jpg", "/llm/audio/a.m4a", "/llm/audio/b.m4a", "/static/live/live.js"]
+        );
+        assert_eq!(files[3], Stored { path: "/llm/audio/b.m4a", bytes: 1_048_576 });
         // What is not a file and a size is not on the list.
         assert_eq!(parse("\nno tab here\n/a\tmany\nrelative/path\t3\n/has space\t3\n/ok\t 7 \n"), vec![Stored { path: "/ok", bytes: 7 }]);
         assert_eq!(parse("").len(), 0);
@@ -111,9 +122,10 @@ mod tests {
         let text = doc(&files, "https://example.test").render(Format::Text, &Ctx::default());
         // Prose is wrapped to the width of the page; what it says is the same on one line.
         let said = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(said.contains("4 files, 1,120,704 bytes in all"), "{text}");
+        assert!(said.contains("5 files, 1,210,704 bytes in all"), "{text}");
         // Folder by folder, each with its own count and sum.
-        assert!(text.contains("/ · 1 file · 412 bytes"), "{text}");
+        assert!(text.contains("/ · 2 files · 90,412 bytes"), "{text}");
+        assert_eq!(text.matches("\n/ · ").count(), 1, "the top level is listed once: {text}");
         assert!(text.contains("/llm/audio/ · 2 files · 1,109,810 bytes"), "{text}");
         assert!(text.contains("/static/live/ · 1 file · 10,482 bytes"), "{text}");
         // The sizes line up on the right, under the widest.
@@ -123,9 +135,9 @@ mod tests {
         assert!(text.lines().any(|line| line.trim() == "curl -s https://example.test/favicon.svg | wc -c"), "{text}");
 
         let value = json(&files, "https://example.test");
-        assert_eq!((value["count"].as_u64(), value["bytes"].as_u64()), (Some(4), Some(1_120_704)));
+        assert_eq!((value["count"].as_u64(), value["bytes"].as_u64()), (Some(5), Some(1_210_704)));
         assert_eq!(
-            value["files"][3],
+            value["files"][4],
             json!({ "path": "/static/live/live.js", "url": "https://example.test/static/live/live.js", "bytes": 10482 })
         );
     }
