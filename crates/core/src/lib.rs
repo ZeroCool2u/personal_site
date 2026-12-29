@@ -24,6 +24,7 @@ pub mod race;
 pub mod range;
 pub mod receipt;
 pub mod relay;
+pub mod ring;
 pub mod roof;
 pub mod search;
 pub mod spells;

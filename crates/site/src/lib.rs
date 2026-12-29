@@ -85,7 +85,7 @@ fn allowed(path: &str) -> &'static str {
 /// when the page links to itself in another format, so that changing format does not lose the
 /// place. Drafts of entries are never kept.
 fn kept(query: &HashMap<String, String>, plugs: site_core::hops::Plugs) -> String {
-    ["q", "ticket", "before", "h", "theme", "page", "speed"]
+    ["q", "ticket", "before", "h", "ring", "theme", "page", "speed"]
         .iter()
         .filter_map(|k| query.get(*k).map(|v| format!("{k}={}", site_core::doc::encode(v))))
         .chain(plugs.word().map(|w| format!("without={w}")))
@@ -534,12 +534,51 @@ fn ice_and_processor(v: &Visit, f: Format) -> String {
 /// A ladder goes up on the home page. A reader of text is told so in one line under the lamp,
 /// near the top, because it is the part of this site a program can do the most with; what the
 /// ring on the wire does is told further down, where the wire hangs.
-fn with_ladder(text: &str, v: &Visit) -> String {
+fn with_ladder(text: &str, v: &Visit, ring: &str) -> String {
     let ladder = match v.format {
         Format::Markdown => format!("[A ladder goes up.]({})", v.ctx.url("/roof", Format::Markdown)),
         _ => format!("A ladder goes up: {}", v.ctx.url("/roof", v.format)),
     };
-    latch::with_city(text, &ladder)
+    latch::with_city(text, &ladder, ring)
+}
+
+/// The Markdown inside the JSON edition says what the Markdown edition says about the dry ice
+/// and the processor, where that edition says it. Left unfilled it is a gap, and a program
+/// reading only this would not learn that there is ice to add.
+fn ice_in_json(value: &mut serde_json::Value, v: &Visit) {
+    if let Some(md) = value["markdown"].as_str().filter(|md| md.contains("{{live:fog}}")) {
+        value["markdown"] = serde_json::json!(md.replacen("{{live:fog}}", &ice_and_processor(v, Format::Markdown), 1));
+    }
+}
+
+/// The ring on the home page's wire, as this reader's address has it. That page has the lamp
+/// and the wire together, and the two are joined: the ring brings a small city down under
+/// the lamp, and the lamp's one bit lights it. A browser draws that. A reader of text has it
+/// by the address: `ring=1` is the ring pulled.
+struct Hung {
+    ring: site_core::ring::Ring,
+    /// Where the block's links lead, in the edition being read.
+    links: site_core::ring::Links,
+    /// What stands where the wire hangs: its designer's drawing, as it is. Inside the JSON
+    /// edition the Markdown is still Markdown, and its links are that edition's.
+    block: String,
+}
+
+impl Hung {
+    /// The ring on this page, if this is the page with the lamp and the wire. `played` is
+    /// the page's one bit as the address has it, and `carried` what rides along in its links.
+    fn on(v: &Visit, page: &world::Page, played: Option<&latch::Run>, carried: &[String]) -> Option<Hung> {
+        let here = page.id == world::ENTRANCE && world::SITE.presence && page.markdown.contains(latch::LAMP_MARKER);
+        let run = played.filter(|_| here)?;
+        let ring = site_core::ring::Ring::asked(v.query.get("ring").map(String::as_str), run.latch.q);
+        let links = site_core::ring::links(&v.ctx.url(&page.path(), v.format), carried, &run.history);
+        let block = ring.block(v.format != Format::Text, &links);
+        Some(Hung { ring, links, block })
+    }
+
+    fn down(&self) -> bool {
+        self.ring != site_core::ring::Ring::Up
+    }
 }
 
 async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Response> {
@@ -556,33 +595,26 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
     // Whatever else the visitor has set comes along: changing the bit does not change the clock.
     let carried: Vec<String> =
         ["theme", "clock"].iter().filter_map(|k| v.query.get(*k).map(|x| format!("{k}={}", site_core::doc::encode(x)))).collect();
+    // The ring on the wire, where there is one. Pulled, it stays down while the switches are worked.
+    let hung = Hung::on(v, page, played.as_ref().map(|(run, _)| run), &carried);
     let at = |ctx: &Ctx, path: &str, format: Format, history: &str| {
-        let mut pairs = carried.clone();
-        if !history.is_empty() {
-            pairs.push(format!("h={history}"));
-        }
-        let base = ctx.url(path, format);
-        if pairs.is_empty() { base } else { format!("{base}?{}", pairs.join("&")) }
+        let pulled = path == page.path() && hung.as_ref().is_some_and(Hung::down);
+        site_core::ring::address(&ctx.url(path, format), &carried, history, pulled)
     };
     let bit_url = |ctx: &Ctx, format: Format, history: &str| at(ctx, &format!("/{}", latch::PAGE), format, history);
     // In HTML the lamp's links are relative to this page, with the same settings carried.
     let here_path = if carried.is_empty() { page.path() } else { format!("{}?{}", page.path(), carried.join("&")) };
-    // The home page has the lamp and the wire together, and in a browser the two are joined:
-    // a reader of text is told so, under the lamp.
-    let city = has_lamp && page.id == world::ENTRANCE && world::SITE.presence;
-    let told = |text: String| if city { with_ladder(&text, v) } else { text };
+    let told = |text: String| if let Some(hung) = &hung { with_ladder(&text, v, &hung.block) } else { text };
     let body = match v.format {
         Format::Html => html::page(page, &v.ctx),
         Format::Markdown => told(page::markdown(page, &v.ctx)),
         Format::Text => told(page::text(page, &v.ctx)),
         Format::Json => {
             let mut value = page::json(page, &v.ctx);
-            // The Markdown inside the JSON edition says what the Markdown edition says about the
-            // dry ice and the processor, where that edition says it. Left unfilled it is a gap,
-            // and a program reading only this would not learn that there is ice to add.
-            if let Some(md) = value["markdown"].as_str().filter(|md| md.contains("{{live:fog}}")) {
-                value["markdown"] = serde_json::json!(md.replacen("{{live:fog}}", &ice_and_processor(v, Format::Markdown), 1));
+            if let Some(hung) = &hung {
+                value["ring"] = hung.ring.json(&hung.links);
             }
+            ice_in_json(&mut value, v);
             if let Some((run, problem)) = &played {
                 value["bit"] = latch::json(run, |h| bit_url(&v.ctx, Format::Json, h));
                 if let Some(md) = value["markdown"].as_str().map(|md| told(md.to_string())) {

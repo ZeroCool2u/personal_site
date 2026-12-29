@@ -30,7 +30,8 @@ These are the owner's assignments, not suggestions.
 
 - **How anything looks is led by the ChatGPT agent.** Others build plumbing and put its
   files in unchanged. If you are not that agent and a change needs a visual decision, ask
-  for one; do not improvise it.
+  for one; do not improvise it. That covers what a reader of text is shown as well: the
+  plain-text edition is designed, and the drawings in it are that agent's.
 - **The language model in `llm/` is the work of the ChatGPT and Gemini agents and nobody
   else.** That covers its data, training, architecture, weights, receiver and voice, and
   any analysis of its audio: how the voice sounds, and why, is theirs to measure and to
@@ -65,6 +66,7 @@ These are the owner's assignments, not suggestions.
 | `crates/core` | Everything that is not I/O: the four renderings, content negotiation, MCP, the latch, the fog's arithmetic, the record of cold spells, the route, the roofs, presence and planes, the clock. Plain Rust, fully tested. |
 | `crates/site` | The Worker: routing, D1, headers, and the room (one Durable Object holding every open window's WebSocket). |
 | `crates/fog` | The dry-ice fog: a heavy-gas simulation for the browser. Its look belongs to its author. |
+| `crates/core/src/ring/` | The brass ring for a reader of text: four drawings and their words, their designer's, copied in unchanged with the manifest they came with. `ring.rs` beside it only chooses which drawing a reader is owed; a test checks the files against the manifest and the JSON against the designer's own examples. |
 | `crates/site/web`, `crates/fog/web` | Browser modules: `live.js` is the wire for presence and planes; `look.js`, `spells.js`, `planet.js`, `race.js`, `sound.js`, `fog.js`, `soap.js`, `receipt.js` are their designer's and go in unchanged. |
 | `llm/` | The Relay: a small language model and its receiver. See above before touching it. `llm/relay_core/` is its authors' Rust engine, with its own manifest; the site depends on it by path so that a program can ask the same model (`POST /relay`), and edits nothing in it. |
 | `scripts/build-rust.sh` | Builds everything and stages the browser files under `public/` (those copies are not in git). |
@@ -96,8 +98,15 @@ If you change behaviour, keep the claim true or change the claim in the same com
   from the constants the site runs on, never typed in. The ladder is one line in its first
   list. If it grows past the colophon again, it has stopped being the short map.
 - **A text edition opens with what a program can do.** On the home page the line that a
-  ladder goes up sits under the lamp, near the top. What only a browser can do (the ring on
-  the wire) is still told, further down, where it sits on the page.
+  ladder goes up sits under the lamp, near the top.
+- **The ring on the wire can be pulled by a reader of text.** Where the wire hangs, the
+  text, Markdown and JSON editions of the home page show a ring on a wire and one link.
+  `?ring=1` is the ring pulled: a small city under glass, whose twelve windows show the
+  page's one bit as its history in `?h=` has it (lit, dark, or unknown). Nothing is stored;
+  the address is the whole state, and can be handed to somebody. The ring stays down while
+  the lamp's switches are worked, and letting go keeps the history. The city is not
+  described anywhere a reader sees before pulling: it is found by pulling. The picture never
+  decides the bit; the bit decides the picture.
 - **Reading changes nothing.** Anything that changes state is a `POST`, refuses requests
   sent from other sites, and is rate limited. Three tallies of reading itself are the only
   exceptions: a page's count of requests; while there is dry ice, the fastest speed a page

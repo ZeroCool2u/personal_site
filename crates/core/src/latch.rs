@@ -486,22 +486,16 @@ pub fn place(
     }
 }
 
-/// What a reader of text is told about the city under the lamp's glass, which only a browser
-/// draws: on a page that has both the lamp and the wire, a ring on the wire folds the skyline
-/// into the lamp, and the lamp's one bit lights its windows. It is said where the wire hangs
-/// on the page, not at its top: a program cannot pull a ring.
-pub const UNDER_GLASS: &str = "In a browser a brass ring hangs from the wire on this page. Pull it and the skyline folds into a small round city under the lamp's glass, and the one bit above lights every window in it.";
-
 /// Where the wire hangs in a page's source.
 pub const WIRE_MARKER: &str = "{{live:wire}}";
 
 /// The same text for a rendering that is read and not drawn: under the lamp, the one line
 /// `under_lamp` (the way up, which a program can take as well as anybody); and where the wire
-/// hangs, what the ring on it does. A body without a lamp or without a wire keeps that part
-/// as it was.
+/// hangs, `at_wire`, which is the ring on it as that reader can have it. A body without a
+/// lamp or without a wire keeps that part as it was.
 #[must_use]
-pub fn with_city(body: &str, under_lamp: &str) -> String {
-    body.replacen(LAMP_MARKER, &format!("{LAMP_MARKER}\n\n{under_lamp}"), 1).replacen(WIRE_MARKER, UNDER_GLASS, 1)
+pub fn with_city(body: &str, under_lamp: &str, at_wire: &str) -> String {
+    body.replacen(LAMP_MARKER, &format!("{LAMP_MARKER}\n\n{under_lamp}"), 1).replacen(WIRE_MARKER, at_wire, 1)
 }
 
 /// Put the lamp where a page's lamp marker is. `here` and `circuit` build addresses for a
@@ -529,13 +523,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_reader_of_text_is_told_of_the_city_under_the_glass() {
+    fn a_reader_of_text_gets_the_way_up_under_the_lamp_and_the_ring_where_the_wire_hangs() {
         let body = format!("# Home\n\n{LAMP_MARKER}\n\nAbout.\n\n{WIRE_MARKER}\n\nMore.\n");
-        let told = with_city(&body, "A way up.");
-        // The way up is one line under the lamp; what the ring does is said where the wire hangs.
-        assert!(told.contains(&format!("{LAMP_MARKER}\n\nA way up.\n\nAbout.\n\n{UNDER_GLASS}\n\nMore.")), "{told}");
-        assert!(told.find("A way up.") < told.find(UNDER_GLASS));
-        assert_eq!(with_city("no lamp here", "A way up."), "no lamp here");
+        let told = with_city(&body, "A way up.", "A ring.");
+        // The way up is one line under the lamp; the ring stands where the wire hangs, with
+        // a blank line on either side of it.
+        assert!(told.contains(&format!("{LAMP_MARKER}\n\nA way up.\n\nAbout.\n\nA ring.\n\nMore.")), "{told}");
+        assert!(told.find("A way up.") < told.find("A ring."));
+        assert_eq!(with_city("no lamp here", "A way up.", "A ring."), "no lamp here");
     }
 
     #[test]

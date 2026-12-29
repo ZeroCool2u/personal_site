@@ -625,12 +625,18 @@ pub fn address(raw: &str, origin: Option<&str>) -> Option<Op> {
     let remembers = |path: &str| {
         crate::world::resolve(path).is_some_and(|p| p.id == crate::latch::PAGE || p.markdown.contains(crate::latch::LAMP_MARKER))
     };
+    // And where the lamp hangs with the wire, the ring on the wire may be pulled.
+    let wired = |path: &str| {
+        crate::world::resolve(path)
+            .is_some_and(|p| p.markdown.contains(crate::latch::LAMP_MARKER) && p.markdown.contains(crate::latch::WIRE_MARKER))
+    };
     let fields = query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
         .filter(|(k, _)| {
             *k == "ticket"
                 || (*k == "h" && remembers(&path))
+                || (*k == "ring" && wired(&path))
                 || (*k == "clock" && (path == "/receipt" || crate::world::resolve(&path).is_some()))
         })
         .map(|(k, v)| (k.to_string(), v.to_string()))
