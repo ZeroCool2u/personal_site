@@ -1030,6 +1030,11 @@ async fn dispatch(v: &mut Visit, fields: Option<HashMap<String, String>>, env: &
     if let Some((n, step)) = site_core::roof::parse(&v.path) {
         return roofs::answer(v, fields, env, n, step).await;
     }
+    // One past the last roof there is no roof, and that is said in the roofs' own words: a
+    // reader who climbs by adding one has reached the end, and has not mistyped anything.
+    if fields.is_none() && site_core::roof::past_the_last(&v.path) {
+        return respond_doc(&site_core::roof::open_air(&v.path), 404, v);
+    }
     match fields {
         None => match v.path.as_str() {
             "/all" => all(v),

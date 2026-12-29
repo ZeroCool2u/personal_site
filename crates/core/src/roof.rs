@@ -271,6 +271,8 @@ const PLAIN: &[(&str, &str)] = &[
     ("elsewhere", "You arrive carrying nothing. What you were carrying is still on roof {n}."),
     ("fixed", "It does not come away."),
     ("busy", "Not just now."),
+    ("past", "There is no roof here."),
+    ("past_title", "No roof"),
     ("patch", "There is a clean patch on the tar where something stood."),
     ("bare_next", "The next roof has a bare look about it."),
 ];
@@ -675,6 +677,30 @@ pub enum Step {
     Cross,
     /// One roof back, bringing what is carried.
     Back,
+}
+/// Whether an address names a roof past the last one: a number written the way the roofs
+/// are numbered, and too large to be one. The roofs end; an address one past the end is not
+/// a mistyped address, and is not answered like one. Anything else that is not a roof is.
+#[must_use]
+pub fn past_the_last(path: &str) -> bool {
+    let Some(number) = path.strip_prefix("/roof/") else { return false };
+    let number = number.strip_suffix('/').unwrap_or(number);
+    !number.is_empty()
+        && !number.starts_with('0')
+        && number.bytes().all(|b| b.is_ascii_digit())
+        // A number too long to be read at all is further past the end, not less so.
+        && number.parse::<u64>().map_or(true, |n| n > TOP)
+}
+
+/// What is past the last roof: no roof, said in the roofs' own words, and the two ways back.
+/// Nothing can be done there, because there is nothing there.
+#[must_use]
+pub fn open_air(path: &str) -> Doc {
+    Doc::new(say("past_title", TOP, &[]), path.to_string()).para(say("past", TOP, &[])).links(vec![
+        Link::new(format!("Back to roof {TOP}"), format!("/roof/{TOP}"), ""),
+        Link::new("Roof 1", "/roof/1", ""),
+        Link::new("Climb down", "/", ""),
+    ])
 }
 
 /// Read an address: `/roof` is roof 1, `/roof/47` is roof 47, and `/roof/47/take` is a step.
@@ -2055,6 +2081,41 @@ mod tests {
         // On any other roof the latest is simply on top.
         let elsewhere: Vec<Row> = (0..5).map(|i| row(9000 - i * 100, 77, None, (20 - i) * 1000)).collect();
         assert_eq!(View::from_rows(77, None, &elsewhere, NOW, 0.0).here[1].id, 8600);
+    }
+
+    #[test]
+    fn past_the_last_roof_is_open_air_and_not_a_mistyped_address() {
+        for path in
+            ["/roof/1000000000", "/roof/1000000000/", "/roof/4294967296", "/roof/18446744073709551616", "/roof/99999999999999999999999999"]
+        {
+            assert!(past_the_last(path), "{path}");
+        }
+        for path in [
+            "/roof/999999999",
+            "/roof/1",
+            "/roof",
+            "/roof/",
+            "/roof/0",
+            "/roof/01000000000",
+            "/roof/abc",
+            "/roof/1e12",
+            "/roof/-1",
+            "/roof/1000000000/take",
+            "/roofs/1000000000",
+            "/roof/1000000000x",
+        ] {
+            assert!(!past_the_last(path), "{path}");
+        }
+        // The last roof itself is still a roof, and one past it is not.
+        assert_eq!(parse("/roof/999999999"), Some((TOP, None)));
+        assert_eq!(parse("/roof/1000000000"), None);
+
+        let page = open_air("/roof/1000000000").render(Format::Text, &Ctx { origin: "https://example.test".into(), ..Default::default() });
+        let said = page.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(said.contains(&say("past", TOP, &[])), "{page}");
+        // The way back to the last roof, the first roof, and the ladder down. Nothing to do.
+        assert!(said.contains("https://example.test/roof/999999999") && said.contains("https://example.test/roof/1"), "{page}");
+        assert!(!said.contains("POST") && !said.contains("Run"), "{page}");
     }
 
     #[test]
