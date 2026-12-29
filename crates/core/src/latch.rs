@@ -402,11 +402,15 @@ fn presses(run: &Run) -> Vec<(&'static str, String)> {
     vec![("Set", format!("{}Ss", run.history)), ("Reset", format!("{}Rr", run.history))]
 }
 
-fn lamp_says(l: &Latch) -> &'static str {
-    match l.q {
+fn lamp_says(run: &Run) -> &'static str {
+    match run.latch.q {
         Level::Hi => "The lamp is on.",
         Level::Lo => "The lamp is off.",
-        Level::X => "Nobody has set it yet, so nobody knows what it holds.",
+        // Unknown because nobody has touched it is one thing; unknown because somebody let go
+        // of both switches at once and it never stopped changing is another.
+        Level::X if run.history.is_empty() => "Nobody has set it yet, so nobody knows what it holds.",
+        Level::X if run.steps.iter().any(|step| step.flickered) => "It never settled, so nobody knows what it holds.",
+        Level::X => "Nobody knows what it holds.",
     }
 }
 
@@ -422,7 +426,7 @@ pub fn lamp_html(run: &Run, here: &str, circuit: &str) -> String {
     let mut o = format!(
         "<p class=\"lamp-line\">{}<svg class=\"lampette\" viewBox=\"0 0 28 28\" aria-hidden=\"true\" focusable=\"false\"><circle class=\"{class}\" cx=\"14\" cy=\"14\" r=\"10\"/></svg> <span>This page has one bit of memory. {}</span> ",
         crate::switchboard::memory(l),
-        lamp_says(l)
+        lamp_says(run)
     );
     for (label, history) in presses(run) {
         _ = write!(o, "<a class=\"move\" href=\"{}\" rel=\"nofollow\">{label}</a> ", escape(&link(here, &history)));
@@ -444,7 +448,7 @@ pub fn lamp_text(run: &Run, here: impl Fn(&str) -> String, circuit: impl Fn(&str
     links.push(("How".to_string(), circuit(&run.history)));
     let links: Vec<String> =
         links.into_iter().map(|(label, to)| if markdown { format!("[{label}]({to})") } else { format!("{label} <{to}>") }).collect();
-    format!("This page has one bit of memory. {} {}", lamp_says(&run.latch), links.join(if markdown { " · " } else { ", " }))
+    format!("This page has one bit of memory. {} {}", lamp_says(run), links.join(if markdown { " · " } else { ", " }))
 }
 
 /// What a history came to: the circuit, or why that history cannot have happened.
@@ -521,6 +525,16 @@ pub fn place_lamp(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lamp_does_not_say_nobody_set_a_bit_that_somebody_left_unsettled() {
+        let says = |history: &str| lamp_text(&play(history).0, |_| String::new(), |_| String::new(), false);
+        assert!(says("").contains("Nobody has set it yet"));
+        assert!(says("Ss").contains("The lamp is on.") && says("Rr").contains("The lamp is off."));
+        // Both switches let go at once: somebody did set it, and it did not settle.
+        let unsettled = says("SRB");
+        assert!(unsettled.contains("It never settled") && !unsettled.contains("Nobody has set it yet"), "{unsettled}");
+    }
 
     #[test]
     fn a_reader_of_text_gets_the_way_up_under_the_lamp_and_the_ring_where_the_wire_hangs() {
