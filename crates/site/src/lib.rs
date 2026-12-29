@@ -160,8 +160,8 @@ fn all(v: &Visit) -> Result<Response> {
     let unlisted = world::PAGES.len() - world::listed().count();
     doc = match unlisted {
         0 => doc,
-        1 => doc.para("One more page answers and is not in this list."),
-        n => doc.para(format!("{n} more pages answer and are not in this list.")),
+        1 => doc.para("One more page answers and is not in this list. The whole site as one file has it."),
+        n => doc.para(format!("{n} more pages answer and are not in this list. The whole site as one file has them.")),
     };
     let mut others = Vec::new();
     if world::SITE.guestbook {

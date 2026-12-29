@@ -123,7 +123,7 @@ fn llms(origin: &str) -> String {
         _ = writeln!(o, "- [{}]({}): {}", p.title, ctx.url(&p.path(), Format::Markdown), p.summary);
     }
     // One line, and it explains nothing: what is up there is found out by going.
-    _ = writeln!(o, "- [A ladder]({origin}/roof.md): it goes up from the wire. There is always one more roof.");
+    _ = writeln!(o, "- [A ladder]({origin}/roof.md): it goes up from the wire. There is nearly always one more roof.");
     o.push_str("\n## Take it with you\n\n");
     _ = writeln!(
         o,
@@ -154,7 +154,7 @@ fn llms(origin: &str) -> String {
     }
     _ = writeln!(
         o,
-        "- [Speak into the Void]({origin}/void.md) chooses from {lines} recordings. POST a form or JSON with field `q` to {origin}/void or call the MCP tool `speak_into_the_void` with `question`. The reply includes the recording, the next four choices and the lamp, fog, soap and clock readings. A JSON POST response puts those under `void`. The question is not kept. Its files: [the recordings and what each means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json), [the weights]({origin}/llm/receiver/{weights}){engine}.{speech}",
+        "- [Speak into the Void]({origin}/void.md) chooses from {lines} recordings. POST a form or JSON with field `q` to {origin}/void or call the MCP tool `speak_into_the_void` with `question`. The reply includes the recording, the next four choices and the lamp, fog, soap and clock readings. Asked at {origin}/void.json or with `Accept: application/json`, the reply is JSON with those under `void`; a JSON body alone does not make the reply JSON. The question is not kept. Its files: [the recordings and what each means]({origin}/llm/receiver/utterances.json), [the vocabulary]({origin}/llm/receiver/vocab.json), [the words it treats as others]({origin}/llm/receiver/oov_map.json), [the weights]({origin}/llm/receiver/{weights}){engine}.{speech}",
         lines = site_core::relay::LINES,
         weights = site_core::relay::WEIGHTS,
         engine = if site_core::relay::ENGINE.is_empty() {
