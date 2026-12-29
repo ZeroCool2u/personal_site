@@ -148,6 +148,40 @@ impl TextWriter {
     }
 }
 
+/// In a page's plain text a link is its words and then, in angle brackets, where it leads
+/// (`a guestbook </guestbook>`). The address is not something the page says, so it is left
+/// out of what is searched, and so out of what a search shows. The site's
+/// own search (`core`, `search.rs`) has the same function.
+#[must_use]
+pub fn without_addresses(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        let (before, from) = rest.split_at(open);
+        // An address follows a space and runs to its closing bracket with no space in it.
+        let inside = from[1..]
+            .find(|c: char| c == '>' || c.is_whitespace())
+            .filter(|end| from[1 + end..].starts_with('>'))
+            .map(|end| &from[1..=end]);
+        match inside {
+            Some(address)
+                if before.ends_with(char::is_whitespace)
+                    && (address.starts_with('/') || address.contains("://") || address.starts_with("mailto:")) =>
+            {
+                out.push_str(before.trim_end());
+                rest = &from[address.len() + 2..];
+            }
+            _ => {
+                out.push_str(before);
+                out.push('<');
+                rest = &from[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[must_use]
 #[allow(
     clippy::too_many_lines,
@@ -302,6 +336,28 @@ pub fn to_text(markdown: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn where_a_link_leads_is_left_out_of_the_search_index() {
+        // The address goes, with the space before it, and the punctuation after it closes up.
+        assert_eq!(
+            without_addresses("There's a guestbook </guestbook>, a release\n  card </site.nfo>, and one bit </bit>."),
+            "There's a guestbook, a release\n  card, and one bit."
+        );
+        assert_eq!(
+            without_addresses("Made with Rust <https://www.rust-lang.org> and\n  <https://example.org/a?b=c>."),
+            "Made with Rust and."
+        );
+        assert_eq!(without_addresses("Write to me <mailto:me@example.org>"), "Write to me");
+        // What is not an address stays: a comparison, a piece of code, a tag with no space before it.
+        for kept in ["a < b and c > d", "grep -c '<script' page.html", "x<y>z", "<b>bold</b>", "ends with <", "<"] {
+            assert_eq!(without_addresses(kept), kept);
+        }
+        // And it undoes exactly what the plain-text edition adds for a link.
+        let text = to_text("There's a [guestbook](/guestbook), and [Rust](https://www.rust-lang.org).");
+        assert!(text.contains("</guestbook>") && text.contains("<https://www.rust-lang.org>"), "{text}");
+        assert_eq!(without_addresses(&text).trim_end(), "There's a guestbook, and Rust.");
+    }
 
     #[test]
     fn paragraphs_wrap_and_links_show_their_address() {

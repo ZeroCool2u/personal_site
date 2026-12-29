@@ -15,8 +15,41 @@ fn terms(query: &str) -> Vec<String> {
     query.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).map(str::to_lowercase).collect()
 }
 
+/// In a page's plain text a link is its words and then, in angle brackets, where it leads
+/// (`a guestbook </guestbook>`). The address is not something the page says, so it is left
+/// out of what is searched, and so out of what a search shows. The press
+/// has the same function, for the search index inside the file of the whole site.
+fn without_addresses(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        let (before, from) = rest.split_at(open);
+        // An address follows a space and runs to its closing bracket with no space in it.
+        let inside = from[1..]
+            .find(|c: char| c == '>' || c.is_whitespace())
+            .filter(|end| from[1 + end..].starts_with('>'))
+            .map(|end| &from[1..=end]);
+        match inside {
+            Some(address)
+                if before.ends_with(char::is_whitespace)
+                    && (address.starts_with('/') || address.contains("://") || address.starts_with("mailto:")) =>
+            {
+                out.push_str(before.trim_end());
+                rest = &from[address.len() + 2..];
+            }
+            _ => {
+                out.push_str(before);
+                out.push('<');
+                rest = &from[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn haystack(page: &Page, facts: &crate::live::Facts) -> String {
-    let h = format!("{}\n{}\n{}\n", page.title, page.summary, page.text);
+    let h = format!("{}\n{}\n{}\n", page.title, page.summary, without_addresses(page.text));
     // What a page fills in when it is asked for is part of what it says: a passage found
     // by searching reads as it does on the page, numbers included. A marker that stands
     // for something to play with leaves nothing behind, as it does in a page's own text.
@@ -214,6 +247,35 @@ mod tests {
     fn the_home_page_can_be_found_and_nonsense_cannot() {
         assert!(search("corner", &facts()).iter().any(|h| h.page.id == world::ENTRANCE));
         assert!(search("zzzzqqqqxxxx", &facts()).is_empty());
+    }
+
+    #[test]
+    fn where_a_link_leads_is_not_searched_or_shown() {
+        // The address goes, with the space before it, and the punctuation after it closes up.
+        assert_eq!(
+            without_addresses("There's a guestbook </guestbook>, a release\n  card </site.nfo>, and one bit </bit>."),
+            "There's a guestbook, a release\n  card, and one bit."
+        );
+        assert_eq!(
+            without_addresses("Made with Rust <https://www.rust-lang.org> and\n  <https://example.org/a?b=c>."),
+            "Made with Rust and."
+        );
+        assert_eq!(without_addresses("Write to me <mailto:me@example.org>"), "Write to me");
+        // What is not an address stays: a comparison, a piece of code, a tag with no space before it.
+        for kept in ["a < b and c > d", "grep -c '<script' page.html", "x<y>z", "<b>bold</b>", "ends with <", "<"] {
+            assert_eq!(without_addresses(kept), kept);
+        }
+        // Found by a visitor: a search for "guestbook" showed "a guestbook </guestbook>, a hit counter".
+        let facts = crate::live::Facts::default();
+        for page in world::listed() {
+            let text = haystack(page, &facts);
+            assert!(!text.contains(" </") && !text.contains("<http"), "{}: an address is left in what is searched", page.id);
+        }
+        for query in ["guestbook", "dry ice", "rust", "sqlite"] {
+            for hit in search(query, &facts) {
+                assert!(!hit.snippet.contains('<'), "{query}: {}", hit.snippet);
+            }
+        }
     }
 
     #[test]

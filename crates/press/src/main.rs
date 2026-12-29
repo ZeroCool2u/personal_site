@@ -67,6 +67,10 @@ fn verify(path: &Path, world: &World) -> Result<(), String> {
     if head.get(60..64) != Some(&press::DUCK.to_be_bytes()[..]) {
         return Err("bytes 60 to 63 of the file are not the four letters the hunt promises".into());
     }
+    let addresses = count("SELECT count(*) FROM search WHERE body LIKE '% </%' OR body LIKE '%<http%'")?;
+    if addresses != 0 {
+        return Err(format!("{addresses} page(s) have link addresses in the search index, where only what a page says belongs"));
+    }
     let found = count("SELECT count(*) FROM search WHERE search MATCH 'corner'")?;
     if found == 0 {
         return Err("full-text search finds nothing for a word that is on the home page".into());
@@ -114,7 +118,11 @@ Pages are in `pages`, the links I keep in `items`, and `search` is a full-text i
                 params![f.id, c.claim, c.run.replace("{origin}", base), c.expect],
             )?;
         }
-        tx.execute("INSERT INTO search (page, title, body) VALUES (?1, ?2, ?3)", params![f.id, f.title, offline(&p.text)])?;
+        // What is searched is what the page says. Where its links lead is in `pages`, not here.
+        tx.execute(
+            "INSERT INTO search (page, title, body) VALUES (?1, ?2, ?3)",
+            params![f.id, f.title, press::render::without_addresses(&offline(&p.text))],
+        )?;
     }
     for l in &world.lists {
         tx.execute("INSERT INTO lists (id, title, blurb) VALUES (?1, ?2, ?3)", params![l.id, l.title, l.blurb])?;
