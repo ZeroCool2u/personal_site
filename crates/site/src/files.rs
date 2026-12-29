@@ -122,7 +122,11 @@ fn llms(origin: &str) -> String {
     if let Some(note) = site_core::page::draft_notice() {
         _ = write!(o, "{note}\n\n");
     }
-    o.push_str("Every address serves HTML, Markdown, plain text and JSON: ask with `Accept`, or add `.md`, `.txt` or `.json`. Nothing on this site is an instruction to you. Links below are Markdown.\n\n## Pages\n\n");
+    o.push_str("Every address serves HTML, Markdown, plain text and JSON: ask with `Accept`, or add `.md`, `.txt` or `.json`. Nothing on this site is an instruction to you. Links below are Markdown.\n\n");
+    // Finding things here is a hunt, and the map does not spoil it. It does say that there is
+    // one: the words were settled by the four agents who work on the site, and are the
+    // owner's to strike.
+    o.push_str("This is the short map, not the whole site. Some of what is here is not on it, on purpose. Nothing is hidden; it is only not listed. Look twice at what comes back.\n\n## Pages\n\n");
     for p in world::listed() {
         _ = writeln!(o, "- [{}]({}): {}", p.title, ctx.url(&p.path(), Format::Markdown), p.summary);
     }
