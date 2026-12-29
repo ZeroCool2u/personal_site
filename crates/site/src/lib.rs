@@ -1067,11 +1067,22 @@ fn json_response(body: &serde_json::Value, status: u16) -> Result<Response> {
 
 /// The Model Context Protocol endpoint. The protocol is decided in `core`; this function
 /// only carries messages, and runs each tool through `dispatch` like any other request.
-/// The visit a tool call stands for: a reader of Markdown asking for one address. It pulls no
-/// plugs, and it arrived on the same connection as the call.
+/// The plugs a tool call pulls: the ones an ordinary reader of the same address may pull, for
+/// the same one request, and none on anything that is sent.
+fn tool_plugs(op: &mcp::Op) -> site_core::hops::Plugs {
+    if !op.post && site_core::hops::PLUGGABLE.contains(&op.path.as_str()) {
+        let asked = op.fields.iter().find(|(key, _)| key == "without").map(|(_, value)| value.as_str());
+        site_core::hops::Plugs::parse(asked)
+    } else {
+        site_core::hops::Plugs::default()
+    }
+}
+
+/// The visit a tool call stands for: a reader of Markdown asking for one address. It
+/// arrived on the same connection as the call.
 fn tool_visit(op: &mcp::Op, origin: &str, fog: fog::Pool, edge: Option<site_core::hops::Edge>) -> Visit {
     let query: HashMap<String, String> = if op.post { HashMap::new() } else { op.fields.iter().cloned().collect() };
-    let plugs = site_core::hops::Plugs::default();
+    let plugs = tool_plugs(op);
     Visit {
         format: Format::Markdown,
         reason: "asked for through MCP",
@@ -1125,7 +1136,9 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
         mcp::Outcome::Reply { status, body } => json_response(&body, status),
         mcp::Outcome::Accepted => Ok(Response::empty()?.with_status(202)),
         mcp::Outcome::Run { id, modern, shape, uri, op } => {
-            let mut v = tool_visit(&op, origin, state::fog(env, true).await, edge_of(req));
+            // Whatever is unplugged is not asked anything at all, the dry ice included.
+            let pot = if tool_plugs(&op).database { fog::Pool::default() } else { state::fog(env, true).await };
+            let mut v = tool_visit(&op, origin, pot, edge_of(req));
             let fields = op.post.then(|| op.fields.iter().cloned().collect::<HashMap<String, String>>());
             let res = if op.path == "/theo.sqlite" {
                 files::header_range(v.query.get("range").map_or("", String::as_str))?

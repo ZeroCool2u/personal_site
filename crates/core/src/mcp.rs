@@ -208,6 +208,48 @@ pub static TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "race",
+        title: "Race a page against its optimised self",
+        description: "Weighs one page of this site as it is served and as its optimised edition, and reports what each weighs, how long each takes to arrive at the speed of a modem, and by how much the lighter one wins. Weighing a page does not count as reading it. With no page it races the home page; with no speed, 2,400 baud.",
+        read_only: true,
+        schema: || {
+            json!({ "type": "object", "properties": {
+            "page": { "type": "string", "description": "A page id such as colophon, or one of this site's own addresses. Defaults to the home page." },
+            "speed": { "type": "string", "enum": ["2400", "9600", "14.4k", "28.8k", "56k"], "description": "The modem's speed. Defaults to 2400." },
+        }, "additionalProperties": false })
+        },
+        op: |a| {
+            let page = address(arg(a, "page"), None)
+                .ok_or_else(|| "page must be a page id such as colophon, or one of this site's own addresses".to_string())?;
+            let mut fields = vec![("page".to_string(), page.path)];
+            // A speed given as a number is the same speed.
+            let speed = a.get("speed").map_or_else(String::new, |s| s.as_str().map_or_else(|| s.to_string(), |s| s.trim().to_string()));
+            if !speed.is_empty() {
+                let baud = crate::dialup::parse(&speed).ok_or_else(|| "speed is a modem's: 2400, 9600, 14.4k, 28.8k or 56k".to_string())?;
+                fields.push(("speed".to_string(), baud.to_string()));
+            }
+            Ok(Op { post: false, path: "/race".into(), fields })
+        },
+    },
+    Tool {
+        name: "route",
+        title: "See how this call reached the site",
+        description: "Reports the three hops this very call took, measured: your connection to the data centre that answered (which one, the versions of HTTP and TLS, the cipher), then the database, then the room where open windows meet, with how long each took to answer. `without` pulls the plug on the database, the room or both, for this one call and only for you, and the answer says what the site could still do.",
+        read_only: true,
+        schema: || {
+            json!({ "type": "object", "properties": {
+            "without": { "type": "string", "enum": ["database", "room", "both"], "description": "What to unplug for this one call. Defaults to nothing." },
+        }, "additionalProperties": false })
+        },
+        op: |a| match arg(a, "without") {
+            "" => Ok(get("/route")),
+            plug @ ("database" | "room" | "both") => {
+                Ok(Op { post: false, path: "/route".into(), fields: vec![("without".into(), plug.into())] })
+            }
+            _ => Err("without is database, room or both".into()),
+        },
+    },
+    Tool {
         name: "dry_ice",
         title: "See how much dry ice is in the site",
         description: "Reports how much dry ice is in the site, how many pellets, when the fog will be gone, and why it behaves the way it does. While there is any, fog lies along the bottom of every page for every visitor.",
@@ -1010,6 +1052,13 @@ mod tests {
         assert_eq!(ticketed.path, "/duck");
         assert_eq!(ticketed.fields, vec![("ticket".to_string(), "206".to_string())], "only the ticket rides along");
         assert_eq!(run("range", json!({ "range": "bytes=60-63" })).fields, vec![("range".to_string(), "60-63".to_string())]);
+        // The race and the route change nothing, and are the pages a browser gets.
+        assert_eq!(run("race", json!({})), Op { post: false, path: "/race".into(), fields: vec![("page".into(), "/".into())] });
+        let raced = run("race", json!({ "page": "/work.md", "speed": "28.8k" }));
+        assert_eq!(raced.fields, vec![("page".to_string(), "/work".to_string()), ("speed".to_string(), "28800".to_string())]);
+        assert_eq!(run("race", json!({ "speed": 9600 })).fields[1], ("speed".to_string(), "9600".to_string()));
+        assert_eq!(run("route", json!({})), get("/route"));
+        assert_eq!(run("route", json!({ "without": "both" })).fields, vec![("without".to_string(), "both".to_string())]);
         assert_eq!(run("pages", json!({})), get("/all"));
         assert_eq!(run("bit", json!({})), get("/bit"));
         assert_eq!(run("bit", json!({ "history": "SsRr" })).fields, vec![("h".to_string(), "SsRr".to_string())]);
@@ -1070,6 +1119,16 @@ mod tests {
         assert!(reply(handle(&body, &headers, ORIGIN)).1["result"]["content"][0]["text"].as_str().unwrap().contains("no page called"));
         let (body, headers) = modern("tools/call", json!({ "name": "bit", "arguments": { "history": "press set" } }));
         assert_eq!(reply(handle(&body, &headers, ORIGIN)).1["result"]["isError"], true);
+        for (name, arguments) in [
+            ("race", json!({ "speed": "fast" })),
+            ("race", json!({ "speed": 1234 })),
+            ("race", json!({ "page": "https://example.org/" })),
+            ("route", json!({ "without": "everything" })),
+            ("route", json!({ "unplug": "room" })),
+        ] {
+            let (body, headers) = modern("tools/call", json!({ "name": name, "arguments": arguments }));
+            assert_eq!(reply(handle(&body, &headers, ORIGIN)).1["result"]["isError"], true, "{name} {arguments}");
+        }
         for bad in ["bytes=60-200", "bytes=9-3", "60-63", "bytes=a-b"] {
             let (body, headers) = modern("tools/call", json!({ "name": "range", "arguments": { "range": bad } }));
             assert_eq!(reply(handle(&body, &headers, ORIGIN)).1["result"]["isError"], true, "{bad}");
