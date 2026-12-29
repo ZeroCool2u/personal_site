@@ -184,6 +184,19 @@ fn expand(markdown: &str, lists: &[List], whence: &str) -> Result<String, LoadEr
     Ok(out)
 }
 
+/// How much of a waiting passage its line on the author's list shows.
+const EXCERPT: usize = 72;
+
+/// The start of a waiting passage, short enough for one line of a list. A passage that is
+/// cut says so, so that nobody takes the cut for the end of the sentence.
+fn excerpt(text: &str) -> String {
+    if text.chars().count() <= EXCERPT {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(EXCERPT - 1).collect();
+    format!("{}…", cut.trim_end())
+}
+
 /// Find the passages marked `[THEO]` or `[THEO: note]`, note them down, and leave the
 /// [`WAITING`] mark where each marker stood. `first_line` is the line the body starts on.
 #[must_use]
@@ -219,7 +232,7 @@ pub fn take_marks(body: &str, file: &str, first_line: usize) -> (String, Vec<Ope
                 out.push('\n');
                 continue;
             }
-            open.push(Open { file: file.to_string(), line: first_line + i, note, text: text.chars().take(72).collect() });
+            open.push(Open { file: file.to_string(), line: first_line + i, note, text: excerpt(text) });
             _ = writeln!(out, "{lead}{bullet}{WAITING} {text}");
         } else {
             out.push_str(line);
@@ -460,6 +473,18 @@ mod tests {
                 && html.contains("As first written: The shelf holds."),
             "{html}"
         );
+    }
+
+    #[test]
+    fn a_waiting_passage_that_is_cut_says_so() {
+        let short = "A link I might like";
+        assert_eq!(excerpt(short), short);
+        let long = "A sentence that runs on well past the width of one line of a list and has to be cut somewhere.";
+        let cut = excerpt(long);
+        assert!(cut.ends_with('…') && cut.chars().count() <= EXCERPT, "{cut}");
+        assert!(long.starts_with(cut.trim_end_matches('…')), "{cut}");
+        let exact: String = "x".repeat(EXCERPT);
+        assert_eq!(excerpt(&exact), exact, "a passage that fits is not marked as cut");
     }
 
     #[test]
