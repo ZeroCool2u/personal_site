@@ -6,7 +6,7 @@ use site_core::negotiate::Format;
 use site_core::page::Ctx;
 use site_core::world;
 use std::fmt::Write as _;
-use worker::{Response, Result};
+use worker::{Method, Response, Result};
 
 /// The whole site as one SQLite file, carried inside the Worker.
 static EDITION: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/theo.sqlite"));
@@ -138,6 +138,13 @@ fn llms(origin: &str) -> String {
         "- [{origin}/mcp]({origin}/mcp) (Streamable HTTP, POST only): revision `{v}` without a handshake, or `initialize` for older clients. Put the revision in `params._meta[\"io.modelcontextprotocol/protocolVersion\"]` and repeat it in `MCP-Protocol-Version`, with `Mcp-Method` and, for a tool call, `Mcp-Name`. To list the tools:\n\n      curl -s {origin}/mcp -H 'content-type: application/json' -H 'MCP-Protocol-Version: {v}' -H 'Mcp-Method: tools/list' -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{{\"_meta\":{{\"io.modelcontextprotocol/protocolVersion\":\"{v}\",\"io.modelcontextprotocol/clientCapabilities\":{{}}}}}}}}'\n",
         v = site_core::mcp::MODERN
     );
+    _ = writeln!(
+        o,
+        "- Before connecting, a client can read who that server is and where to connect: [its card]({origin}{card}) (`{card_type}`), which [{origin}{catalog}]({origin}{catalog}) points to.\n",
+        card = site_core::mcp::CARD_PATH,
+        card_type = site_core::mcp::CARD_TYPE,
+        catalog = site_core::mcp::CATALOG_PATH
+    );
     o.push_str("## Instruments and POST endpoints\n\n");
     if site.guestbook {
         _ = writeln!(
@@ -260,6 +267,38 @@ fn feed(origin: &str) -> String {
 }
 
 /// The file a page was typed in: `/colophon.src`, and `/index.src` for the home page.
+/// One of the two documents a program reads before it connects to the MCP endpoint: the
+/// catalogue this domain publishes, and the card of the server in it. They hold nothing that
+/// is not public and nothing can be changed through them, so a page on any other site may
+/// read them. A copy is good for an hour; after that a client that sends back the tag it was
+/// given is told whether its copy still stands, and is not sent the document again.
+pub fn described(document: &serde_json::Value, content_type: &str, method: &Method, held: Option<&str>) -> Result<Response> {
+    let body = format!("{document:#}\n");
+    let tag = site_core::mcp::tag(&body);
+    let (mut res, kind) = match method {
+        Method::Get | Method::Head if site_core::mcp::unchanged(held, &tag) => (Response::empty()?.with_status(304), None),
+        Method::Get | Method::Head => (Response::ok(body)?, Some(content_type)),
+        Method::Options => (Response::empty()?.with_status(204), None),
+        _ => (Response::ok("This address answers GET.\n")?.with_status(405), Some("text/plain; charset=utf-8")),
+    };
+    let h = res.headers_mut();
+    if let Some(kind) = kind {
+        h.set("content-type", kind)?;
+    }
+    h.set("allow", "GET, HEAD, OPTIONS")?;
+    h.set("etag", &tag)?;
+    h.set("cache-control", "public, max-age=3600")?;
+    h.set("access-control-allow-origin", "*")?;
+    h.set("access-control-allow-methods", "GET")?;
+    h.set("access-control-allow-headers", "Content-Type, If-None-Match")?;
+    h.set("access-control-expose-headers", "ETag")?;
+    h.set("x-content-type-options", "nosniff")?;
+    if world::SITE.draft {
+        h.set("x-robots-tag", "noindex, nofollow")?;
+    }
+    Ok(res)
+}
+
 fn source(path: &str) -> Option<&'static str> {
     let id = path.strip_suffix(".src")?.trim_matches('/');
     let page = if id == "index" { world::entrance() } else { world::page(id)? };

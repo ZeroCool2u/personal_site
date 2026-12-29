@@ -87,6 +87,10 @@ If you change behaviour, keep the claim true or change the claim in the same com
 - **Agents are first-class visitors.** `llms.txt`, `/mcp`, the SQLite file and plain HTTP
   give a program everything a browser gets. A new feature gets a way in for programs too
   (`/here` and `POST /plane` are the pattern).
+- **A program can find the MCP server before it connects.** `/.well-known/ai-catalog.json`
+  (AI Catalog 0.9) points to `/mcp/server-card` (Server Card schema v1). Both are built in
+  `crates/core/src/mcp.rs` from the same values `server/discover` and `initialize` answer
+  with, and a test holds them to it: change who the server says it is in one place only.
 - **`llms.txt` is the short map.** One line for each thing, with its address, its headers and
   its command exactly; the essays stay on the pages it links to. Its numbers are worked out
   from the constants the site runs on, never typed in. The ladder is one line in its first

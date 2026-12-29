@@ -755,6 +755,12 @@ async fn route(mut req: Request, env: Env, ctx: Context) -> Result<Response> {
         return room::connect(req, &env, &origin).await;
     }
 
+    // What a program reads before it connects: the catalogue this domain publishes, and the
+    // card of the server in it.
+    if let Some((document, kind)) = mcp::described(&raw_path, &origin) {
+        return files::described(&document, kind, &method, req.headers().get("if-none-match")?.as_deref());
+    }
+
     if raw_path == "/mcp" {
         return mcp_endpoint(&mut req, &method, &origin, &env, &ctx).await;
     }
@@ -1099,8 +1105,9 @@ async fn mcp_endpoint(req: &mut Request, method: &Method, origin: &str, env: &En
         }
         _ => {
             let body = format!(
-                "This is a Model Context Protocol endpoint. It answers POST with JSON-RPC, protocol revision {}.\nThe same site is readable without it: {origin}/index.md\n",
-                mcp::MODERN
+                "This is a Model Context Protocol endpoint. It answers POST with JSON-RPC, protocol revision {}.\nWho this server is and where to connect, as a file a GET can read: {origin}{}\nThe same site is readable without it: {origin}/index.md\n",
+                mcp::MODERN,
+                mcp::CARD_PATH
             );
             let mut res = Response::ok(body)?.with_status(405);
             res.headers_mut().set("allow", "POST, OPTIONS")?;
