@@ -564,6 +564,12 @@ async fn content_page(v: &mut Visit, env: &Env, ctx: &Context) -> Result<Respons
         Format::Text => told(page::text(page, &v.ctx)),
         Format::Json => {
             let mut value = page::json(page, &v.ctx);
+            // The Markdown inside the JSON edition says what the Markdown edition says about the
+            // dry ice and the processor, where that edition says it. Left unfilled it is a gap,
+            // and a program reading only this would not learn that there is ice to add.
+            if let Some(md) = value["markdown"].as_str().filter(|md| md.contains("{{live:fog}}")) {
+                value["markdown"] = serde_json::json!(md.replacen("{{live:fog}}", &ice_and_processor(v, Format::Markdown), 1));
+            }
             if let Some((run, problem)) = &played {
                 value["bit"] = latch::json(run, |h| bit_url(&v.ctx, Format::Json, h));
                 if let Some(md) = value["markdown"].as_str().map(|md| told(md.to_string())) {
