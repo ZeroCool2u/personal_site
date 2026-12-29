@@ -2,9 +2,9 @@ key	text
 took	You pick up {name}.
 took	You lift {name}.
 took	You take {name} along.
-swapped	You set {old} down here and pick up {name}.
-swapped	Down goes {old}; up comes {name}.
-swapped	You leave {old} behind and take {name}.
+swapped	At your feet lies {old}; in your hands is {name}.
+swapped	You set {old} down at your feet and take {name} into your hands.
+swapped	Down goes {old} with a dry knock at your feet; {name} is in your hands.
 put	You set {the} down. It stays here.
 put	Down goes {the}, right where you stand.
 put	You leave {the} resting here.
@@ -86,3 +86,5 @@ trodden	Pale chalk sole prints dot the edge of the tar, overlapped where boots s
 worn	The back coping is dusted solid white with layered chalky sole prints.
 worn	Overlapping white boot-prints pale the whole brick lip beside the curling fringe.
 worn	A thick drift of chalky sole prints coats the stone edge where boot after boot has come down.
+past_title	Open Air
+past	No roof rises out of the starlight here: only open sky, and nowhere left to set a boot.
